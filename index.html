@@ -1,158 +1,57 @@
-<!DOCTYPE html>
-<html lang="ar" dir="rtl">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>طريقك للجنة | تحميل التطبيق</title>
-<meta name="description" content="حمّل تطبيق طريقك للجنة: صلاتك وأذكارك ووردك اليومي من القرآن في مكان واحد.">
 <style>
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-  :root {
-    --green: #1d6f5c;
-    --green-dark: #12493c;
-    --gold: #d4a94e;
-    --ink: #14201c;
-    --muted: #5a6b64;
-    --card: #ffffff;
-    --bg: #f3f6f4;
-  }
-  body {
-    font-family: "Segoe UI", Tahoma, "Noto Kufi Arabic", "Cairo", sans-serif;
-    background: var(--bg);
-    color: var(--ink);
-    line-height: 1.8;
-    min-height: 100vh;
-  }
-  .hero {
-    background: linear-gradient(160deg, var(--green) 0%, var(--green-dark) 100%);
-    color: #fff;
-    text-align: center;
-    padding: 56px 20px 72px;
-    border-radius: 0 0 32px 32px;
-  }
-  .icon {
-    width: 96px; height: 96px;
-    margin: 0 auto 18px;
-    background: rgba(255,255,255,.12);
-    border: 2px solid rgba(255,255,255,.35);
-    border-radius: 26px;
-    display: flex; align-items: center; justify-content: center;
-  }
-  .icon svg { width: 56px; height: 56px; }
-  h1 { font-size: 2.1rem; font-weight: 800; margin-bottom: 6px; }
-  .tagline { font-size: 1.05rem; opacity: .92; }
-  .wrap { max-width: 640px; margin: -40px auto 40px; padding: 0 16px; }
-  .card {
-    background: var(--card);
-    border-radius: 20px;
-    padding: 24px;
-    margin-bottom: 18px;
-    box-shadow: 0 6px 24px rgba(18,73,60,.10);
-  }
-  .download-btn {
-    display: block;
-    background: linear-gradient(135deg, var(--green) 0%, var(--green-dark) 100%);
-    color: #fff;
-    text-decoration: none;
-    text-align: center;
-    font-size: 1.25rem;
-    font-weight: 700;
-    padding: 18px 20px;
-    border-radius: 16px;
-    margin-bottom: 10px;
-    transition: transform .15s ease, box-shadow .15s ease;
-    box-shadow: 0 4px 14px rgba(29,111,92,.35);
-  }
-  .download-btn:active { transform: scale(.98); }
-  .meta { text-align: center; color: var(--muted); font-size: .9rem; }
-  h2 { font-size: 1.2rem; color: var(--green-dark); margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
-  h2::before { content: ""; width: 4px; height: 20px; background: var(--gold); border-radius: 2px; }
-  ul.features { list-style: none; }
-  ul.features li {
-    padding: 10px 0;
-    border-bottom: 1px solid #eef2f0;
-    display: flex; gap: 10px; align-items: flex-start;
-  }
-  ul.features li:last-child { border-bottom: none; }
-  ul.features .dot {
-    flex: none; width: 8px; height: 8px; border-radius: 50%;
-    background: var(--gold); margin-top: 12px;
-  }
-  ol.steps { padding-right: 20px; }
-  ol.steps li { padding: 6px 0; }
-  ol.steps li b { color: var(--green-dark); }
-  .note {
-    background: #fdf6e7;
-    border: 1px solid #f0dfb0;
-    border-radius: 12px;
-    padding: 12px 16px;
-    font-size: .95rem;
-    color: #7a5c1e;
-    margin-top: 14px;
-  }
-  footer {
-    text-align: center;
-    color: var(--muted);
-    font-size: .85rem;
-    padding: 10px 20px 30px;
-  }
-</style>
-</head>
-<body>
-
-<div class="hero">
-  <div class="icon">
-    <svg viewBox="0 0 24 24" fill="none" stroke="#d4a94e" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M19.5 13.6A8 8 0 1 1 10.4 4.5a6.5 6.5 0 0 0 9.1 9.1z"/>
-      <path d="M17 4l.6 1.7L19.3 6.3l-1.7.6L17 8.6l-.6-1.7-1.7-.6 1.7-.6z" fill="#d4a94e" stroke="none"/>
-    </svg>
-  </div>
-  <h1>طريقك للجنة</h1>
-  <p class="tagline">صلاتك وأذكارك ووردك اليومي من القرآن في مكان واحد</p>
-</div>
-
-<div class="wrap">
-
-  <div class="card">
-    <a class="download-btn" href="tareeqak-lil-janna-v1.0.0.apk" download>⬇️ تحميل التطبيق</a>
-    <p class="meta">الإصدار 1.0.0 &middot; 16.4 ميجابايت &middot; أندرويد 6.0 أو أحدث</p>
-  </div>
-
-  <div class="card">
-    <h2>مميزات التطبيق</h2>
-    <ul class="features">
-      <li><span class="dot"></span>تعليم الصلاة والوضوء خطوة بخطوة</li>
-      <li><span class="dot"></span>أذكار وأدعية بالصوت</li>
-      <li><span class="dot"></span>ورد يومي لحفظ القرآن الكريم بصوت الشيخ مشاري العفاسي، وتسجيل صوتك والاستماع له</li>
-      <li><span class="dot"></span>تنبيه «قوم صلّي» في وقت كل صلاة مع الأذان</li>
-      <li><span class="dot"></span>تذكير دوري بالصلاة على النبي ﷺ</li>
-    </ul>
-  </div>
-
-  <div class="card">
-    <h2>طريقة تثبيت تطبيق الأندرويد</h2>
-    <ol class="steps">
-      <li>اضغط زر <b>تحميل التطبيق</b> فوق واستنى لما الملف ينزل.</li>
-      <li>افتح الملف من الإشعارات أو من مدير الملفات (التنزيلات).</li>
-      <li>لو ظهرت رسالة <b>«تثبيت تطبيقات من مصادر غير معروفة»</b>، اضغط «الإعدادات» وفعّل السماح للمتصفح، وبعدين ارجع وكمّل.</li>
-      <li>اضغط <b>تثبيت</b>، وبعدها افتح التطبيق.</li>
-    </ol>
-    <div class="note">الرسالة دي طبيعية لأي تطبيق بينزل من خارج متجر بلاي، والتطبيق آمن.</div>
-  </div>
-
-  <div class="card">
-    <h2>تنبيهات الصلاة والأذكار</h2>
-    <p>تطبيق الأندرويد بيفتح الموقع جوه متصفح مدمج مش بيدعم إشعارات الويب. عشان توصلك تنبيهات «قوم صلّي» والتذكير حتى والتطبيق مقفول:</p>
-    <ol class="steps">
-      <li>افتح الرابط ده في متصفح <b>Chrome</b>: <a href="https://wird-omar-app.github.io/wird-omar/">wird-omar-app.github.io/wird-omar</a></li>
-      <li>من قائمة Chrome اختار <b>«إضافة إلى الشاشة الرئيسية»</b> (Add to Home screen).</li>
-      <li>افتح التطبيق من الأيقونة الجديدة وفعّل الإشعارات.</li>
-    </ol>
-  </div>
-
-</div>
-
-<footer>طريقك للجنة &middot; الإصدار 1.0.0</footer>
-
-</body>
-</html>
+*{box-sizing:border-box;margin:0}
+body{font-family:"Segoe UI",Tahoma,"Noto Naskh Arabic",Arial,sans-serif;color:#fff;background:radial-gradient(ellipse at 30% 0,#0f5a3f 0,#06281e 45%,#031610 100%);min-height:100vh;display:flex;flex-direction:column}
+.gold{background:linear-gradient(180deg,#ffe58a,#e2a92b 60%,#b9791a);-webkit-background-clip:text;background-clip:text;color:transparent}
+nav{display:flex;align-items:center;justify-content:space-between;padding:14px 28px;border-bottom:1px solid rgba(226,169,43,.5);background:rgba(2,20,14,.7)}
+nav b{font-size:24px}nav ul{display:flex;gap:26px;list-style:none;font-size:15px}
+nav li:first-child{color:#f3c64a;border-bottom:2px solid #f3c64a;padding-bottom:4px}
+.hero{flex:1;display:flex;align-items:center;justify-content:center;gap:48px;padding:40px 24px;flex-wrap:wrap}
+.phone img{width:min(300px,70vw);border-radius:34px;border:3px solid #3b3b4a;box-shadow:0 20px 60px #000a,0 0 40px #e2a92b44;display:block}
+.panel{max-width:480px;text-align:center;border:2px solid #e2a92b;border-radius:28px 28px 20px 20px;padding:34px 28px;background:rgba(5,45,32,.75);box-shadow:0 0 40px #e2a92b33}
+.moon{font-size:46px}
+h1{font-size:clamp(48px,9vw,78px);line-height:1.15;font-weight:900}
+h1 span{display:block;color:#f2f2ea}
+.panel p{margin:18px 0 22px;font-size:20px;line-height:1.8}
+.panel p em{font-style:normal;color:#f3c64a;font-weight:700}
+.btn{display:inline-flex;align-items:center;gap:12px;padding:16px 44px;font-size:24px;font-weight:700;color:#fff;text-decoration:none;border-radius:60px;border:2px solid #f3c64a;background:linear-gradient(180deg,#1fa65a,#0a6b34);box-shadow:0 0 28px #3dff8a55,inset 0 2px 6px #fff4}
+.btn:hover{filter:brightness(1.12)}
+.sub{margin-top:14px;font-size:15px;color:#ddd}
+.meta{margin-top:10px;font-size:13px;color:#b9d3c5}
+.feat{display:grid;grid-template-columns:repeat(4,1fr);max-width:960px;margin:0 auto 24px;width:calc(100% - 32px);border:1px solid #e2a92b88;border-radius:16px;background:rgba(5,45,32,.8)}
+.feat div{padding:18px 8px;text-align:center;border-inline-start:1px solid #e2a92b44}.feat div:first-child{border:0}
+.feat b{display:block;font-size:18px;margin:4px 0}.feat small{color:#bcd}.feat i{font-style:normal;font-size:30px}
+.ic{width:34px;height:34px;display:block;margin:0 auto}.big{width:48px;height:48px}.btn .ic{margin:0}.sky{height:70px;background:url(skyline.jpg) center/cover}
+.how{max-width:640px;margin:0 auto 24px;padding:0 20px;font-size:15px;line-height:1.9;color:#cfe3d8}
+.how h3{color:#f3c64a;margin-bottom:6px}
+.tag{text-align:center;padding:14px;color:#f3c64a;font-size:18px}
+footer{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:12px 28px;font-size:14px;background:#02140e;border-top:1px solid #e2a92b66}
+footer .by{color:#f3c64a;font-weight:700}
+@media(max-width:700px){nav ul{display:none}.feat{grid-template-columns:1fr 1fr}.feat div:nth-child(3){border:0}}
+</style></head><body>
+<nav><b class="gold">طريقك للجنة</b>
+<ul><li>الرئيسية</li><li>ميزات التطبيق</li><li>عن البرنامج</li><li>تواصل معنا</li></ul></nav>
+<section class="hero">
+<div class="panel"><svg class="ic big" viewBox="0 0 24 24" fill="none" stroke="#e2a92b" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/></svg>
+<h1 class="gold">طريقك<span>للجنة</span></h1>
+<p>تطبيق إسلامي شامل<br>يُرشدك إلى <em>طريق الخير والرضوان</em></p>
+<a class="btn" id="dl" href="test/tareeqak-lil-janna-v1.3.1.apk" download><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="width:26px"><path d="M12 3v12M7 11l5 5 5-5M4 20h16"/></svg>حمل التطبيق الآن</a>
+<div class="sub">واجعل التقرب إلى الله أسهل وأجمل</div>
+<div class="meta">الإصدار 1.3.1 · 21.4 ميجابايت · أندرويد 6.0 أو أحدث</div></div>
+<div class="phone"><img src="phone.jpg" alt="طريقك للجنة"></div>
+</section>
+<section class="feat">
+<div><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="#e2a92b" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6c-2-1.5-5-2-9-2v14c4 0 7 .5 9 2 2-1.5 5-2 9-2V4c-4 0-7 .5-9 2z"/><path d="M12 6v14"/></svg><b>القرآن الكريم</b><small>١٢ قارئ والآية تتظلل</small></div>
+<div><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="#e2a92b" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21v-9a8 8 0 0 1 16 0v9"/><path d="M12 4V2M9 21v-5a3 3 0 0 1 6 0v5M2 21h20"/></svg><b>أذكار وأدعية</b><small>في كل وقت</small></div>
+<div><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="#e2a92b" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg><b>إرشادات دينية</b><small>تعليم الصلاة والوضوء</small></div>
+<div><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="#e2a92b" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 14h2M12 14h2M16 14h2M8 17h2M12 17h2"/></svg><b>مواقيت الصلاة</b><small>بدقة عالية وتنبيه قبل الأذان</small></div>
+</section>
+<section class="how"><h3>طريقة التثبيت</h3>
+اضغط «حمل التطبيق الآن» وافتح الملف من التنزيلات. لو ظهرت رسالة «مصادر غير معروفة» اضغط «الإعدادات» وفعّل السماح للمتصفح ثم ارجع وكمّل التثبيت. الرسالة دي طبيعية لأي تطبيق من خارج متجر بلاي.</section>
+<div class="sky"></div>
+<div class="tag">مع طريقك للجنة .. نحو حياة مليئة بالإيمان والطمأنينة</div>
+<footer><span>طريقك للجنة ♥</span><span class="by">صنع بواسطة عمر هاني علي</span><span>جميع الحقوق محفوظة © 2026</span></footer>
+</body></html>
