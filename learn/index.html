@@ -156,6 +156,12 @@ footer{margin-top:34px;text-align:center;color:#8fb3a4;font-size:12.5px;line-hei
 footer a{color:#f3c64a;text-decoration:none;font-weight:700}
 @media(max-width:400px){.modes{gap:10px}.mode .lbl b{font-size:20px}h3.st{font-size:23px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+#intro{position:fixed;inset:0;z-index:9999;background:#04180f;display:none;align-items:center;justify-content:center;flex-direction:column;gap:16px;padding:18px}
+#intro.on{display:flex}
+#intro video{width:min(92vw,520px);max-height:74vh;border-radius:22px;border:2px solid rgba(243,198,74,.5);background:#04180f}
+#intro button{border:0;cursor:pointer;font-family:inherit;font-weight:800;font-size:17px;padding:13px 30px;border-radius:999px}
+#introSkip{position:absolute;top:14px;left:14px;padding:9px 16px !important;font-size:14px !important;color:#cfe3d8;background:rgba(255,255,255,.12)}
+#introGo{color:#06281e;background:linear-gradient(180deg,#ffe9a8,#e2a92b);box-shadow:0 6px 18px rgba(0,0,0,.4)}
 </style>
 </head>
 <body>
@@ -474,6 +480,24 @@ document.querySelectorAll(".vcard").forEach(card=>{
  b.onclick=()=>{ stopClip(); startMusic(); v.muted=false; v.loop=false; v.controls=true; v.currentTime=0; v.play().catch(()=>{}); b.hidden=true; };
  v.addEventListener("click",()=>{ if(!b.hidden) b.click(); });
 });
+
+/* ---------- app mode (inside the APK) ---------- */
+(function appMode(){
+ const bridge = window.App;
+ if(!bridge) return;
+ document.querySelectorAll('a[href="../"], a[href="index.html"]').forEach(a=>{ a.style.display="none"; });
+ const intro=document.getElementById("intro"), vid=document.getElementById("introVid");
+ const done=()=>{ intro.classList.remove("on"); try{ vid.pause(); }catch(e){} };
+ document.getElementById("introSkip").onclick=()=>{ try{bridge.save("intro_seen","1");}catch(e){} done(); };
+ document.getElementById("introGo").onclick=()=>{ try{bridge.save("intro_seen","1");}catch(e){} done(); };
+ let seen=""; try{ seen=bridge.load("intro_seen")||""; }catch(e){}
+ if(seen!=="1"){ intro.classList.add("on"); vid.play().catch(()=>{}); }
+})();
 </script>
+<div id="intro">
+ <video id="introVid" src="vid/teaser.mp4" playsinline preload="auto"></video>
+ <button id="introSkip" type="button">تخطّي ←</button>
+ <button id="introGo" type="button">يلا نبدأ</button>
+</div>
 </body>
 </html>
