@@ -173,6 +173,27 @@ footer a{color:#f3c64a;text-decoration:none;font-weight:700}
 #prayerCard .go{width:100%;margin-top:12px;border:0;border-radius:999px;padding:13px;font-family:inherit;
  font-size:16px;font-weight:800;color:#06281e;background:linear-gradient(180deg,#2fc27c,#0d7a45);color:#fff;cursor:pointer}
 #prayerCard small{display:block;margin-top:10px;font-size:12.5px;line-height:1.7;color:#a8c8b9}
+#progCard{display:none;margin:14px auto 6px;max-width:520px;padding:16px;border-radius:22px;
+ background:linear-gradient(180deg,rgba(10,58,44,.92),rgba(6,40,30,.92));border:2px solid rgba(53,208,165,.45);color:#eaf6ef}
+#progCard.on{display:block}
+#progCard h3{margin:0 0 8px;font-size:17px;color:#35d0a5}
+#progCard .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+#progCard .chip{border:1px solid rgba(243,198,74,.45);background:rgba(255,255,255,.06);color:#eaf6ef;border-radius:999px;padding:8px 14px;font-family:inherit;font-size:14px;font-weight:700;cursor:pointer}
+#progCard .chip.on{background:linear-gradient(180deg,#ffe9a8,#e2a92b);color:#3d2600;border-color:transparent}
+#progCard .chip.plus{border-style:dashed;color:#cfe3d8}
+#progCard .badge{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:7px 12px;font-size:13px;font-weight:700;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:#9fbcae;opacity:.5}
+#progCard .badge.on{opacity:1;color:#3d2600;background:linear-gradient(180deg,#ffe9a8,#e2a92b);border-color:transparent}
+#progCard .kstats{margin-top:12px;font-size:14.5px;line-height:1.95;color:#cfe3d8}
+#progCard .kstats b{color:#ffe08a;font-size:17px}
+#progCard .kform{display:none;gap:8px;margin-top:10px}
+#progCard .kform.on{display:flex}
+#progCard input{flex:1;min-width:0;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(0,0,0,.25);color:#eaf6ef;padding:10px 14px;font-family:inherit;font-size:15px}
+#progCard .add{border:0;border-radius:999px;padding:10px 18px;font-family:inherit;font-weight:800;font-size:15px;background:linear-gradient(180deg,#2fc27c,#0d7a45);color:#fff;cursor:pointer}
+#progCard small{display:block;margin-top:10px;font-size:12.5px;line-height:1.7;color:#a8c8b9}
+#starToast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(34px);opacity:0;z-index:9998;
+ background:linear-gradient(180deg,#ffe9a8,#e2a92b);color:#3d2600;font-weight:800;padding:12px 22px;border-radius:999px;
+ font-family:inherit;font-size:16px;transition:.3s;pointer-events:none;box-shadow:0 8px 22px rgba(0,0,0,.45)}
+#starToast.on{opacity:1;transform:translateX(-50%) translateY(0)}
 </style>
 </head>
 <body>
@@ -228,6 +249,19 @@ footer a{color:#f3c64a;text-decoration:none;font-weight:700}
  <button class="go" id="prayerGo" type="button">فعّل التنبيه</button>
  <small id="prayerNote"></small>
 </div>
+<div id="progCard">
+ <h3>⭐ نجوم الأولاد</h3>
+ <div class="row" id="kidChips"></div>
+ <div class="kform" id="kidForm">
+  <input id="kidName" type="text" maxlength="12" placeholder="اسم الطفل" autocomplete="off">
+  <button class="add" id="kidAdd" type="button">ضيف</button>
+ </div>
+ <div class="kstats" id="kidStats"></div>
+ <div class="row" id="kidBadges"></div>
+ <small id="kidNote">كل خطوة بيخلصها الطفل = نجمة، والنجوم بتتحفظ على التليفون نفسه.</small>
+</div>
+<div id="starToast">⭐ نجمة جديدة!</div>
+
 <section id="player">
   <div class="ptop">
    <span class="name" id="pName">الوضوء</span>
@@ -429,12 +463,14 @@ function start(m){
 }
 
 function next(){
+ if(window.__award) window.__award(mode, idx);
  if(idx < DATA[mode].steps.length-1){ idx++; tapSound(); render(); }
  else { finishUp(); }
 }
 function prev(){ if(idx>0){ idx--; tapSound(); render(); } }
 
 function finishUp(){
+ if(window.__award) window.__award(mode, idx);
  el.card.style.display="none";
  el.finish.classList.add("on");
  $("#finTitle").textContent=DATA[mode].fin;
@@ -597,7 +633,82 @@ function __prayerUI(){
  if(enabled) schedule(); else refresh();
 }
 
-function __appReady(){ __appMode(); __prayerUI(); }
+/* ---------- progress per child (app only) ---------- */
+function __progressUI(){
+ const bridge=window.App; if(!bridge) return;
+ const card=document.getElementById("progCard"); if(!card) return;
+ card.classList.add("on");
+ let P={active:null,kids:[]};
+ try{ const raw=bridge.load("progress"); if(raw){ const o=JSON.parse(raw); if(o&&Array.isArray(o.kids)) P=o; } }catch(e){}
+ const BADGES=[["wudu","🕌","بطل الوضوء"],["salah","🤲","بطل الصلاة"],["s5","⭐","٥ نجوم"],["s10","🌟","١٠ نجوم"],["s25","🏅","٢٥ نجمة"]];
+ const chips=document.getElementById("kidChips"), stats=document.getElementById("kidStats"),
+       badges=document.getElementById("kidBadges"), form=document.getElementById("kidForm"),
+       nameIn=document.getElementById("kidName"), toast=document.getElementById("starToast");
+ const save=()=>{ try{ bridge.save("progress", JSON.stringify(P)); }catch(e){} };
+ const cur=()=>P.kids.filter(k=>k.id===P.active)[0]||null;
+ const stars=k=>Object.keys(k.done||{}).length;
+ const doneIn=(k,m)=>{ let n=0,t=DATA[m].steps.length; for(let i=1;i<=t;i++) if((k.done||{})[m+"-"+i]) n++; return n; };
+
+ function draw(){
+  chips.innerHTML="";
+  P.kids.forEach(k=>{ const b=document.createElement("button"); b.type="button";
+   b.className="chip"+(k.id===P.active?" on":""); b.textContent=k.name;
+   b.onclick=()=>{ P.active=k.id; save(); draw(); };
+   chips.appendChild(b); });
+  const add=document.createElement("button"); add.type="button"; add.className="chip plus"; add.textContent="＋ طفل";
+  add.onclick=()=>{ form.classList.toggle("on"); if(form.classList.contains("on")) nameIn.focus(); };
+  chips.appendChild(add);
+  const k=cur();
+  if(!k){
+   stats.textContent = P.kids.length ? "اختار الطفل اللي بيتعلم عشان نجمّعله نجوم." : "ضيف اسم الطفل من فوق، وبعد كده كل خطوة بتخلصها بتتحول نجمة.";
+   badges.innerHTML=""; return;
+  }
+  stats.innerHTML="<b>"+ar(stars(k))+"</b> نجمة · الوضوء "+ar(doneIn(k,"wudu"))+"/"+ar(DATA.wudu.steps.length)+" · الصلاة "+ar(doneIn(k,"salah"))+"/"+ar(DATA.salah.steps.length);
+  badges.innerHTML="";
+  BADGES.forEach(bd=>{ const sp=document.createElement("span");
+   sp.className="badge"+((k.badges||[]).indexOf(bd[0])>=0?" on":""); sp.textContent=bd[1]+" "+bd[2]; badges.appendChild(sp); });
+ }
+
+ function addKid(){
+  const nm=(nameIn.value||"").trim(); if(!nm) return;
+  const id="k"+Date.now();
+  P.kids.push({id:id,name:nm,done:{},badges:[]}); P.active=id;
+  nameIn.value=""; form.classList.remove("on"); save(); draw();
+ }
+
+ function toastShow(txt){ toast.textContent=txt; toast.classList.add("on"); clearTimeout(toastShow._t);
+  toastShow._t=setTimeout(()=>toast.classList.remove("on"),1700); }
+
+ function checkBadges(k){
+  const got=[]; const has=b=>(k.badges||[]).indexOf(b)>=0;
+  if(doneIn(k,"wudu")===DATA.wudu.steps.length && !has("wudu")) got.push("wudu");
+  if(doneIn(k,"salah")===DATA.salah.steps.length && !has("salah")) got.push("salah");
+  const st=stars(k);
+  if(st>=5 && !has("s5")) got.push("s5");
+  if(st>=10 && !has("s10")) got.push("s10");
+  if(st>=25 && !has("s25")) got.push("s25");
+  k.badges=(k.badges||[]).concat(got);
+  return got;
+ }
+
+ window.__award=function(m,i){
+  const k=cur(); if(!k) return;
+  k.done=k.done||{};
+  const key=m+"-"+(i+1);
+  if(k.done[key]) return;
+  k.done[key]=1;
+  const got=checkBadges(k);
+  save(); draw();
+  const lbl=(BADGES.filter(b=>b[0]===got[0])[0]||[])[2];
+  toastShow(got.length ? ("🏅 شهادة جديدة: "+lbl) : ("⭐ نجمة! بقى معاك "+ar(stars(k))));
+ };
+
+ document.getElementById("kidAdd").onclick=addKid;
+ nameIn.addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); addKid(); } });
+ draw();
+}
+
+function __appReady(){ __appMode(); __progressUI(); __prayerUI(); }
 if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",__appReady); else __appReady();
 
 </script>
