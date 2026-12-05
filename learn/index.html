@@ -276,15 +276,15 @@ const DATA = {
    {img:"p5", t:"الاعتدال", d:"نرفع تاني ونقول: سمع الله لمن حمده، ربنا ولك الحمد."},
    {img:"p6", t:"السجود", d:"نحط جبهتنا وأنفنا وركبنا وكفوفنا على الأرض، ونقول: سبحان ربي الأعلى، تلات مرات. سبع أعضاء بتلمس الأرض في السجود."},
    {img:"p7", t:"الجلوس بين السجدتين", d:"نقعد عدل بين السجدتين ونقول: رب اغفر لي."},
-   {img:"p6b", t:"السجود التاني", d:"نسجد تاني زي الأول. بكده خلّصنا ركعة كاملة."},
-   {img:"p3b", t:"الركعة التانية", d:"نقوم للركعة التانية، ونعمل زي الأولى بالظبط: فاتحة، وركوع، وسجدتين."},
+   {img:"p8", t:"السجود التاني", d:"نسجد تاني زي الأول. بكده خلّصنا ركعة كاملة."},
+   {img:"p9", t:"الركعة التانية", d:"نقوم للركعة التانية، ونعمل زي الأولى بالظبط: فاتحة، وركوع، وسجدتين."},
    {img:"p10", t:"التشهد", d:"نقعد في الآخر، نحط إيدينا على ركبنا، ونرفع سبّابة الإيد اليمين، ونقرأ التشهد."},
    {img:"p11", t:"التسليم", d:"نلفّ راسنا يمين ونقول: السلام عليكم ورحمة الله، وبعدها شمال. مبروك، خلّصنا الصلاة!", tip:"وبعد التسليم نقدر نقوم وندعي."}
   ]
  }
 };
 // aliases so the same picture can serve repeated steps
-const IMGALIAS = {p6b:"p6", p3b:"p3"};
+const IMGALIAS = {};
 
 const $ = s => document.querySelector(s);
 const el = {img:$("#pImg"), num:$("#pNum"), title:$("#pTitle"), text:$("#pText"),
@@ -471,7 +471,7 @@ document.querySelectorAll("video").forEach(v=>{
 document.querySelectorAll(".vcard").forEach(card=>{
  const v=card.querySelector("video"), b=card.querySelector(".vsnd");
  if(!v||!b) return;
- b.onclick=()=>{ stopClip(); startMusic(); v.currentTime=0; v.play().catch(()=>{}); playClip(v.dataset.intro); b.hidden=true; };
+ b.onclick=()=>{ stopClip(); startMusic(); v.muted=false; v.loop=false; v.controls=true; v.currentTime=0; v.play().catch(()=>{}); b.hidden=true; };
  v.addEventListener("click",()=>{ if(!b.hidden) b.click(); });
 });
 </script>
