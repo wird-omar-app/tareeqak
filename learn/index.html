@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#06281e">
+<meta name="description" content="برنامج تعليمي للأطفال: خطوات الوضوء والصلاة بالصور والصوت والحركة، خطوة خطوة.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="تعلّم الوضوء والصلاة | طريقك للجنة">
+<meta property="og:description" content="خطوات الوضوء والصلاة للأطفال بالصور والصوت والحركة.">
+<meta property="og:image" content="https://wird-omar-app.github.io/tareeqak/learn/img/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<title>تعلّم الوضوء والصلاة | طريقك للجنة</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+Bhaijaan+2:wght@500;700;800&family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+:root{
+ --green:#06281e; --green2:#0b4030; --gold:#f3c64a; --gold2:#e2a92b;
+ --cream:#fffdf5; --ink:#12332a; --ink2:#4a6b60;
+ --blue:#3fb0f5; --teal:#35d0a5; --coral:#ff8a65; --violet:#9c7bff;
+}
+html,body{height:100%}
+body{
+ font-family:"Cairo","Segoe UI",Tahoma,Arial,sans-serif;color:#fff;
+ background:
+  radial-gradient(1200px 600px at 80% -10%,#0f5a3f 0,transparent 60%),
+  radial-gradient(900px 500px at 0% 100%,#0b4a38 0,transparent 55%),
+  linear-gradient(180deg,#072b21 0,#031610 100%);
+ background-attachment:fixed;min-height:100%;overflow-x:hidden;
+}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+ background-image:radial-gradient(circle at 10% 20%,rgba(243,198,74,.10) 0 1px,transparent 2px),
+  radial-gradient(circle at 70% 40%,rgba(255,255,255,.08) 0 1px,transparent 2px),
+  radial-gradient(circle at 40% 80%,rgba(243,198,74,.08) 0 1px,transparent 2px);
+ background-size:220px 220px,180px 180px,260px 260px;}
+.wrap{position:relative;z-index:1;max-width:760px;margin:0 auto;padding:0 16px 40px}
+
+/* ---------- header ---------- */
+header.top{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:10px;
+ padding:10px 14px;background:rgba(4,26,20,.82);backdrop-filter:blur(10px);
+ border-bottom:1px solid rgba(243,198,74,.35)}
+header.top a.back{display:inline-flex;align-items:center;gap:6px;color:#d8ecdf;text-decoration:none;
+ font-size:14px;font-weight:600;padding:7px 12px;border-radius:30px;border:1px solid rgba(243,198,74,.45)}
+header.top .ttl{font-family:"Baloo Bhaijaan 2",Cairo,sans-serif;font-weight:800;font-size:19px;
+ background:linear-gradient(180deg,#ffe58a,#e2a92b 70%);-webkit-background-clip:text;background-clip:text;color:transparent;flex:1;text-align:center}
+header.top .snd{width:40px;height:40px;border-radius:50%;border:1px solid rgba(243,198,74,.45);
+ background:rgba(255,255,255,.06);color:#ffe9a8;font-size:18px;cursor:pointer}
+header.top .snd.off{opacity:.45}
+.ico{width:1.15em;height:1.15em;vertical-align:-.18em}
+header.top .snd .ico{width:20px;height:20px}
+.tip .ico{width:18px;height:18px;flex:none;margin-top:2px;color:#c8891a}
+.btn.speak .ico{width:24px;height:24px}
+h2.sec .ico{width:22px;height:22px;color:#f3c64a}
+.medal{display:grid;place-items:center;margin-bottom:4px;animation:bob 2.6s ease-in-out infinite}
+
+/* ---------- hero ---------- */
+.hero{text-align:center;padding:22px 0 8px}
+.mascot{width:112px;height:112px;object-fit:contain;filter:drop-shadow(0 10px 24px rgba(63,176,245,.35));
+ animation:bob 3s ease-in-out infinite}
+@keyframes bob{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-12px) rotate(2deg)}}
+h1{font-family:"Baloo Bhaijaan 2",Cairo,sans-serif;font-size:clamp(30px,8vw,46px);font-weight:800;line-height:1.25;
+ margin:4px 0 6px;background:linear-gradient(180deg,#fff8e0,#f3c64a 60%,#d99a1e);
+ -webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p{color:#cfe3d8;font-size:16px;line-height:1.8;max-width:430px;margin:0 auto}
+
+/* ---------- mode cards ---------- */
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:22px 0 8px}
+.mode{position:relative;border:0;padding:0;background:none;cursor:pointer;border-radius:26px;overflow:hidden;
+ box-shadow:0 14px 34px rgba(0,0,0,.45);transition:transform .18s ease, box-shadow .18s ease;text-align:center}
+.mode:active{transform:scale(.97)}
+.mode img{display:block;width:100%;aspect-ratio:1/1;object-fit:cover}
+.mode .lbl{position:absolute;inset:auto 0 0 0;padding:34px 10px 14px;
+ background:linear-gradient(180deg,transparent,rgba(3,22,16,.92) 55%);}
+.mode .lbl b{display:block;font-family:"Baloo Bhaijaan 2",Cairo,sans-serif;font-size:24px;color:#fff}
+.mode .lbl small{display:block;color:#ffe9a8;font-size:12.5px;margin-top:2px}
+.mode .ring{position:absolute;inset:0;border-radius:26px;border:3px solid rgba(243,198,74,.75);pointer-events:none}
+.mode:hover{transform:translateY(-3px);box-shadow:0 18px 40px rgba(243,198,74,.22)}
+.mode .play{position:absolute;top:10px;inset-inline-start:10px;width:36px;height:36px;border-radius:50%;
+ background:rgba(3,22,16,.55);border:1px solid rgba(255,255,255,.35);display:grid;place-items:center;font-size:15px}
+
+/* ---------- section titles ---------- */
+h2.sec{font-family:"Baloo Bhaijaan 2",Cairo,sans-serif;font-size:22px;color:#ffe9a8;margin:30px 0 12px;display:flex;align-items:center;gap:8px}
+h2.sec::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,rgba(243,198,74,.55),transparent)}
+
+/* ---------- videos ---------- */
+.vids{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.vcard{position:relative;border-radius:22px;overflow:hidden;border:2px solid rgba(243,198,74,.45);background:#03150f}
+.vcard video{display:block;width:100%;aspect-ratio:1/1;object-fit:cover}
+.vcard .cap{position:absolute;inset:auto 0 0 0;padding:26px 10px 10px;font-size:13px;font-weight:700;color:#fff;
+ background:linear-gradient(180deg,transparent,rgba(3,22,16,.9))}
+
+/* ---------- player ---------- */
+#player{display:none;margin-top:18px}
+#player.on{display:block;animation:fadeUp .35s ease}
+@keyframes fadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+body.playing .hero,body.playing .modes,body.playing .vids,body.playing h2.sec,body.playing footer{display:none}
+.ptop{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.ptop .name{font-family:"Baloo Bhaijaan 2",Cairo,sans-serif;font-size:20px;color:#ffe9a8}
+.ptop .exit{margin-inline-start:auto;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2);
+ color:#dff;border-radius:20px;padding:6px 12px;font-family:inherit;font-size:13px;cursor:pointer}
+.bar{height:12px;border-radius:20px;background:rgba(255,255,255,.16);overflow:hidden;margin-bottom:14px;border:1px solid rgba(243,198,74,.35)}
+.bar i{display:block;height:100%;width:0;border-radius:20px;background:linear-gradient(90deg,#35d0a5,#f3c64a);transition:width .45s cubic-bezier(.3,1.3,.5,1)}
+
+.card{position:relative;background:var(--cream);border-radius:30px;padding:14px 14px 18px;color:var(--ink);
+ box-shadow:0 18px 46px rgba(0,0,0,.5);overflow:hidden}
+.card::after{content:"";position:absolute;inset:0;border-radius:30px;border:3px solid rgba(226,169,43,.55);pointer-events:none}
+.stage{position:relative;border-radius:22px;overflow:hidden;background:#0b3d2f}
+.stage img{display:block;width:100%;aspect-ratio:1/1;object-fit:cover}
+.stage .num{position:absolute;top:10px;inset-inline-start:10px;background:rgba(3,22,16,.78);color:#ffe9a8;
+ border:1px solid rgba(243,198,74,.6);border-radius:20px;padding:5px 12px;font-size:13px;font-weight:700}
+.stage .pop{animation:pop .45s cubic-bezier(.2,1.5,.4,1)}
+@keyframes pop{0%{opacity:0;transform:scale(.86)}100%{opacity:1;transform:scale(1)}}
+.drops{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.drops i{position:absolute;top:-14px;width:8px;height:12px;border-radius:50% 50% 50% 50%/60% 60% 40% 40%;
+ background:linear-gradient(180deg,#bfe9ff,#3fb0f5);opacity:.85;animation:fall linear infinite}
+@keyframes fall{0%{transform:translateY(-20px) scale(.7);opacity:0}20%{opacity:.9}100%{transform:translateY(420px) scale(1);opacity:0}}
+h3.st{font-family:"Baloo Bhaijaan 2",Cairo,sans-serif;font-size:26px;line-height:1.3;margin:14px 4px 6px;color:#0b3d2f}
+p.sd{font-size:17px;line-height:1.95;margin:0 4px 10px;color:#20443a}
+.tip{display:flex;gap:8px;align-items:flex-start;background:#fff4d6;border:1.5px dashed #e2a92b;border-radius:16px;
+ padding:10px 12px;font-size:14.5px;line-height:1.7;color:#6b4a06;margin:0 2px 10px}
+.src{font-size:12.5px;color:#7d8f88;margin:0 4px;line-height:1.6}
+.ctrl{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;margin-top:14px}
+.btn{border:0;font-family:inherit;cursor:pointer;border-radius:60px;font-weight:800;transition:transform .12s ease}
+.btn:active{transform:scale(.95)}
+.btn.next{background:linear-gradient(180deg,#2fc27c,#0d7a45);color:#fff;font-size:19px;padding:15px 10px;
+ box-shadow:0 10px 22px rgba(15,140,80,.45),inset 0 2px 4px rgba(255,255,255,.35)}
+.btn.prev{background:#eef4f1;color:#2c5548;font-size:15px;padding:14px 16px;border:1.5px solid #cfe0d8}
+.btn.prev[disabled]{opacity:.35}
+.btn.speak{width:52px;height:52px;border-radius:50%;background:linear-gradient(180deg,#ffe9a8,#e2a92b);color:#4a3000;
+ font-size:21px;display:grid;place-items:center;box-shadow:0 8px 18px rgba(226,169,43,.4)}
+.dots{display:flex;gap:6px;justify-content:center;margin-top:14px;flex-wrap:wrap}
+.dots b{width:9px;height:9px;border-radius:50%;background:rgba(255,255,255,.22);transition:.3s}
+.dots b.on{background:var(--gold);width:24px;border-radius:8px}
+
+/* ---------- finish ---------- */
+.finish{display:none;text-align:center;padding:26px 18px}
+.finish.on{display:block;animation:pop .5s cubic-bezier(.2,1.5,.4,1)}
+.finish .medal{font-size:78px;line-height:1;animation:bob 2.2s ease-in-out infinite}
+.finish h3{font-family:"Baloo Bhaijaan 2",Cairo,sans-serif;font-size:30px;color:#0b3d2f;margin:8px 0}
+.finish p{color:#33574c;font-size:16px;line-height:1.8;margin-bottom:16px}
+.finish .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.finish .row .btn{font-size:16px;padding:13px 20px}
+.finish .again{background:#eef4f1;color:#2c5548;border:1.5px solid #cfe0d8}
+.finish .go{background:linear-gradient(180deg,#2fc27c,#0d7a45);color:#fff}
+#confetti{position:fixed;inset:0;pointer-events:none;z-index:40;display:none}
+#confetti.on{display:block}
+
+/* ---------- footer ---------- */
+footer{margin-top:34px;text-align:center;color:#8fb3a4;font-size:12.5px;line-height:1.9}
+footer a{color:#f3c64a;text-decoration:none;font-weight:700}
+@media(max-width:400px){.modes{gap:10px}.mode .lbl b{font-size:20px}h3.st{font-size:23px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<header class="top">
+ <a class="back" href="../">→ التطبيق</a>
+ <div class="ttl">تعلّم الوضوء والصلاة</div>
+ <button class="snd" id="sndBtn" aria-label="الصوت"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg><span class="offmark" hidden><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M22 9l-6 6M16 9l6 6"/></svg></span></button>
+</header>
+
+<div class="wrap">
+
+ <section class="hero">
+  <img class="mascot" src="img/mascot.webp" alt="">
+  <h1>أهلاً يا بطل</h1>
+  <p>هنتعلّم إزاي نتوضّأ ونصلّي صح، خطوة خطوة، بالصور والصوت والحركة. اختار وابدأ!</p>
+ </section>
+
+ <section class="modes">
+  <button class="mode" data-mode="wudu" aria-label="ابدأ الوضوء">
+   <span class="play">▶</span>
+   <img src="img/hero-wudu.webp" alt="الوضوء">
+   <span class="ring"></span>
+   <span class="lbl"><b>الوضوء</b><small>١٠ خطوات · ٣ دقايق</small></span>
+  </button>
+  <button class="mode" data-mode="salah" aria-label="ابدأ الصلاة">
+   <span class="play">▶</span>
+   <img src="img/hero-salah.webp" alt="الصلاة">
+   <span class="ring"></span>
+   <span class="lbl"><b>الصلاة</b><small>١١ خطوة · ٥ دقايق</small></span>
+  </button>
+ </section>
+
+ <h2 class="sec"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></svg> فيديوهات سريعة</h2>
+ <div class="vids">
+  <div class="vcard">
+   <video src="vid/wudu.mp4" poster="img/w2.webp" muted loop playsinline autoplay preload="metadata"></video>
+   <span class="cap">حركات الوضوء</span>
+  </div>
+  <div class="vcard">
+   <video src="vid/salah.mp4" poster="img/p4.webp" muted loop playsinline autoplay preload="metadata"></video>
+   <span class="cap">حركات الصلاة</span>
+  </div>
+ </div>
+
+ <section id="player">
+  <div class="ptop">
+   <span class="name" id="pName">الوضوء</span>
+   <button class="exit" id="exitBtn">اختيار تاني</button>
+  </div>
+  <div class="bar"><i id="pBar"></i></div>
+
+  <div class="card" id="card">
+   <div class="stage" id="stage">
+    <img id="pImg" src="img/w1.webp" alt="">
+    <span class="num" id="pNum">١ / ١٠</span>
+    <div class="drops" id="drops"></div>
+   </div>
+   <h3 class="st" id="pTitle">النية والتسمية</h3>
+   <p class="sd" id="pText"></p>
+   <div class="tip" id="pTip" hidden><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.6.6 1 1.6 1 2.5h6c0-.9.4-1.9 1-2.5A6 6 0 0 0 12 3z"/></svg><span id="pTipT"></span></div>
+   <div class="src" id="pSrc"></div>
+   <div class="ctrl">
+    <button class="btn prev" id="prevBtn">→ اللي فات</button>
+    <button class="btn next" id="nextBtn">اللي بعده ←</button>
+    <button class="btn speak" id="speakBtn" aria-label="اسمع الخطوة"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg></button>
+   </div>
+   <div class="dots" id="dots"></div>
+  </div>
+
+  <div class="card finish" id="finish">
+   <div class="medal"><svg viewBox="0 0 24 24" fill="none" stroke="url(#gg)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:92px;height:92px"><defs><linearGradient id="gg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe58a"/><stop offset="1" stop-color="#c8891a"/></linearGradient></defs><path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 5H5v2a3 3 0 0 0 3 3M16 5h3v2a3 3 0 0 1-3 3"/><path d="M12 13v4M9 20h6M10 17h4"/></svg></div>
+   <h3 id="finTitle">برافو يا بطل!</h3>
+   <p id="finText">خلّصت خطوات الوضوء كلها. دلوقتي جاهز تصلّي زي ما اتعلمت.</p>
+   <div class="row">
+    <button class="btn again" id="againBtn"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/></svg> تاني من الأول</button>
+    <button class="btn go" id="goBtn">روح للصلاة ←</button>
+   </div>
+  </div>
+ </section>
+
+ <footer>
+  تعلّم الوضوء والصلاة · <a href="../">طريقك للجنة</a><br>
+  الخطوات مأخوذة من القرآن الكريم (سورة المائدة، آية ٦) وحديث «صلّوا كما رأيتموني أصلّي» - رواه البخاري.
+ </footer>
+</div>
+
+<canvas id="confetti"></canvas>
+
+<script>
+const DATA = {
+ wudu:{
+  name:"الوضوء", icon:"💧", next:"salah", fin:"برافو يا بطل!",
+  finText:"خلّصت خطوات الوضوء كلها. دلوقتي إنت طاهر وجاهز تصلّي زي ما اتعلمت.",
+  steps:[
+   {img:"w1", t:"النية والتسمية", d:"قبل ما تبدأ، نوّي في قلبك إنك بتتوضّأ، وقول «بسم الله».", tip:"النية مكانها القلب، مش بالكلام.", src:"قال ﷺ: «إنما الأعمال بالنيات» - رواه البخاري"},
+   {img:"w2", t:"غسل الكفين ٣ مرات", d:"اغسل إيديك الاتنين لحد الرسغين ٣ مرات، وخلّي الماية توصل بين الصوابع.", tip:"ابدأ دايمًا باليمين.", src:"من صفة وضوء النبي ﷺ - رواه البخاري ومسلم"},
+   {img:"w3", t:"المضمضة ٣ مرات", d:"خد ماية في بقك، حرّكها جوّه، وبعدين ارميها. اعملها ٣ مرات.", tip:"من غير ما تبلع الماية لو إنت صايم."},
+   {img:"w4", t:"الاستنشاق ٣ مرات", d:"اسحب ماية بالمناخير بالراحة، وبعدين طلّعها. ٣ مرات.", tip:"بالراحة مش بقوة."},
+   {img:"w5", t:"غسل الوجه ٣ مرات", d:"اغسل وشك من الجبهة للدقن، ومن الودن للودن. ٣ مرات.", tip:"خلّي الماية توصل كل حتة في الوش."},
+   {img:"w6", t:"غسل اليدين للمرفقين ٣ مرات", d:"اغسل إيدك اليمين من الصوابع لحد المرفق، وبعدها الشمال. ٣ مرات لكل واحدة.", tip:"المرفق نفسه لازم يغسل.", src:"﴿وأيديكم إلى المرافق﴾ - المائدة ٦"},
+   {img:"w7", t:"مسح الرأس مرة واحدة", d:"بلّل إيديك وامسح بيهم راسك من قدام لورا، وارجع تاني من ورا لقدام. مرة واحدة.", tip:"مسح مش غسل."},
+   {img:"w8", t:"مسح الأذنين مرة واحدة", d:"امسح الودن من جوّه بالسبّابة، ومن ورا بالإبهام. مرة واحدة."},
+   {img:"w9", t:"غسل الرجلين للمكعبين ٣ مرات", d:"اغسل رجلك اليمين لحد الكعب، وخلّي الماية توصل بين الصوابع، وبعدها الشمال. ٣ مرات.", src:"﴿وأرجلكم إلى الكعبين﴾ - المائدة ٦"},
+   {img:"w10", t:"الشهادتان ودعاء بعد الوضوء", d:"قول: «أشهد أن لا إله إلا الله، وأشهد أن محمدًا رسول الله». وبعدها: «اللهم اجعلني من التوابين واجعلني من المتطهرين».", tip:"بعد كده صلاتك جاهزة.", src:"رواه مسلم"}
+  ]
+ },
+ salah:{
+  name:"الصلاة", icon:"🕌", next:"wudu", fin:"مبروك يا بطل!",
+  finText:"خلّصت ركعتين كاملين صح. كرّرها مع بابا أو ماما، وهتبقى حافظها.",
+  steps:[
+   {img:"p1", t:"استقبل القبلة وقف عدل", d:"قف مستقبل القبلة، جسمك عدل، وعينك على مكان السجود.", tip:"القبلة هي اتجاه الكعبة."},
+   {img:"p2", t:"تكبيرة الإحرام", d:"ارفع إيديك لحد ودانك وقول «الله أكبر». كده بدأت الصلاة.", tip:"مش تتكلم ولا تتحرك كتير بعد كده."},
+   {img:"p3", t:"القيام وقراءة الفاتحة", d:"حط إيدك اليمين على الشمال على صدرك، واقرأ الفاتحة وسورة قصيرة."},
+   {img:"p4", t:"الركوع", d:"انحنِ وظهرك يبقى مستقيم، وحط إيديك على ركبك، وقول «سبحان ربي العظيم» ٣ مرات."},
+   {img:"p5", t:"الاعتدال", d:"ارفع تاني وقول «سمع الله لمن حمده، ربنا ولك الحمد»."},
+   {img:"p6", t:"السجود", d:"حط جبهتك وأنفك وركبك وكفوفك على الأرض، وقول «سبحان ربي الأعلى» ٣ مرات.", tip:"٧ أعضاء بتلمس الأرض في السجود."},
+   {img:"p7", t:"الجلوس بين السجدتين", d:"اقعد عدل وقول «رب اغفر لي»."},
+   {img:"p6b", t:"السجود التاني", d:"اسجد تاني زي الأول. بكده خلّصت ركعة كاملة."},
+   {img:"p3b", t:"الركعة التانية", d:"قوم واعمل زي الركعة الأولى بالظبط: فاتحة، ركوع، سجدتين."},
+   {img:"p10", t:"التشهد", d:"اقعد في الآخر، حط إيديك على ركبك، وارفع سبّابة اليمين، واقرأ التشهد."},
+   {img:"p11", t:"التسليم", d:"لفّ راسك يمين وقول «السلام عليكم ورحمة الله»، وبعدها شمال. مبروك، خلّصت الصلاة!", tip:"بعد التسليم تقدر تقوم وتدعي."}
+  ]
+ }
+};
+// aliases so the same picture can serve repeated steps
+const IMGALIAS = {p6b:"p6", p3b:"p3"};
+
+const $ = s => document.querySelector(s);
+const el = {img:$("#pImg"), num:$("#pNum"), title:$("#pTitle"), text:$("#pText"),
+ tip:$("#pTip"), tipT:$("#pTipT"), src:$("#pSrc"), bar:$("#pBar"), dots:$("#dots"),
+ player:$("#player"), card:$("#card"), finish:$("#finish"), name:$("#pName"), stage:$("#stage"), drops:$("#drops")};
+
+let mode=null, idx=0, sound=true, ac=null;
+
+/* ---------- sound ---------- */
+function ctx(){ if(!ac){ try{ ac = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} } return ac; }
+function tone(freq, dur=.09, type="sine", gain=.06, delay=0){
+ if(!sound) return; const c=ctx(); if(!c) return;
+ const o=c.createOscillator(), g=c.createGain();
+ o.type=type; o.frequency.value=freq; o.connect(g); g.connect(c.destination);
+ const t0=c.currentTime+delay;
+ g.gain.setValueAtTime(0,t0); g.gain.linearRampToValueAtTime(gain,t0+.012);
+ g.gain.exponentialRampToValueAtTime(.0008,t0+dur);
+ o.start(t0); o.stop(t0+dur+.02);
+}
+function tapSound(){ tone(660,.07,"triangle",.05); }
+function winSound(){ [523,659,784,1047].forEach((f,i)=>tone(f,.28,"sine",.07,i*.11)); }
+
+/* ---------- speech ---------- */
+function speak(text){
+ if(!sound || !("speechSynthesis" in window)) return;
+ try{
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang="ar-EG"; u.rate=.92; u.pitch=1.05;
+  const v = speechSynthesis.getVoices().find(x=>/ar/i.test(x.lang));
+  if(v) u.voice=v;
+  speechSynthesis.speak(u);
+ }catch(e){}
+}
+if("speechSynthesis" in window){ speechSynthesis.onvoiceschanged=()=>{}; }
+
+/* ---------- rendering ---------- */
+const AR = ["٠","١","٢","٣","٤","٥","٦","٧","٨","٩"];
+const ar = n => String(n).split("").map(d=>AR[+d]).join("");
+
+function makeDrops(){
+ el.drops.innerHTML="";
+ for(let i=0;i<9;i++){
+  const d=document.createElement("i");
+  d.style.left=(4+Math.random()*92)+"%";
+  d.style.animationDuration=(2.4+Math.random()*2.6)+"s";
+  d.style.animationDelay=(Math.random()*3).toFixed(2)+"s";
+  d.style.opacity=(.35+Math.random()*.5).toFixed(2);
+  el.drops.appendChild(d);
+ }
+}
+
+function render(){
+ const M=DATA[mode], s=M.steps[idx];
+ const src=IMGALIAS[s.img]||s.img;
+ el.img.src="img/"+src+".webp";
+ el.img.classList.remove("pop"); void el.img.offsetWidth; el.img.classList.add("pop");
+ el.num.textContent = "الخطوة "+ar(idx+1)+" من "+ar(M.steps.length);
+ el.title.textContent=s.t;
+ el.text.textContent=s.d;
+ if(s.tip){ el.tip.hidden=false; el.tipT.textContent=s.tip; } else { el.tip.hidden=true; }
+ el.src.textContent=s.src?("المصدر: "+s.src):"";
+ el.bar.style.width=((idx+1)/M.steps.length*100)+"%";
+ el.name.textContent=M.name;
+ [...el.dots.children].forEach((b,i)=>b.classList.toggle("on",i===idx));
+ $("#prevBtn").disabled = idx===0;
+ $("#nextBtn").textContent = idx===M.steps.length-1 ? "خلّصت ✓" : "اللي بعده ←";
+ if(mode==="wudu") makeDrops(); else el.drops.innerHTML="";
+ speak(s.t+". "+s.d+(s.tip?" "+s.tip:""));
+ if(history.replaceState) history.replaceState(null,"","#"+mode+"/"+(idx+1));
+}
+
+function buildDots(){
+ el.dots.innerHTML="";
+ DATA[mode].steps.forEach((_,i)=>{
+  const b=document.createElement("b");
+  b.onclick=()=>{ idx=i; tapSound(); render(); };
+  el.dots.appendChild(b);
+ });
+}
+
+function start(m){
+ mode=m; idx=0;
+ document.body.classList.add("playing");
+ el.player.classList.add("on");
+ el.card.style.display="";
+ el.finish.classList.remove("on");
+ buildDots(); render();
+ el.player.scrollIntoView({behavior:"smooth",block:"start"});
+ tapSound();
+}
+
+function next(){
+ if(idx < DATA[mode].steps.length-1){ idx++; tapSound(); render(); }
+ else { finishUp(); }
+}
+function prev(){ if(idx>0){ idx--; tapSound(); render(); } }
+
+function finishUp(){
+ el.card.style.display="none";
+ el.finish.classList.add("on");
+ $("#finTitle").textContent=DATA[mode].fin;
+ $("#finText").textContent=DATA[mode].finText;
+ $("#goBtn").textContent = mode==="wudu" ? "روح للصلاة ←" : "الوضوء تاني ←";
+ winSound(); confetti(); speak(mode==="wudu"?"برافو يا بطل! خلصت الوضوء":"مبروك يا بطل! خلصت الصلاة");
+ el.finish.scrollIntoView({behavior:"smooth",block:"center"});
+}
+
+/* ---------- confetti ---------- */
+const cv=$("#confetti"); let cctx;
+function confetti(){
+ cv.classList.add("on");
+ cv.width=innerWidth; cv.height=innerHeight;
+ cctx=cv.getContext("2d");
+ const cols=["#f3c64a","#35d0a5","#3fb0f5","#ff8a65","#9c7bff","#fff"];
+ const P=[];
+ for(let i=0;i<140;i++) P.push({x:Math.random()*cv.width,y:-20-Math.random()*cv.height*.5,
+  w:6+Math.random()*7,h:8+Math.random()*10,c:cols[i%cols.length],
+  vy:2+Math.random()*3.4,vx:-1.2+Math.random()*2.4,r:Math.random()*6,vr:-.2+Math.random()*.4});
+ let t=0;
+ (function loop(){
+  t++; cctx.clearRect(0,0,cv.width,cv.height);
+  P.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.r+=p.vr;
+   cctx.save();cctx.translate(p.x,p.y);cctx.rotate(p.r);cctx.fillStyle=p.c;
+   cctx.fillRect(-p.w/2,-p.h/2,p.w,p.h);cctx.restore();});
+  if(t<300) requestAnimationFrame(loop); else { cv.classList.remove("on"); cctx.clearRect(0,0,cv.width,cv.height); }
+ })();
+}
+
+/* ---------- wiring ---------- */
+document.querySelectorAll(".mode").forEach(b=>b.addEventListener("click",()=>start(b.dataset.mode)));
+$("#nextBtn").onclick=next;
+$("#prevBtn").onclick=prev;
+$("#speakBtn").onclick=()=>{ const s=DATA[mode].steps[idx]; speak(s.t+". "+s.d+(s.tip?" "+s.tip:"")); };
+$("#exitBtn").onclick=()=>{ el.player.classList.remove("on"); document.body.classList.remove("playing"); window.scrollTo({top:0,behavior:"smooth"}); };
+$("#againBtn").onclick=()=>{ idx=0; el.card.style.display=""; el.finish.classList.remove("on"); render(); tapSound(); };
+$("#goBtn").onclick=()=>{ start(mode==="wudu"?"salah":"wudu"); };
+$("#sndBtn").onclick=(e)=>{ sound=!sound; const b=e.currentTarget;
+ b.classList.toggle("off",!sound);
+ b.querySelector(".ico").style.display = sound?"":"none";
+ b.querySelector(".offmark").hidden = sound;
+ if(!sound && "speechSynthesis" in window) speechSynthesis.cancel(); else tapSound(); };
+
+// deep link #wudu/3
+(function deep(){
+ const h=(location.hash||"").replace("#","").split("/");
+ if(DATA[h[0]]){ start(h[0]); if(+h[1]>0){ idx=Math.min(+h[1]-1, DATA[h[0]].steps.length-1); render(); } }
+})();
+
+// videos: make sure they actually play on mobile
+document.querySelectorAll("video").forEach(v=>{
+ v.addEventListener("touchstart",()=>{ v.play().catch(()=>{}); },{passive:true});
+ v.play().catch(()=>{});
+});
+</script>
+</body>
+</html>
