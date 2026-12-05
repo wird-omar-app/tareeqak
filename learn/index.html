@@ -184,7 +184,7 @@ footer a{color:#f3c64a;text-decoration:none;font-weight:700}
 #progCard .badge{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:7px 12px;font-size:13px;font-weight:700;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:#9fbcae;opacity:.5}
 #progCard .badge.on{opacity:1;color:#3d2600;background:linear-gradient(180deg,#ffe9a8,#e2a92b);border-color:transparent}
 #progCard .kstats{margin-top:12px;font-size:14.5px;line-height:1.95;color:#cfe3d8}
-#progCard .kstats b{color:#ffe08a;font-size:17px}
+#progCard .kstats{font-variant-numeric:tabular-nums}
 #progCard .kform{display:none;gap:8px;margin-top:10px}
 #progCard .kform.on{display:flex}
 #progCard input{flex:1;min-width:0;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(0,0,0,.25);color:#eaf6ef;padding:10px 14px;font-family:inherit;font-size:15px}
@@ -663,7 +663,9 @@ function __progressUI(){
    stats.textContent = P.kids.length ? "اختار الطفل اللي بيتعلم عشان نجمّعله نجوم." : "ضيف اسم الطفل من فوق، وبعد كده كل خطوة بتخلصها بتتحول نجمة.";
    badges.innerHTML=""; return;
   }
-  stats.innerHTML="<b>"+ar(stars(k))+"</b> نجمة · الوضوء "+ar(doneIn(k,"wudu"))+"/"+ar(DATA.wudu.steps.length)+" · الصلاة "+ar(doneIn(k,"salah"))+"/"+ar(DATA.salah.steps.length);
+  const st=stars(k);
+  const w = st===0 ? "لسه من غير نجوم" : st===1 ? "نجمة واحدة" : st===2 ? "نجمتين" : (st<=10 ? ar(st)+" نجوم" : ar(st)+" نجمة");
+  stats.textContent = w+" · الوضوء "+ar(doneIn(k,"wudu"))+"/"+ar(DATA.wudu.steps.length)+" · الصلاة "+ar(doneIn(k,"salah"))+"/"+ar(DATA.salah.steps.length);
   badges.innerHTML="";
   BADGES.forEach(bd=>{ const sp=document.createElement("span");
    sp.className="badge"+((k.badges||[]).indexOf(bd[0])>=0?" on":""); sp.textContent=bd[1]+" "+bd[2]; badges.appendChild(sp); });
