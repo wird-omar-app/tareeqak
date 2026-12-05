@@ -88,6 +88,10 @@ h2.sec::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,rgba
 .vids{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .vcard{position:relative;border-radius:22px;overflow:hidden;border:2px solid rgba(243,198,74,.45);background:#03150f}
 .vcard video{display:block;width:100%;aspect-ratio:1/1;object-fit:cover}
+.vcard .vsnd{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:2;border:0;cursor:pointer;font-family:inherit;
+ padding:9px 14px;border-radius:999px;font-size:13px;font-weight:800;color:#3d2600;white-space:nowrap;
+ background:linear-gradient(180deg,#ffe9a8,#e2a92b);box-shadow:0 4px 14px rgba(0,0,0,.45)}
+.vcard .vsnd[hidden]{display:none}
 .vcard .cap{position:absolute;inset:auto 0 0 0;padding:26px 10px 10px;font-size:13px;font-weight:700;color:#fff;
  background:linear-gradient(180deg,transparent,rgba(3,22,16,.9))}
 
@@ -188,11 +192,13 @@ footer a{color:#f3c64a;text-decoration:none;font-weight:700}
  <h2 class="sec"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></svg> فيديوهات سريعة</h2>
  <div class="vids">
   <div class="vcard">
-   <video src="vid/wudu.mp4" poster="img/w2.webp" muted loop playsinline autoplay preload="metadata"></video>
+   <video src="vid/wudu.mp4" poster="img/w2.webp" muted loop playsinline autoplay preload="metadata" data-intro="video-wudu"></video>
+   <button class="vsnd" type="button">🔊 شغّل بالصوت</button>
    <span class="cap">حركات الوضوء</span>
   </div>
   <div class="vcard">
-   <video src="vid/salah.mp4" poster="img/p4.webp" muted loop playsinline autoplay preload="metadata"></video>
+   <video src="vid/salah.mp4" poster="img/p4.webp" muted loop playsinline autoplay preload="metadata" data-intro="video-salah"></video>
+   <button class="vsnd" type="button">🔊 شغّل بالصوت</button>
    <span class="cap">حركات الصلاة</span>
   </div>
  </div>
@@ -245,35 +251,35 @@ footer a{color:#f3c64a;text-decoration:none;font-weight:700}
 const DATA = {
  wudu:{
   name:"الوضوء", icon:"💧", next:"salah", fin:"برافو يا بطل!",
-  finText:"خلّصت خطوات الوضوء كلها. دلوقتي إنت طاهر وجاهز تصلّي زي ما اتعلمت.",
+  finText:"خلّصنا خطوات الوضوء كلها، ودلوقتي إنت طاهر وجاهز تصلّي.",
   steps:[
-   {img:"w1", t:"النية والتسمية", d:"قبل ما تبدأ، نوّي في قلبك إنك بتتوضّأ، وقول «بسم الله».", tip:"النية مكانها القلب، مش بالكلام.", src:"قال ﷺ: «إنما الأعمال بالنيات» - رواه البخاري"},
-   {img:"w2", t:"غسل الكفين ٣ مرات", d:"اغسل إيديك الاتنين لحد الرسغين ٣ مرات، وخلّي الماية توصل بين الصوابع.", tip:"ابدأ دايمًا باليمين.", src:"من صفة وضوء النبي ﷺ - رواه البخاري ومسلم"},
-   {img:"w3", t:"المضمضة ٣ مرات", d:"خد ماية في بقك، حرّكها جوّه، وبعدين ارميها. اعملها ٣ مرات.", tip:"من غير ما تبلع الماية لو إنت صايم."},
-   {img:"w4", t:"الاستنشاق ٣ مرات", d:"اسحب ماية بالمناخير بالراحة، وبعدين طلّعها. ٣ مرات.", tip:"بالراحة مش بقوة."},
-   {img:"w5", t:"غسل الوجه ٣ مرات", d:"اغسل وشك من الجبهة للدقن، ومن الودن للودن. ٣ مرات.", tip:"خلّي الماية توصل كل حتة في الوش."},
-   {img:"w6", t:"غسل اليدين للمرفقين ٣ مرات", d:"اغسل إيدك اليمين من الصوابع لحد المرفق، وبعدها الشمال. ٣ مرات لكل واحدة.", tip:"المرفق نفسه لازم يغسل.", src:"﴿وأيديكم إلى المرافق﴾ - المائدة ٦"},
-   {img:"w7", t:"مسح الرأس مرة واحدة", d:"بلّل إيديك وامسح بيهم راسك من قدام لورا، وارجع تاني من ورا لقدام. مرة واحدة.", tip:"مسح مش غسل."},
-   {img:"w8", t:"مسح الأذنين مرة واحدة", d:"امسح الودن من جوّه بالسبّابة، ومن ورا بالإبهام. مرة واحدة."},
-   {img:"w9", t:"غسل الرجلين للمكعبين ٣ مرات", d:"اغسل رجلك اليمين لحد الكعب، وخلّي الماية توصل بين الصوابع، وبعدها الشمال. ٣ مرات.", src:"﴿وأرجلكم إلى الكعبين﴾ - المائدة ٦"},
-   {img:"w10", t:"الشهادتان ودعاء بعد الوضوء", d:"قول: «أشهد أن لا إله إلا الله، وأشهد أن محمدًا رسول الله». وبعدها: «اللهم اجعلني من التوابين واجعلني من المتطهرين».", tip:"بعد كده صلاتك جاهزة.", src:"رواه مسلم"}
+   {img:"w1", t:"النية والتسمية", d:"تعالى نتوضأ مع بعض. نوّي في قلبك إنك بتتوضأ، وقول: بسم الله.", tip:"النية مكانها القلب، مش بالكلام.", src:"قال ﷺ: «إنما الأعمال بالنيات» - رواه البخاري"},
+   {img:"w2", t:"غسل الكفين ٣ مرات", d:"أول حاجة، نغسل إيدينا الاتنين لحد الرسغين تلات مرات، ونخلّي الماية توصل بين الصوابع. ونبدأ دايمًا بالإيد اليمين.", src:"من صفة وضوء النبي ﷺ - رواه البخاري ومسلم"},
+   {img:"w3", t:"المضمضة ٣ مرات", d:"بعد كده نتمضمض: ناخد ماية في بقّنا، نحرّكها جوّه، ونرميها. تلات مرات.", tip:"من غير ما نبلع الماية لو إحنا صايمين."},
+   {img:"w4", t:"الاستنشاق ٣ مرات", d:"وبعدها نستنشق: نسحب ماية بالمناخير بالراحة، ونطلّعها. تلات مرات، بالراحة مش بقوة."},
+   {img:"w5", t:"غسل الوجه ٣ مرات", d:"نغسل وشّنا من الجبهة للدقن، ومن الودن للودن، تلات مرات. والميّة توصل كل حتة في الوش."},
+   {img:"w6", t:"غسل اليدين للمرفقين ٣ مرات", d:"نغسل إيدينا اليمين من الصوابع لحد المرفق، وبعدها الشمال، تلات مرات لكل واحدة. والمرفق نفسه لازم يتغسل.", src:"﴿وأيديكم إلى المرافق﴾ - المائدة ٦"},
+   {img:"w7", t:"مسح الرأس مرة واحدة", d:"نبلّل إيدينا، ونمسح بيهم راسنا من قدام لورا، ونرجع تاني من ورا لقدام. مرة واحدة، مسح مش غسل."},
+   {img:"w8", t:"مسح الأذنين مرة واحدة", d:"نمسح الودن من جوّه بالسبّابة، ومن ورا بالإبهام. مرة واحدة."},
+   {img:"w9", t:"غسل الرجلين للمكعبين ٣ مرات", d:"نغسل رجلينا اليمين لحد الكعب، والميّة توصل بين الصوابع، وبعدها الشمال. تلات مرات.", src:"﴿وأرجلكم إلى الكعبين﴾ - المائدة ٦"},
+   {img:"w10", t:"الشهادتان ودعاء بعد الوضوء", d:"نقول: أشهد أن لا إله إلا الله، وأشهد أن محمدًا رسول الله. وبعدها: اللهم اجعلني من التوابين واجعلني من المتطهرين. كده وضوءنا خلص، وصلاتنا جاهزة.", src:"رواه مسلم"}
   ]
  },
  salah:{
-  name:"الصلاة", icon:"🕌", next:"wudu", fin:"مبروك يا بطل!",
-  finText:"خلّصت ركعتين كاملين صح. كرّرها مع بابا أو ماما، وهتبقى حافظها.",
+  name:"الصلاة", icon:"🕌", next:"wudu", fin:"مبروك عليك!",
+  finText:"خلّصنا الصلاة كلها. صلّي كل يوم، وربنا يبارك فيك.",
   steps:[
-   {img:"p1", t:"استقبل القبلة وقف عدل", d:"قف مستقبل القبلة، جسمك عدل، وعينك على مكان السجود.", tip:"القبلة هي اتجاه الكعبة."},
-   {img:"p2", t:"تكبيرة الإحرام", d:"ارفع إيديك لحد ودانك وقول «الله أكبر». كده بدأت الصلاة.", tip:"مش تتكلم ولا تتحرك كتير بعد كده."},
-   {img:"p3", t:"القيام وقراءة الفاتحة", d:"حط إيدك اليمين على الشمال على صدرك، واقرأ الفاتحة وسورة قصيرة."},
-   {img:"p4", t:"الركوع", d:"انحنِ وظهرك يبقى مستقيم، وحط إيديك على ركبك، وقول «سبحان ربي العظيم» ٣ مرات."},
-   {img:"p5", t:"الاعتدال", d:"ارفع تاني وقول «سمع الله لمن حمده، ربنا ولك الحمد»."},
-   {img:"p6", t:"السجود", d:"حط جبهتك وأنفك وركبك وكفوفك على الأرض، وقول «سبحان ربي الأعلى» ٣ مرات.", tip:"٧ أعضاء بتلمس الأرض في السجود."},
-   {img:"p7", t:"الجلوس بين السجدتين", d:"اقعد عدل وقول «رب اغفر لي»."},
-   {img:"p6b", t:"السجود التاني", d:"اسجد تاني زي الأول. بكده خلّصت ركعة كاملة."},
-   {img:"p3b", t:"الركعة التانية", d:"قوم واعمل زي الركعة الأولى بالظبط: فاتحة، ركوع، سجدتين."},
-   {img:"p10", t:"التشهد", d:"اقعد في الآخر، حط إيديك على ركبك، وارفع سبّابة اليمين، واقرأ التشهد."},
-   {img:"p11", t:"التسليم", d:"لفّ راسك يمين وقول «السلام عليكم ورحمة الله»، وبعدها شمال. مبروك، خلّصت الصلاة!", tip:"بعد التسليم تقدر تقوم وتدعي."}
+   {img:"p1", t:"استقبل القبلة وقف عدل", d:"نقف مستقبلين القبلة، جسمنا عدل، وعنينا على مكان السجود. والقبلة هي اتجاه الكعبة."},
+   {img:"p2", t:"تكبيرة الإحرام", d:"نرفع إيدينا لحد ودانا ونقول: الله أكبر. كده بدأنا الصلاة، ومش نتكلم ولا نتحرك كتير بعد كده."},
+   {img:"p3", t:"القيام وقراءة الفاتحة", d:"نحط إيدنا اليمين على الشمال على صدرنا، ونقرأ الفاتحة وسورة قصيرة."},
+   {img:"p4", t:"الركوع", d:"ننحني وظهرنا يبقى مستقيم، ونحط إيدينا على ركبنا، ونقول: سبحان ربي العظيم، تلات مرات."},
+   {img:"p5", t:"الاعتدال", d:"نرفع تاني ونقول: سمع الله لمن حمده، ربنا ولك الحمد."},
+   {img:"p6", t:"السجود", d:"نحط جبهتنا وأنفنا وركبنا وكفوفنا على الأرض، ونقول: سبحان ربي الأعلى، تلات مرات. سبع أعضاء بتلمس الأرض في السجود."},
+   {img:"p7", t:"الجلوس بين السجدتين", d:"نقعد عدل بين السجدتين ونقول: رب اغفر لي."},
+   {img:"p6b", t:"السجود التاني", d:"نسجد تاني زي الأول. بكده خلّصنا ركعة كاملة."},
+   {img:"p3b", t:"الركعة التانية", d:"نقوم للركعة التانية، ونعمل زي الأولى بالظبط: فاتحة، وركوع، وسجدتين."},
+   {img:"p10", t:"التشهد", d:"نقعد في الآخر، نحط إيدينا على ركبنا، ونرفع سبّابة الإيد اليمين، ونقرأ التشهد."},
+   {img:"p11", t:"التسليم", d:"نلفّ راسنا يمين ونقول: السلام عليكم ورحمة الله، وبعدها شمال. مبروك، خلّصنا الصلاة!", tip:"وبعد التسليم نقدر نقوم وندعي."}
   ]
  }
 };
@@ -285,7 +291,7 @@ const el = {img:$("#pImg"), num:$("#pNum"), title:$("#pTitle"), text:$("#pText")
  tip:$("#pTip"), tipT:$("#pTipT"), src:$("#pSrc"), bar:$("#pBar"), dots:$("#dots"),
  player:$("#player"), card:$("#card"), finish:$("#finish"), name:$("#pName"), stage:$("#stage"), drops:$("#drops")};
 
-let mode=null, idx=0, sound=true, ac=null;
+let mode=null, idx=0, sound=true, ac=null, curClip=null, music=null;
 
 /* ---------- sound ---------- */
 function ctx(){ if(!ac){ try{ ac = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} } return ac; }
@@ -300,6 +306,30 @@ function tone(freq, dur=.09, type="sine", gain=.06, delay=0){
 }
 function tapSound(){ tone(660,.07,"triangle",.05); }
 function winSound(){ [523,659,784,1047].forEach((f,i)=>tone(f,.28,"sine",.07,i*.11)); }
+
+/* ---------- real recorded voice (mp3 clips in audio/) ---------- */
+const CLIPBASE="audio/";
+function stopClip(){ if(curClip){ try{curClip.pause();}catch(e){} curClip=null; } duckMusic(false); }
+function playClip(id, fallbackText){
+ if(!sound) return false;
+ const a=new Audio(CLIPBASE+id+".mp3");
+ curClip=a; a.volume=1;
+ a.onended=()=>{ if(curClip===a){ curClip=null; duckMusic(false); } };
+ a.onerror=()=>{ if(curClip===a){ curClip=null; duckMusic(false); } if(fallbackText) speak(fallbackText); };
+ duckMusic(true);
+ const p=a.play();
+ if(p&&p.catch) p.catch(()=>{ if(curClip===a){ curClip=null; duckMusic(false); } if(fallbackText) speak(fallbackText); });
+ return true;
+}
+
+/* ---------- soft background music ---------- */
+function startMusic(){
+ if(!sound || music) return;
+ music=new Audio(CLIPBASE+"music.mp3"); music.loop=true; music.volume=.15;
+ const p=music.play(); if(p&&p.catch) p.catch(()=>{});
+}
+function duckMusic(on){ if(music) music.volume = on? .05 : .15; }
+function stopMusic(){ if(music){ try{music.pause();}catch(e){} music=null; } }
 
 /* ---------- speech ---------- */
 function speak(text){
@@ -347,7 +377,9 @@ function render(){
  $("#prevBtn").disabled = idx===0;
  $("#nextBtn").textContent = idx===M.steps.length-1 ? "خلّصت ✓" : "اللي بعده ←";
  if(mode==="wudu") makeDrops(); else el.drops.innerHTML="";
- speak(s.t+". "+s.d+(s.tip?" "+s.tip:""));
+ stopClip();
+ playClip(mode+"-"+(idx+1), s.t+". "+s.d+(s.tip?" "+s.tip:""));
+ startMusic();
  if(history.replaceState) history.replaceState(null,"","#"+mode+"/"+(idx+1));
 }
 
@@ -383,7 +415,8 @@ function finishUp(){
  $("#finTitle").textContent=DATA[mode].fin;
  $("#finText").textContent=DATA[mode].finText;
  $("#goBtn").textContent = mode==="wudu" ? "روح للصلاة ←" : "الوضوء تاني ←";
- winSound(); confetti(); speak(mode==="wudu"?"برافو يا بطل! خلصت الوضوء":"مبروك يا بطل! خلصت الصلاة");
+ winSound(); confetti(); stopClip();
+ playClip("finish-"+mode, mode==="wudu"?"برافو يا بطل! خلصت الوضوء":"مبروك يا بطل! خلصت الصلاة");
  el.finish.scrollIntoView({behavior:"smooth",block:"center"});
 }
 
@@ -412,7 +445,7 @@ function confetti(){
 document.querySelectorAll(".mode").forEach(b=>b.addEventListener("click",()=>start(b.dataset.mode)));
 $("#nextBtn").onclick=next;
 $("#prevBtn").onclick=prev;
-$("#speakBtn").onclick=()=>{ const s=DATA[mode].steps[idx]; speak(s.t+". "+s.d+(s.tip?" "+s.tip:"")); };
+$("#speakBtn").onclick=()=>{ const s=DATA[mode].steps[idx]; stopClip(); playClip(mode+"-"+(idx+1), s.t+". "+s.d+(s.tip?" "+s.tip:"")); };
 $("#exitBtn").onclick=()=>{ el.player.classList.remove("on"); document.body.classList.remove("playing"); window.scrollTo({top:0,behavior:"smooth"}); };
 $("#againBtn").onclick=()=>{ idx=0; el.card.style.display=""; el.finish.classList.remove("on"); render(); tapSound(); };
 $("#goBtn").onclick=()=>{ start(mode==="wudu"?"salah":"wudu"); };
@@ -420,7 +453,7 @@ $("#sndBtn").onclick=(e)=>{ sound=!sound; const b=e.currentTarget;
  b.classList.toggle("off",!sound);
  b.querySelector(".ico").style.display = sound?"":"none";
  b.querySelector(".offmark").hidden = sound;
- if(!sound && "speechSynthesis" in window) speechSynthesis.cancel(); else tapSound(); };
+ if(!sound){ if("speechSynthesis" in window) speechSynthesis.cancel(); stopClip(); stopMusic(); } else { tapSound(); startMusic(); } };
 
 // deep link #wudu/3
 (function deep(){
@@ -432,6 +465,14 @@ $("#sndBtn").onclick=(e)=>{ sound=!sound; const b=e.currentTarget;
 document.querySelectorAll("video").forEach(v=>{
  v.addEventListener("touchstart",()=>{ v.play().catch(()=>{}); },{passive:true});
  v.play().catch(()=>{});
+});
+
+// video cards: tap the speaker chip to hear the intro and restart the clip with it
+document.querySelectorAll(".vcard").forEach(card=>{
+ const v=card.querySelector("video"), b=card.querySelector(".vsnd");
+ if(!v||!b) return;
+ b.onclick=()=>{ stopClip(); startMusic(); v.currentTime=0; v.play().catch(()=>{}); playClip(v.dataset.intro); b.hidden=true; };
+ v.addEventListener("click",()=>{ if(!b.hidden) b.click(); });
 });
 </script>
 </body>
