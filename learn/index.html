@@ -162,6 +162,17 @@ footer a{color:#f3c64a;text-decoration:none;font-weight:700}
 #intro button{border:0;cursor:pointer;font-family:inherit;font-weight:800;font-size:17px;padding:13px 30px;border-radius:999px}
 #introSkip{position:absolute;top:14px;left:14px;padding:9px 16px !important;font-size:14px !important;color:#cfe3d8;background:rgba(255,255,255,.12)}
 #introGo{color:#06281e;background:linear-gradient(180deg,#ffe9a8,#e2a92b);box-shadow:0 6px 18px rgba(0,0,0,.4)}
+#prayerCard{display:none;margin:18px auto 6px;max-width:520px;padding:16px 16px 14px;border-radius:22px;
+ background:linear-gradient(180deg,rgba(10,58,44,.92),rgba(6,40,30,.92));border:2px solid rgba(243,198,74,.4);color:#eaf6ef}
+#prayerCard.on{display:block}
+#prayerCard h3{margin:0 0 6px;font-size:17px;color:#f3c64a}
+#prayerCard .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+#prayerCard .chip{border:1px solid rgba(243,198,74,.45);background:rgba(255,255,255,.06);color:#eaf6ef;
+ border-radius:999px;padding:8px 14px;font-family:inherit;font-size:14px;font-weight:700;cursor:pointer}
+#prayerCard .chip.on{background:linear-gradient(180deg,#ffe9a8,#e2a92b);color:#3d2600;border-color:transparent}
+#prayerCard .go{width:100%;margin-top:12px;border:0;border-radius:999px;padding:13px;font-family:inherit;
+ font-size:16px;font-weight:800;color:#06281e;background:linear-gradient(180deg,#2fc27c,#0d7a45);color:#fff;cursor:pointer}
+#prayerCard small{display:block;margin-top:10px;font-size:12.5px;line-height:1.7;color:#a8c8b9}
 </style>
 </head>
 <body>
@@ -209,7 +220,15 @@ footer a{color:#f3c64a;text-decoration:none;font-weight:700}
   </div>
  </div>
 
- <section id="player">
+ <div id="prayerCard">
+ <h3>🕌 أوقات الصلاة والتنبيه</h3>
+ <div id="prayerNext" style="font-size:14px;color:#cfe3d8"></div>
+ <div class="row" id="prayerCities"></div>
+ <div class="row" id="prayerAdhans"></div>
+ <button class="go" id="prayerGo" type="button">فعّل التنبيه</button>
+ <small id="prayerNote"></small>
+</div>
+<section id="player">
   <div class="ptop">
    <span class="name" id="pName">الوضوء</span>
    <button class="exit" id="exitBtn">اختيار تاني</button>
@@ -482,7 +501,7 @@ document.querySelectorAll(".vcard").forEach(card=>{
 });
 
 /* ---------- app mode (inside the APK) ---------- */
-(function appMode(){
+function __appMode(){
  const bridge = window.App;
  if(!bridge) return;
  document.querySelectorAll('a[href="../"], a[href="index.html"]').forEach(a=>{ a.style.display="none"; });
@@ -492,7 +511,95 @@ document.querySelectorAll(".vcard").forEach(card=>{
  document.getElementById("introGo").onclick=()=>{ try{bridge.save("intro_seen","1");}catch(e){} done(); };
  let seen=""; try{ seen=bridge.load("intro_seen")||""; }catch(e){}
  if(seen!=="1"){ intro.classList.add("on"); vid.play().catch(()=>{}); }
-})();
+}
+
+/* ---------- prayer times + reminders (app only) ---------- */
+function prayerTimes(date, lat, lon, tzHours, fajrAngle, ishaAngle){
+ const rad=Math.PI/180;
+ const d=date.getUTCDate(), m=date.getUTCMonth()+1, y=date.getUTCFullYear();
+ let a=Math.floor((14-m)/12), yy=y+4800-a, mm=m+12*a-3;
+ const jd=d+Math.floor((153*mm+2)/5)+365*yy+Math.floor(yy/4)-Math.floor(yy/100)+Math.floor(yy/400)-32045;
+ const e=jd-2451545.0;
+ const g=(357.529+0.98560028*e)%360;
+ const q=(280.459+0.98564736*e)%360;
+ const L=(q+1.915*Math.sin(g*rad)+0.020*Math.sin(2*g*rad))%360;
+ const ee=23.439-0.00000036*e;
+ const dec=Math.asin(Math.sin(ee*rad)*Math.sin(L*rad))/rad;
+ let RA=Math.atan2(Math.cos(ee*rad)*Math.sin(L*rad),Math.cos(L*rad))/rad/15;
+ RA=(RA+24)%24;
+ const eqt=q/15-RA;
+ const noon=12+tzHours-lon/15-eqt;
+ const T=(angle)=>{ const c=(-Math.sin(angle*rad)-Math.sin(lat*rad)*Math.sin(dec*rad))/(Math.cos(lat*rad)*Math.cos(dec*rad)); return (Math.acos(Math.min(1,Math.max(-1,c)))/rad)/15; };
+ const asrT=()=>{ const ang=-Math.atan(1/(1+Math.tan(Math.abs(lat-dec)*rad)))/rad; return T(ang); };
+ const at=(h)=>{ const ms=Date.UTC(y,m-1,d)+h*3600*1000-tzHours*3600*1000; return new Date(ms); };
+ return {Fajr:at(noon-T(fajrAngle)), Sunrise:at(noon-T(0.833)), Dhuhr:at(noon+1/60), Asr:at(noon+asrT()), Maghrib:at(noon+T(0.833)), Isha:at(noon+T(ishaAngle))};
+}
+
+function __prayerUI(){
+ const bridge=window.App;
+ if(!bridge) return;
+ const CITIES=[["القاهرة",30.0444,31.2357],["الإسكندرية",31.2001,29.9187],["الجيزة",30.0131,31.2089],["المنصورة",31.0409,31.3785],["طنطا",30.7865,31.0004],["أسيوط",27.1809,31.1837]];
+ const NAMES=["الفجر","الظهر","العصر","المغرب","العشاء"];
+ const card=document.getElementById("prayerCard");
+ if(!card) return;
+ card.classList.add("on");
+ let city=0, adhan=1;
+ try{ city=Math.max(0,Math.min(CITIES.length-1, parseInt(bridge.load("prayer_city")||"0",10)||0)); }catch(e){}
+ try{ adhan=parseInt(bridge.load("adhan_pick")||"1",10)||1; }catch(e){}
+ let enabled=false; try{ enabled=bridge.load("reminders")==="1"; }catch(e){}
+
+ const citiesBox=document.getElementById("prayerCities");
+ CITIES.forEach((c,i)=>{ const b=document.createElement("button"); b.className="chip"+(i===city?" on":""); b.type="button"; b.textContent=c[0];
+  b.onclick=()=>{ city=i; [...citiesBox.children].forEach((x,k)=>x.classList.toggle("on",k===i)); try{bridge.save("prayer_city",String(i));}catch(e){} refresh(); };
+  citiesBox.appendChild(b); });
+
+ const adhanBox=document.getElementById("prayerAdhans");
+ [1,2,3,4].forEach(n=>{ const b=document.createElement("button"); b.className="chip"+(n===adhan?" on":""); b.type="button"; b.textContent="نداء "+n;
+  b.onclick=()=>{ adhan=n; [...adhanBox.children].forEach((x,k)=>x.classList.toggle("on",k+1===n)); try{bridge.save("adhan_pick",String(n));}catch(e){} if(enabled) schedule(); };
+  adhanBox.appendChild(b); });
+
+ function nextList(days){
+  const out=[]; const now=Date.now(); const c=CITIES[city];
+  for(let k=0;k<days;k++){
+   const day=new Date(Date.now()+k*86400000);
+   const t=prayerTimes(day,c[1],c[2],2,19.5,17.5);
+   NAMES.forEach(nm=>{ const dt=t[nm==="الفجر"?"Fajr":nm==="الظهر"?"Dhuhr":nm==="العصر"?"Asr":nm==="المغرب"?"Maghrib":"Isha"];
+     if(dt.getTime()>now+60000) out.push({label:nm,t:dt.getTime(),adhan:adhan}); });
+  }
+  out.sort((a,b)=>a.t-b.t);
+  return out;
+ }
+
+ function fmt(ms){ const d=new Date(ms); const h=d.getHours(), m=d.getMinutes(); const hh=((h%12)||12); return hh+":"+(m<10?"0":"")+m+" "+(h<12?"ص":"م"); }
+
+ function refresh(){
+  const list=nextList(3);
+  const el=document.getElementById("prayerNext");
+  if(list.length) el.textContent="الصلاة الجاية: "+list[0].label+" · "+fmt(list[0].t)+" ("+CITIES[city][0]+")";
+  document.getElementById("prayerNote").textContent=enabled
+    ? "التنبيه شغال على "+CITIES[city][0]+". لو إنت في مدينة تانية اختارها من فوق."
+    : "أوقات الصلاة محسوبة على التليفون نفسه من غير نت. الافتراضي القاهرة، وغيّرها لو إنت في مكان تاني.";
+  document.getElementById("prayerGo").textContent=enabled ? "تحديث التنبيه" : "فعّل التنبيه";
+ }
+
+ function schedule(){
+  const list=nextList(10).slice(0,40);
+  try{ bridge.setSchedule(JSON.stringify(list)); }catch(e){}
+  try{ bridge.save("reminders","1"); }catch(e){}
+  enabled=true; refresh();
+ }
+
+ document.getElementById("prayerGo").onclick=()=>{
+  try{ bridge.askPermissions(); }catch(e){}
+  schedule();
+ };
+
+ if(enabled) schedule(); else refresh();
+}
+
+function __appReady(){ __appMode(); __prayerUI(); }
+if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",__appReady); else __appReady();
+
 </script>
 <div id="intro">
  <video id="introVid" src="vid/teaser.mp4" playsinline preload="auto"></video>
