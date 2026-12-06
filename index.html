@@ -90,6 +90,18 @@ nav ul{display:none}
 .feat-item,.feat-item.in .ic,.compbn::after,nav b.gold{animation:none!important;transition:none!important}
 }
 
+
+.don{max-width:640px;margin:0 auto 24px;padding:0 20px}
+.don h3{color:#c59b48;margin-bottom:6px;font-size:20px}
+.don>p{font-size:15px;line-height:1.9;color:#3c5a4c;margin-bottom:12px}
+.doncard{border:2px solid #c59b48;border-radius:18px;background:#f7faf8;padding:16px;text-align:center;box-shadow:0 8px 22px rgba(19,78,53,.07)}
+.donnum{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}
+.donnum small{font-size:14px;color:#5a7568}
+.donnum b{font-size:30px;letter-spacing:1.5px;color:#134e35;font-family:"Segoe UI",Tahoma,Arial,sans-serif}
+.donbtns{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.donbtns .btn{font-size:20px;padding:12px 28px}
+.donbtns .btn2{font-size:16px;padding:12px 20px;margin-top:0}
+.donnote{margin-top:12px;font-size:13px;line-height:1.8;color:#5a7568}
 </style></head><body>
 <nav><b class="gold">طريقك للجنة</b>
 <ul><li>الرئيسية</li><li>ميزات التطبيق</li><li>عن البرنامج</li><li>تواصل معنا</li></ul><img class="nav-icon" id="navIcon" src="icon.png" alt="أيقونة طريقك للجنة"><span class="nav-fallback" aria-hidden="true">☾</span></nav>
@@ -114,6 +126,17 @@ nav ul{display:none}
 <a class="feat-item" href="learn/"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="#c59b48" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg><b>إرشادات دينية</b><small>تعليم الصلاة والوضوء</small></a>
 <div class="feat-item"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="#c59b48" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 14h2M12 14h2M16 14h2M8 17h2M12 17h2"/></svg><b>مواقيت الصلاة</b><small>بدقة عالية وتنبيه قبل الأذان</small></div>
 </section>
+<section class="don" id="donate"><h3>ادعم تطوير التطبيق</h3>
+<p>التطبيق مجاني وبدون إعلانات. لو حابب تدعم استمراره وتطويره، أي مبلغ بيفرق.</p>
+<div class="doncard">
+<div class="donnum"><small>فودافون كاش</small><b dir="ltr">01092621246</b></div>
+<div class="donbtns">
+<a class="btn" id="donBtn" href="tel:%2A9%2A7%23">تبرع الآن</a>
+<button class="btn2" id="donCopy" type="button">انسخ الرقم</button>
+<button class="btn2" id="donVcf" type="button">أضف لجهات الاتصال</button>
+</div>
+<p class="donnote">«تبرع الآن» بيفتح لوحة الاتصال في موبايلك وكود تحويل فودافون كاش (<span dir="ltr">*9*7#</span>) مكتوب جاهز: تدوس اتصال، تختار «تحويل الأموال»، وتكتب الرقم والمبلغ. المتصفح ما بيقدرش يفتح تطبيق المحفظة نفسه، والرقم برضه تحت زرار «انسخ الرقم» عشان تلزقه في أي تطبيق محفظة.</p>
+</div></section>
 <section class="how"><h3>طريقة التثبيت</h3>
 اضغط «حمل التطبيق الآن» وافتح الملف من التنزيلات. لو ظهرت رسالة «مصادر غير معروفة» اضغط «الإعدادات» وفعّل السماح للمتصفح ثم ارجع وكمّل التثبيت. الرسالة دي طبيعية لأي تطبيق من خارج متجر بلاي.</section>
 <div class="sky"></div>
@@ -159,6 +182,25 @@ items.forEach(function(el){io.observe(el);});
 }else{
 items.forEach(function(el){el.classList.add("in");});
 }
+})();
+</script>
+<script>
+(function(){
+  var n="01092621246";
+  var c=document.getElementById("donCopy");
+  if(c)c.addEventListener("click",function(){
+    function done(){if(typeof notify==="function")notify("الرقم اتنسخ: "+n);else alert("الرقم: "+n);}
+    function fb(){var x=document.createElement("textarea");x.value=n;x.style.position="fixed";x.style.opacity="0";document.body.appendChild(x);x.select();try{document.execCommand("copy")}catch(e){}x.remove();done();}
+    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(n).then(done,fb)}else{fb()}
+  });
+  var v=document.getElementById("donVcf");
+  if(v)v.addEventListener("click",function(){
+    var card=["BEGIN:VCARD","VERSION:3.0","FN:Omar Hani - فودافون كاش","N:Hani;Omar;;;","TEL;TYPE=CELL:+201092621246","NOTE:تبرع لتطبيق طريقك للجنة","END:VCARD"].join("\r\n");
+    var b=new Blob([card],{type:"text/vcard;charset=utf-8"}),u=URL.createObjectURL(b),a=document.createElement("a");
+    a.href=u;a.download="omar-vodafone-cash.vcf";document.body.appendChild(a);a.click();a.remove();
+    setTimeout(function(){URL.revokeObjectURL(u)},4000);
+    if(typeof notify==="function")notify("هنفتح جهات الاتصال تحفظ الرقم");
+  });
 })();
 </script>
 </body></html>
