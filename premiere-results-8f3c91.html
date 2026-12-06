@@ -51,7 +51,7 @@
 <body>
 <main>
   <h1>مشاركات المسابقة</h1>
-  <p class="sub">أحدث الأول · الإجابة الصح = ٢</p>
+  <p class="sub">الأقدم الأول · الإجابة الصح = ٢</p>
 
   <section class="gate" id="gate">
     <input id="pass" type="password" inputmode="text" placeholder="كلمة السر" autocomplete="off">
@@ -95,6 +95,7 @@
   }
 
   function render(rows){
+    rows = rows.slice().sort(function(a,b){ return new Date(a.created_at) - new Date(b.created_at); });
     document.getElementById('cAll').textContent = rows.length;
     var twos = rows.filter(function(r){ return r.answer === 2; });
     document.getElementById('cTwo').textContent = twos.length;
