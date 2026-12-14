@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>الدخول بجوجل — برمجة في دقيقة</title>
+<style>
+  :root { --bg:#070b1f; --card:#0f172a; --line:#24304a; --ink:#e7ecf5; --dim:#9fb0c9; --gold:#ffd23f; }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; background:var(--bg); color:var(--ink);
+    font-family:"Cairo",system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;
+    display:flex; align-items:center; justify-content:center; padding:24px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:18px;
+    padding:26px 20px; max-width:360px; width:100%; text-align:center; }
+  h1 { font-size:19px; margin:0 0 6px; }
+  p { color:var(--dim); font-size:14px; line-height:1.9; margin:0 0 18px; }
+  #gbtn { display:flex; justify-content:center; min-height:44px; }
+  .back { display:none; margin-top:16px; }
+  .back a { display:inline-block; background:var(--gold); color:#101418; font-weight:800;
+    padding:13px 20px; border-radius:12px; text-decoration:none; }
+  .err { color:#ffb4a8; font-size:13px; margin-top:14px; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>ادخل بحساب جوجل</h1>
+  <p>عشان تقدمك ونقاطك والشهادات يتحفظوا في حسابك. بعد الدخول ده مرة واحدة، البرنامج بيفتح ويشتغل من غير نت.</p>
+  <div id="gbtn"></div>
+  <div class="back" id="back"><a id="backLink" href="#">رجوع للبرنامج</a></div>
+  <div class="err" id="err"></div>
+</div>
+
+<script src="https://accounts.google.com/gsi/client" async defer onerror="document.getElementById('err').textContent='مش قادرين نحمّل دخول جوجل. اتأكد من النت وجرّب تاني.'"></script>
+<script>
+(function () {
+  'use strict';
+  var CLIENT_ID = '747679139172-3jn4d642nddmcs2h16l03nkv5050vf40.apps.googleusercontent.com';
+  var q = new URLSearchParams(location.search);
+  var state = q.get('state') || '';
+  var token = null;
+
+  function deepLink(idToken) {
+    var target = 'barmaga://auth#id_token=' + encodeURIComponent(idToken) + '&state=' + encodeURIComponent(state);
+    var b = document.getElementById('back');
+    b.style.display = 'block';
+    document.getElementById('backLink').setAttribute('href', target);
+    location.href = target;
+  }
+
+  function init() {
+    if (!window.google || !window.google.accounts || !window.google.accounts.id) {
+      setTimeout(init, 300);
+      return;
+    }
+    window.google.accounts.id.initialize({
+      client_id: CLIENT_ID,
+      ux_mode: 'popup',
+      callback: function (resp) {
+        if (!resp || !resp.credential) {
+          document.getElementById('err').textContent = 'الدخول ما اكتملش. جرّب تاني.';
+          return;
+        }
+        token = resp.credential;
+        document.getElementById('err').textContent = 'تم ✓ — بنرجعك للبرنامج…';
+        deepLink(token);
+      }
+    });
+    window.google.accounts.id.renderButton(document.getElementById('gbtn'), {
+      theme: 'filled_blue', size: 'large', text: 'signin_with', locale: 'ar', width: 260
+    });
+  }
+  init();
+})();
+</script>
+</body>
+</html>
