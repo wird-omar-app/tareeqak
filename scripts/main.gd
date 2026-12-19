@@ -166,6 +166,13 @@ func _wd(step: String) -> void:
 func _on_viewport_resized() -> void:
 	var vp := get_viewport().get_visible_rect().size
 	_log("RESIZE win=%s vp=%s" % [DisplayServer.window_get_size(), vp])
+	# أندرويد بيدّي المقاس الصح بعد الدوران، وممكن Godot يحسب الـstretch على مقاس قبل الدوران.
+	# بنعيد ضبط الـcontent scale كل مرة عشان الإرساء يتحسب على المقاس الحقيقي.
+	var w := get_window()
+	if w != null:
+		w.content_scale_size = Vector2i(1280, 720)
+		w.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+		w.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
 	_layout_spec_cards()
 
 func _load_fonts() -> void:
