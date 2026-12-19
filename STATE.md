@@ -396,3 +396,10 @@
 - **تأكيد الوظيفة:** `_ask_confirm(title, body, on_yes)` — كارت وسط الشاشة بزرين نعم/لا. زرار «قدم» في كارت الشركة بينادي `_ask_confirm` مش `_apply_company` مباشرة.
 - **السيرة (CV):** بانل «بياناتك في السيرة» في شاشة الـCV فيه ٤ خانات `LineEdit` (اسم/تعليم/خبرات/مهارات) + زرار «احفظ بياناتك» → `stats[cv_*]` + `_save()`، والاسم بيظهر في لوج بداية المقابلة.
 - **سكربتات فحص جديدة:** `tests/center_test.gd`, `tests/door_test.gd`, `tests/confirm_test.gd`, `tests/cv_test.gd`.
+
+## ١٫٦٠ (vc61) — ١٩ ديسمبر ٣:١٩م
+- **الأساس اتغيّر بالكامل** لملف أومر `devlife-source-fixed-f49bc950.zip` (٢١٤٬٧٠٤ بايت): preload→load (٠ `preload("res://assets`), حراسات null، خط بديل، وحفظ/استرجاع `sub_until_day`/`sub_claim_day`/`perf_points`/`award_day`/`awards`/`home_tier`/`car_x`/`car_z` (استرجاع `sub_until_day` في `_load` سطر ٩٣٤٤).
+- رجع فوقه: الباب بيقفل وراك، تأكيد الوظيفة، شاشة الـCV، والعدّاد الكبير (بقى بيكتب «N fps / N dc» كل ثانية).
+- **RTL**: اتجرّب؛ كادر الشارع ٢٤٠٠×١٠٨٠ مش متغيّر، لكن شاشات الـCV/التأكيد مش متوثّقة → `root_node_layout_direction=0` في البناء المنشور لحد ما تتوثّق.
+- منشور: `hayat/simulator-v61.apk` — ٣٦٬٦٧٣٬٩٨٤ بايت، sha256 `f63ebad6…01bd`، aapt2: versionName 1.60 vc61.
+- **متبقي**: إثبات الباب بالكاميرا قصاد الباب (الهارنس فشل: llvmpipe بيعمل ١ fps على ١٠٨٠×٢٤٠٠)، قياس msaa_3d/الظلال/scaling_3d + TIME_PROCESS/TIME_PHYSICS_PROCESS قبل/بعد، ومراجعة الشارع بنفسي.
