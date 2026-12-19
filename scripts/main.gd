@@ -1704,6 +1704,51 @@ func _home_details() -> void:
 	world.add_child(mi)
 
 # ============ شخصيات rigged جاهزة ============
+# وش من غير ملامح (طلب أومر ١٩ ديسمبر): بنستبدل ماتيريال العين/الحاجب/الشنب/البق بماتيريال الجلد
+func _blank_face(root: Node3D) -> void:
+	var kill := ["eye", "eyebrow", "brow", "moustache", "mustache", "mouth", "beard", "lash", "teeth"]
+	var skin_flat: Array = []
+	var targets: Array = []
+	for mi in root.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		if m.mesh == null:
+			continue
+		for si in m.mesh.get_surface_count():
+			var mat := m.mesh.surface_get_material(si)
+			if mat == null:
+				continue
+			var nm := String(mat.resource_name).to_lower()
+			if nm.begins_with("skin"):
+				skin_flat.append([m, si, mat])
+				continue
+			for k in kill:
+				if nm.contains(k):
+					targets.append([m, si])
+					break
+	# الجلد بيبقى لون مسطح من غير تكستشر — عشان العينين والحواجب المرسومة في التكستشر تختفي
+	for e in skin_flat:
+		var src := e[2] as StandardMaterial3D
+		var col := Color("#c99a72")
+		if src != null and src.albedo_color != Color.WHITE and src.albedo_color.a > 0.5:
+			col = src.albedo_color
+		var sm := StandardMaterial3D.new()
+		sm.albedo_color = col
+		sm.roughness = 0.88
+		sm.metallic = 0.0
+		sm.cull_mode = BaseMaterial3D.CULL_DISABLED
+		sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		(e[0] as MeshInstance3D).set_surface_override_material(int(e[1]), sm)
+		if targets.is_empty():
+			pass
+	for t in targets:
+		var col2 := Color("#c99a72")
+		var sm2 := StandardMaterial3D.new()
+		sm2.albedo_color = col2
+		sm2.roughness = 0.88
+		sm2.cull_mode = BaseMaterial3D.CULL_DISABLED
+		sm2.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		(t[0] as MeshInstance3D).set_surface_override_material(int(t[1]), sm2)
+
 func _build_rigged(path: String, pos: Vector3, face_y: float, height: float, anim: String, tint: Color = Color.WHITE) -> Node3D:
 	var ps := load(path) as PackedScene
 	if ps == null:
@@ -1727,6 +1772,7 @@ func _build_rigged(path: String, pos: Vector3, face_y: float, height: float, ani
 	root.position = pos + Vector3(0, -lo.y * k, 0)
 	root.rotation.y = face_y
 	world.add_child(root)
+	_blank_face(root)
 	if tint != Color.WHITE:
 		for mi3 in root.find_children("*", "MeshInstance3D", true, false):
 			var m3 := mi3 as MeshInstance3D
