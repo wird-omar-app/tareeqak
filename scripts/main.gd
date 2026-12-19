@@ -732,6 +732,17 @@ const BUS_STOPS := [
 	{"id": "bus_maadi", "name": "محطة المعادي الجديدة", "pos": Vector3(132.0, 1.1, -9.0)},
 	{"id": "bus_mokattam", "name": "محطة المقطم", "pos": Vector3(160.0, 1.1, -9.0)},
 ]
+# ===== المتجر: باقات جنيه بفلوس حقيقية + اشتراك شهري =====
+# الدفع نفسه مش موصول — الخطوة الأخيرة stub مستنية بوابة دفع (Play Billing أو بوابة مصرية).
+const STORE_PACKS := [
+	{"id": "p1", "coins": 5000, "price": 12},
+	{"id": "p2", "coins": 10000, "price": 20},
+	{"id": "p3", "coins": 30000, "price": 50},
+]
+const SUB_PRICE := 45
+const SUB_DAYS := 30
+const SUB_DAILY := 500
+
 const BUS_FARE_STOP := 8
 const BUS_MINUTES_STOP := 8.0
 
@@ -5069,6 +5080,168 @@ func _police_witness() -> bool:
 			return true
 	return false
 
+# ===== المتجر =====
+var btn_store: Button
+var store_panel: Control
+var store_title: Label
+var store_buttons: Array = []
+var pay_stub_panel: Control
+var pay_stub_title: Label
+var _pay_pending := ""
+
+func _build_store_panel(parent: Control) -> void:
+	store_panel = Control.new()
+	store_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	store_panel.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	store_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	store_panel.visible = false
+	parent.add_child(store_panel)
+	var dim := ColorRect.new()
+	dim.color = Color(0.03, 0.05, 0.08, 0.92)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	store_panel.add_child(dim)
+	var card := Panel.new()
+	card.add_theme_stylebox_override("panel", _panel_style(Color("#1b2436"), 24, Color(1, 0.85, 0.55, 0.35)))
+	card.anchor_left = 0.5
+	card.anchor_right = 0.5
+	card.anchor_top = 1.0
+	card.anchor_bottom = 1.0
+	card.offset_left = -320
+	card.offset_right = 320
+	card.offset_top = -470
+	card.offset_bottom = -40
+	store_panel.add_child(card)
+	store_title = _label(card, "", font_b, 18, Color("#f3ecdd"), Vector2(20, 12), Vector2(600, 150))
+	store_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	store_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	store_buttons = []
+	var y := 170.0
+	for i in 5:
+		var b := Button.new()
+		if font_b:
+			b.add_theme_font_override("font", font_b)
+		b.add_theme_font_size_override("font_size", 19)
+		b.add_theme_color_override("font_color", Color("#12222c"))
+		b.add_theme_stylebox_override("normal", _panel_style(Color(0.93, 0.89, 0.81, 0.95), 16, Color(1, 1, 1, 0.3)))
+		b.add_theme_stylebox_override("pressed", _panel_style(Color(0.72, 0.88, 0.85, 0.98), 16))
+		b.add_theme_stylebox_override("hover", _panel_style(Color(0.97, 0.94, 0.87, 0.98), 16))
+		b.position = Vector2(20, y)
+		b.size = Vector2(600, 44)
+		b.pressed.connect(_store_choice.bind(i))
+		card.add_child(b)
+		store_buttons.append(b)
+		y += 50.0
+	# بانل الدفع (stub)
+	pay_stub_panel = Control.new()
+	pay_stub_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	pay_stub_panel.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	pay_stub_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	pay_stub_panel.visible = false
+	parent.add_child(pay_stub_panel)
+	var dim2 := ColorRect.new()
+	dim2.color = Color(0.03, 0.05, 0.08, 0.92)
+	dim2.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pay_stub_panel.add_child(dim2)
+	var card2 := Panel.new()
+	card2.add_theme_stylebox_override("panel", _panel_style(Color("#241b2a"), 24, Color(1, 0.85, 0.55, 0.35)))
+	card2.anchor_left = 0.5
+	card2.anchor_right = 0.5
+	card2.anchor_top = 1.0
+	card2.anchor_bottom = 1.0
+	card2.offset_left = -300
+	card2.offset_right = 300
+	card2.offset_top = -330
+	card2.offset_bottom = -60
+	pay_stub_panel.add_child(card2)
+	pay_stub_title = _label(card2, "", font_b, 18, Color("#f3ecdd"), Vector2(20, 16), Vector2(560, 170))
+	pay_stub_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pay_stub_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var back := Button.new()
+	if font_b:
+		back.add_theme_font_override("font", font_b)
+	back.text = "رجوع"
+	back.add_theme_font_size_override("font_size", 20)
+	back.add_theme_color_override("font_color", Color("#12222c"))
+	back.add_theme_stylebox_override("normal", _panel_style(Color(0.93, 0.89, 0.81, 0.95), 16, Color(1, 1, 1, 0.3)))
+	back.position = Vector2(20, 200)
+	back.size = Vector2(560, 46)
+	back.pressed.connect(_close_pay_stub)
+	card2.add_child(back)
+
+func _sub_active() -> bool:
+	return int(stats.get("sub_until_day", 0)) >= day
+
+func _open_store() -> void:
+	if store_panel == null or mug_open or police_open:
+		return
+	controls_locked = true
+	move_input = Vector2.ZERO
+	store_panel.visible = true
+	store_title.text = "المتجر — معاك " + ar_money(int(stats["money"])) + " ج.م في اللعبة\nالأسعار بالجنيه المصري الحقيقي. الدفع لسه مش موصول."
+	var labels := []
+	for pk in STORE_PACKS:
+		labels.append(ar_money(int(pk["coins"])) + " ج.م في اللعبة  —  " + ar_num(str(int(pk["price"]))) + " ج.م حقيقي")
+	labels.append("اشتراك شهري: " + ar_num(str(SUB_PRICE)) + " ج.م — " + ar_money(SUB_DAILY) + " ج.م كل يوم لمدة " + ar_num(str(SUB_DAYS)) + " يوم" + ("  (شغال)" if _sub_active() else ""))
+	labels.append("رجوع")
+	for i in store_buttons.size():
+		store_buttons[i].text = String(labels[i])
+		store_buttons[i].disabled = false
+
+func _store_choice(i: int) -> void:
+	if i == 4:
+		store_panel.visible = false
+		controls_locked = false
+		return
+	if i == 3:
+		_open_pay_stub("اشتراك شهري — " + ar_num(str(SUB_PRICE)) + " ج.م", "sub")
+		return
+	var pk: Dictionary = STORE_PACKS[i]
+	_open_pay_stub(ar_money(int(pk["coins"])) + " ج.م في اللعبة — " + ar_num(str(int(pk["price"]))) + " ج.م حقيقي", String(pk["id"]))
+
+# خطوة الدفع: واجهة منفصلة مستنية بوابة الدفع. مفيش أي اتصال شبكة هنا.
+func _open_pay_stub(what: String, pending: String) -> void:
+	_pay_pending = pending
+	store_panel.visible = false
+	pay_stub_panel.visible = true
+	pay_stub_title.text = "الدفع\n" + what + "\n\nبوابة الدفع لسه مش موصولة. أول ما تتوصل (Play Billing أو بوابة مصرية) الشغل هنا بيتم في دالة واحدة: `_payment_complete()`."
+
+func _close_pay_stub() -> void:
+	pay_stub_panel.visible = false
+	_pay_pending = ""
+	controls_locked = false
+	_open_store()
+
+# بتتنادى من بوابة الدفع بعد ما الدفع ينجح. دلوقتي مفيش حاجة بتناديها.
+func _payment_complete() -> void:
+	if _pay_pending == "":
+		return
+	if _pay_pending == "sub":
+		stats["sub_until_day"] = maxi(int(stats.get("sub_until_day", 0)), day) + SUB_DAYS
+		stats["sub_claim_day"] = -1
+		_show_toast("الاشتراك اتفعّل " + ar_num(str(SUB_DAYS)) + " يوم. " + ar_money(SUB_DAILY) + " كل يوم.", 4.5)
+	else:
+		for pk in STORE_PACKS:
+			if String(pk["id"]) == _pay_pending:
+				stats["money"] = int(stats["money"]) + int(pk["coins"])
+				_show_toast("اتضاف " + ar_money(int(pk["coins"])) + " ج.م.", 4.0)
+	_pay_pending = ""
+	pay_stub_panel.visible = false
+	controls_locked = false
+	_save()
+
+# الاشتراك: مكافأة يومية مرة واحدة في اليوم
+func _sub_daily_tick() -> void:
+	if not _sub_active():
+		return
+	if int(stats.get("sub_claim_day", -1)) == day:
+		return
+	stats["sub_claim_day"] = day
+	stats["money"] = int(stats["money"]) + SUB_DAILY
+	_show_toast("اشتراكك: اتضاف " + ar_money(SUB_DAILY) + " ج.م النهاردة.", 3.5)
+	_save()
+
 func _build_police_panel(parent: Control) -> void:
 	police_panel = Control.new()
 	police_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -5931,6 +6104,7 @@ func _physics_process(delta: float) -> void:
 		spent_today = 0
 		_id_daily_warning()
 		_check_interview_no_show()
+		_sub_daily_tick()
 		if int(stats.get("installment_left", 0)) > 0:
 			var inst := int(stats["installment"])
 			stats["money"] = maxi(0, int(stats["money"]) - inst)
@@ -6314,6 +6488,25 @@ func _build_hud() -> void:
 	btn_gfx.pressed.connect(_toggle_gfx_panel)
 	root.add_child(btn_gfx)
 
+	# زرار المتجر — تحت زرار الجرافيك
+	btn_store = Button.new()
+	btn_store.text = "المتجر"
+	if font_b:
+		btn_store.add_theme_font_override("font", font_b)
+	btn_store.add_theme_font_size_override("font_size", 17)
+	btn_store.add_theme_color_override("font_color", Color("#2a1414"))
+	btn_store.add_theme_stylebox_override("normal", _panel_style(Color(0.97, 0.85, 0.55, 0.94), 14, Color(1, 1, 1, 0.3)))
+	btn_store.add_theme_stylebox_override("pressed", _panel_style(Color(0.9, 0.78, 0.5, 0.96), 14))
+	btn_store.add_theme_stylebox_override("hover", _panel_style(Color(1.0, 0.9, 0.62, 0.98), 14))
+	btn_store.anchor_left = 1.0
+	btn_store.anchor_right = 1.0
+	btn_store.offset_left = -262
+	btn_store.offset_right = -24
+	btn_store.offset_top = 142
+	btn_store.offset_bottom = 182
+	btn_store.pressed.connect(_open_store)
+	root.add_child(btn_store)
+
 	gfx_panel = Panel.new()
 	gfx_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.06, 0.11, 0.15, 0.9), 16))
 	gfx_panel.anchor_left = 1.0
@@ -6415,6 +6608,7 @@ func _build_hud() -> void:
 	btn_interact.visible = false
 	_build_police_panel(root)
 	_build_mug_panel(root)
+	_build_store_panel(root)
 	root.add_child(btn_interact)
 
 	# لوحة السواقة (بتظهر بس جوه العربية)
@@ -7285,6 +7479,8 @@ func _save() -> void:
 		"car_fuel": car_fuel,
 		"id_expiry": int(stats.get("id_expiry", 0)),
 		"id_no": str(stats.get("id_no", "")),
+		"sub_until_day": int(stats.get("sub_until_day", 0)),
+		"sub_claim_day": int(stats.get("sub_claim_day", -1)),
 	})
 
 func _load() -> void:
