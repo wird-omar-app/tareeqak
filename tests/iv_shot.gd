@@ -30,11 +30,16 @@ func _process(delta: float) -> bool:
 		m._dismiss_start(true)
 		m.clock_min = 9.0 * 60.0
 		m._apply_time_of_day(true)
-		m.stats["spec"] = "back"
+		m.stats["spec"] = "auto" if OS.get_environment("LONG") == "1" else "back"
 		m.stats["spec_name"] = "ويب — خلفية"
-		m.stats["interview_company"] = "technova"
-		m.stats["interview_company_name"] = "تك نوفا"
-		m._iv_company = "technova"
+		if OS.get_environment("LONG") == "1":
+			m.stats["interview_company"] = "gizapps"
+			m.stats["interview_company_name"] = "تطبيقات الجيزة — فرع المعادي"
+			m._iv_company = "gizapps"
+		else:
+			m.stats["interview_company"] = "technova"
+			m.stats["interview_company_name"] = "تك نوفا"
+			m._iv_company = "technova"
 		m._start_interview()
 		st = 1
 	elif st == 1 and t > 3.2:

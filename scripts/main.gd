@@ -1675,6 +1675,7 @@ func _start_interview() -> void:
 		if String(c["id"]) == _iv_company:
 			comp_sal = int(c.get("sal", 0))
 			break
+	_hud_hide_for_lesson()
 	iv_screen = InterviewScreen.new()
 	iv_stage.add_child(iv_screen)
 	iv_screen.build(font_r, font_b, font_m, {
@@ -1793,6 +1794,7 @@ func _play_sfx(sfx: String) -> void:
 
 func _show_final(title: String, company: String, msg: String, ok: bool) -> void:
 	_ensure_start_root()
+	_hud_show_after_lesson()
 	if iv_stage != null:
 		iv_stage.queue_free()
 		iv_stage = null

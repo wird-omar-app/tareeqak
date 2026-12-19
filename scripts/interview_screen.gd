@@ -14,6 +14,7 @@ const C_CARD := Color("#12304f")
 const C_EDGE := Color("#3f9be0")
 
 const LOCKUP := "res://assets/brand/technova_lockup.png"
+const SIDE_H := 276.0
 
 class Ring extends Control:
 	var pct := 1.0
@@ -67,7 +68,7 @@ func _compute() -> void:
 
 func _build_bg() -> void:
 	var bg := ColorRect.new()
-	bg.color = Color("#08131f")
+	bg.color = Color("#0d1c2b")
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
@@ -111,39 +112,42 @@ func _build_top() -> void:
 	_lbl(rp, "الوقت", font_r, 12, C_DIM, Vector2(0, 56), Vector2(96, 16), true, HORIZONTAL_ALIGNMENT_CENTER)
 
 func _build_side() -> void:
-	var w := 300.0
-	var h := 296.0
-	var x := vw - 22 - w
+	var w := 344.0
+	var pad := 22.0
+	var rows := [
+		{"k": "الشركة", "v": String(info.get("company", "TechNova")), "c": C_TXT, "s": 18},
+		{"k": "المسمى الوظيفي", "v": String(info.get("title", "Developer")), "c": C_TXT, "s": 17},
+		{"k": "الراتب المقترح (شهري)", "v": String(info.get("salary", "")), "c": C_GOLD, "s": 21},
+	]
+	var h := SIDE_H
+	var x := vw - 22.0 - w
 	var y := 118.0
 	if portrait:
 		w = vw - 28.0
-		h = 190.0
 		x = 14.0
 		y = vh - h - 14.0
 	side_card = Panel.new()
 	side_card.add_theme_stylebox_override("panel", _style(C_CARD, 16, Color(0.25, 0.61, 0.88, 0.55), 1))
 	side_card.position = Vector2(x, y)
 	side_card.size = Vector2(w, h)
+	side_card.clip_contents = true
 	add_child(side_card)
 
-	_lbl(side_card, "مقابلة العمل", font_b, 19, C_GOLD, Vector2(16, 12), Vector2(w - 32, 28))
+	_lbl(side_card, "مقابلة العمل", font_b, 19, C_GOLD, Vector2(pad, 12), Vector2(w - pad * 2, 28))
 	var sep := ColorRect.new()
 	sep.color = Color(1, 1, 1, 0.12)
-	sep.position = Vector2(16, 46)
-	sep.size = Vector2(w - 32, 1)
+	sep.position = Vector2(pad, 46)
+	sep.size = Vector2(w - pad * 2, 1)
 	side_card.add_child(sep)
 
-	var ry := 58.0
-	for row in [
-		{"k": "الشركة", "v": String(info.get("company", "TechNova")), "c": C_TXT},
-		{"k": "المسمى", "v": String(info.get("title", "Developer")), "c": C_TXT},
-		{"k": "الراتب المقترح (شهري)", "v": String(info.get("salary", "")), "c": C_GOLD},
-	]:
+	var ry := 56.0
+	for row in rows:
 		var d: Dictionary = row
-		_lbl(side_card, String(d["k"]), font_r, 14, C_DIM, Vector2(16, ry), Vector2(w - 32, 20))
-		_lbl(side_card, String(d["v"]), font_b, 19 if d["c"] == C_GOLD else 17, d["c"], Vector2(16, ry + 18), Vector2(w - 32, 28))
-		ry += 54.0
-
+		var kl := _lbl(side_card, String(d["k"]), font_r, 13, C_DIM, Vector2(pad, ry), Vector2(w - pad * 2, 18))
+		kl.clip_text = true
+		var vl := _lbl(side_card, String(d["v"]), font_b, int(d["s"]), d["c"], Vector2(pad, ry + 18), Vector2(w - pad * 2, 30))
+		vl.clip_text = true
+		ry += 66.0
 
 func _build_main() -> void:
 	var w := vw - 44.0
@@ -151,10 +155,10 @@ func _build_main() -> void:
 	var x := 22.0
 	var y := 118.0
 	if not portrait:
-		w = vw - 22.0 - 300.0 - 22.0 - 12.0
+		w = vw - 22.0 - 344.0 - 22.0 - 14.0
 		h = vh - 150.0 - 30.0
 	else:
-		h = vh - 190.0 - 14.0 - 118.0 - 12.0
+		h = vh - SIDE_H - 14.0 - 118.0 - 12.0
 	main_card = Panel.new()
 	main_card.add_theme_stylebox_override("panel", _style(C_CARD, 18, Color(1, 1, 1, 0.16), 1))
 	main_card.position = Vector2(x, y)
@@ -170,7 +174,7 @@ func _build_main() -> void:
 	var gap := 14.0
 	if portrait:
 		bh = 84.0
-	var by := 140.0
+	var by := 150.0
 	if not portrait:
 		bh = 112.0
 		gap = 20.0
