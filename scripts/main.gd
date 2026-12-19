@@ -7357,6 +7357,17 @@ func _ctx_for(id: String) -> Array:
 		return ["bus", "استنى"]
 	return ["hand", "تفاعل"]
 
+# هل الهدف ظاهر فعلاً (مش ورا حيطة)؟
+func _target_visible(pos: Vector3) -> bool:
+	if cam == null:
+		return true
+	var space := get_world_3d().direct_space_state
+	var from := cam.global_position
+	var to := pos + Vector3(0, 0.35, 0)
+	var q := PhysicsRayQueryParameters3D.create(from, to, 0xFFFFFFFF, [player.get_rid()])
+	var hit := space.intersect_ray(q)
+	return hit.is_empty()
+
 func _find_target() -> void:
 	near_target = {}
 	if driving:
@@ -7367,9 +7378,10 @@ func _find_target() -> void:
 		var to: Vector3 = t["pos"] - player.global_position
 		var flat := Vector3(to.x, 0, to.z)
 		var dist := flat.length()
-		if dist < best and fwd.dot(flat.normalized()) > 0.35:
+		if dist < best and fwd.dot(flat.normalized()) > 0.55:
 			best = dist
-			near_target = t
+			if _target_visible(t["pos"]):
+				near_target = t
 	# أبواب الشركات: تظهر من ٣ متر حتى لو مش بصّ عليها (الميعاد بيبدأ من الباب)
 	if near_target.is_empty():
 		var near_co := 3.0
@@ -7378,7 +7390,7 @@ func _find_target() -> void:
 				continue
 			var to2: Vector3 = t["pos"] - player.global_position
 			var d2 := Vector3(to2.x, 0, to2.z).length()
-			if d2 < near_co:
+			if d2 < near_co and _target_visible(t["pos"]):
 				near_co = d2
 				near_target = t
 
