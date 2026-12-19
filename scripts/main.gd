@@ -4327,23 +4327,41 @@ func _street_tree(pos: Vector3) -> void:
 		crown.position = pos + offsets[i]
 		world.add_child(crown)
 
+const CAR_GLB := "res://assets/models/car_sedan.glb"
+var _car_scene: PackedScene = null
+
+func _tint_car(mi: MeshInstance3D, col: Color) -> void:
+	var mesh: Mesh = mi.mesh
+	if mesh == null:
+		return
+	for i in mesh.get_surface_count():
+		var m: Material = mi.get_active_material(i)
+		if m is StandardMaterial3D:
+			var sm := m as StandardMaterial3D
+			var a := sm.albedo_color
+			var mx: float = maxf(a.r, maxf(a.g, a.b))
+			var mn: float = minf(a.r, minf(a.g, a.b))
+			if mx - mn > 0.10 and mx > 0.15:
+				var d := sm.duplicate() as StandardMaterial3D
+				d.albedo_color = col
+				mi.set_surface_override_material(i, d)
+
 func _car(pos: Vector3, color: Color, rot_y: float) -> Node3D:
 	var c := Node3D.new()
 	c.set_meta("dynamic", true)
 	c.position = pos
 	c.rotation.y = rot_y
 	world.add_child(c)
-	_bevel(box(c, Vector3(0, 0.25, 0), Vector3(1.76, 0.43, 3.78), color), load("res://assets/furniture/car_shell.glb"))
-	_bevel(box(c, Vector3(0, 0.70, -0.12), Vector3(1.51, 0.57, 1.93), Color("#344c57"), false), load("res://assets/furniture/car_cabin.glb"))
-	var roof := box(c, Vector3(0, 0.97, -0.12), Vector3(1.28, 0.045, 1.18), color, false)
-	roof.material_override.roughness = 0.76
-	for x in [-0.62, 0.62]:
-		box(c, Vector3(x, 0.30, 1.865), Vector3(0.29, 0.105, 0.05), Color("#edebd7"), false)
-		box(c, Vector3(x, 0.29, -1.865), Vector3(0.27, 0.10, 0.05), Color("#a4413d"), false)
-	for x in [-0.86, 0.86]:
-		for z in [-1.21, 1.21]:
-			cyl(c, Vector3(x, 0.015, z), 0.30, 0.22, Color("#24272a")).rotation.z = PI * 0.5
-			cyl(c, Vector3(x * 1.135, 0.015, z), 0.17, 0.030, Color("#969c9d")).rotation.z = PI * 0.5
+	if _car_scene == null:
+		_car_scene = load(CAR_GLB)
+	if _car_scene != null:
+		var m2: Node3D = _car_scene.instantiate()
+		c.add_child(m2)
+		for mi in m2.find_children("*", "MeshInstance3D", true, false):
+			var mm := mi as MeshInstance3D
+			mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			_tint_car(mm, color)
+		return c
 	return c
 
 # ===== التلاشي: مسار واحد مضمون — كل تويين على fade_rect بيمر من هنا =====
@@ -4780,10 +4798,10 @@ func _build_traffic() -> void:
 	traffic.set_script(load("res://scripts/traffic.gd"))
 	world.add_child(traffic)
 	for spec in [
-		{"kind": "microbus", "x": -60.0, "dir": 1, "speed": 8.6},
+		{"kind": "sedan", "x": -60.0, "dir": 1, "speed": 8.6},
 		{"kind": "bus", "x": 46.0, "dir": -1, "speed": 6.4},
 		{"kind": "tuktuk", "x": -40.0, "dir": 1, "speed": 5.4},
-		{"kind": "microbus", "x": 72.0, "dir": -1, "speed": 8.0},
+		{"kind": "sedan", "x": 72.0, "dir": -1, "speed": 8.0},
 		{"kind": "tuktuk", "x": -34.0, "dir": -1, "speed": 4.6},
 		{"kind": "sedan", "x": -95.0, "dir": 1, "speed": 10.5},
 		{"kind": "sedan", "x": 52.0, "dir": -1, "speed": 11.0},
@@ -4813,11 +4831,21 @@ func _make_traffic_vehicle(kind: String, x: float, lane: float, dir: int) -> Nod
 	col.shape = shp
 	col.position = Vector3(0, size.y * 0.5 + 0.12, 0)
 	body.add_child(col)
+	if kind == "sedan" or kind == "bus":
+		var path := "res://assets/models/car_sedan.glb" if kind == "sedan" else "res://assets/models/bus.glb"
+		var ps: PackedScene = load(path)
+		if ps != null:
+			var asset: Node3D = ps.instantiate()
+			_fit_sedan(asset, 4.40 if kind == "sedan" else 10.60)
+			for mi in asset.find_children("*", "MeshInstance3D", true, false):
+				(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			body.add_child(asset)
+			return body
 	if kind == "sedan":
-		var asset := load("res://assets/tripo/sedan.glb").instantiate() as Node3D
-		_fit_sedan(asset, 4.36)
-		_dust_materials(asset, Color(0.80, 0.77, 0.72), 0.35)
-		body.add_child(asset)
+		var asset2 := load("res://assets/tripo/sedan.glb").instantiate() as Node3D
+		_fit_sedan(asset2, 4.36)
+		_dust_materials(asset2, Color(0.80, 0.77, 0.72), 0.35)
+		body.add_child(asset2)
 	else:
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -7676,126 +7704,52 @@ func _pm_sphere(r: float, col: Color) -> MeshInstance3D:
 	return _pm_mesh(s, col)
 
 # جسم اللاعب: هودي كحلي، جينز، جزمة بيضا، شعر أسود — **من غير أي ملامح للوش**
-func _build_player_body() -> void:
-	const SKIN := Color("#c08a5f")
-	const HAIR := Color("#141210")
-	const HOODIE := Color("#2b3a55")
-	const HOODIE_D := Color("#22304a")
-	const JEANS := Color("#3c5878")
-	const SHOE := Color("#eeece4")
-	const BAG := Color("#2c3a4e")
-	body_root = Node3D.new()
-	body_root.name = "Body"
-	body_root.position = Vector3(0, -0.86, 0)   # الأرجل بتبدأ من الأرض
-	player.add_child(body_root)
-	# الجزمة + الرجل + الفخذ
-	for s in [-1.0, 1.0]:
-		var leg := Node3D.new()
-		leg.position = Vector3(0.105 * s, 0.90, 0.0)
-		body_root.add_child(leg)
-		var shoe := _pm_sphere(0.5, SHOE)
-		shoe.scale = Vector3(0.20, 0.14, 0.46)
-		shoe.position = Vector3(0, -0.845, -0.045)
-		leg.add_child(shoe)
-		var sole := _pm_sphere(0.5, Color("#cfcdc4"))
-		sole.scale = Vector3(0.21, 0.07, 0.48)
-		sole.position = Vector3(0, -0.875, -0.045)
-		leg.add_child(sole)
-		var thigh := _pm_capsule(0.093, 0.86, JEANS)
-		thigh.position = Vector3(0, -0.44, 0)
-		leg.add_child(thigh)
-		if s < 0.0:
-			body_leg_l = leg
-		else:
-			body_leg_r = leg
-	# الحوض والوسط
-	var hips := _pm_sphere(0.5, JEANS)
-	hips.scale = Vector3(0.40, 0.34, 0.30)
-	hips.position = Vector3(0, 0.92, 0)
-	body_root.add_child(hips)
-	# الهودي — صدر مدوّر وأكتاف
-	var torso := _pm_capsule(0.175, 0.66, HOODIE)
-	torso.position = Vector3(0, 1.20, 0)
-	body_root.add_child(torso)
-	var chest := _pm_sphere(0.5, HOODIE)
-	chest.scale = Vector3(0.46, 0.40, 0.32)
-	chest.position = Vector3(0, 1.24, 0.01)
-	body_root.add_child(chest)
-	var shoulders := _pm_sphere(0.5, HOODIE)
-	shoulders.scale = Vector3(0.52, 0.22, 0.30)
-	shoulders.position = Vector3(0, 1.40, 0)
-	body_root.add_child(shoulders)
-	# كاب الهودي ورا الرقبة
-	var hood := _pm_sphere(0.5, HOODIE_D)
-	hood.scale = Vector3(0.34, 0.26, 0.22)
-	hood.position = Vector3(0, 1.45, 0.13)
-	body_root.add_child(hood)
-	# الشنطة على الضهر
-	var bag := _pm_sphere(0.5, BAG)
-	bag.scale = Vector3(0.32, 0.40, 0.20)
-	bag.position = Vector3(0, 1.17, 0.165)
-	body_root.add_child(bag)
-	var bag_pocket := _pm_sphere(0.5, Color("#26303f"))
-	bag_pocket.scale = Vector3(0.24, 0.18, 0.09)
-	bag_pocket.position = Vector3(0, 1.10, 0.235)
-	body_root.add_child(bag_pocket)
-	# الذراعين
-	for s in [-1.0, 1.0]:
-		var arm := Node3D.new()
-		arm.position = Vector3(0.225 * s, 1.39, 0.0)
-		body_root.add_child(arm)
-		var upper := _pm_capsule(0.068, 0.64, HOODIE)
-		upper.position = Vector3(0.01 * s, -0.30, 0)
-		arm.add_child(upper)
-		var hand := _pm_sphere(0.5, SKIN)
-		hand.scale = Vector3(0.11, 0.15, 0.13)
-		hand.position = Vector3(0.01 * s, -0.635, 0)
-		arm.add_child(hand)
-		if s < 0.0:
-			body_arm_l = arm
-		else:
-			body_arm_r = arm
-	# الرقبة والراس والشعر — الوش من غير ملامح خالص
-	var neck := _pm_capsule(0.052, 0.13, SKIN)
-	neck.position = Vector3(0, 1.475, 0)
-	body_root.add_child(neck)
-	var head := _pm_sphere(0.116, SKIN)
-	head.scale = Vector3(0.94, 1.06, 0.98)
-	head.position = Vector3(0, 1.605, -0.005)
-	body_root.add_child(head)
-	var hair := _pm_sphere(0.122, HAIR)
-	hair.scale = Vector3(1.0, 0.92, 1.02)
-	hair.position = Vector3(0, 1.638, 0.016)
-	body_root.add_child(hair)
-	var hair_back := _pm_sphere(0.5, HAIR)
-	hair_back.scale = Vector3(0.22, 0.20, 0.15)
-	hair_back.position = Vector3(0, 1.60, 0.075)
-	body_root.add_child(hair_back)
+const PLAYER_GLB := "res://assets/models/player.glb"
+var player_model: Node3D = null
+var player_anim: AnimationPlayer = null
+var _anim_cur := ""
 
-# مشية اللاعب: أرجل وأذرع بتتأرجح، والجسم بيتهزّ خفيف
-func _animate_body(delta: float, walking: bool, speed_scale: float) -> void:
-	if body_root == null:
+func _build_player_body() -> void:
+	var ps: PackedScene = load(PLAYER_GLB)
+	if ps == null:
+		push_warning("player.glb مش موجود — اللاعب هيفضل من غير موديل")
 		return
-	body_root.visible = not driving
+	player_model = ps.instantiate()
+	player_model.name = "PlayerModel"
+	player_model.position = Vector3(0, -0.86, 0)   # الأصل عند قاعدة الجسم
+	player_model.rotation.y = PI                   # ضهره للكاميرا
+	player.add_child(player_model)
+	for mi in player_model.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	for ap in player_model.find_children("*", "AnimationPlayer", true, false):
+		player_anim = ap as AnimationPlayer
+		break
+	if player_anim != null:
+		player_anim.playback_default_blend_time = 0.18
+		_play_anim("Idle")
+
+func _play_anim(nm: String) -> void:
+	if player_anim == null or _anim_cur == nm:
+		return
+	if not player_anim.has_animation(nm):
+		return
+	_anim_cur = nm
+	player_anim.play(nm, 0.18)
+
+func _animate_body(delta: float, walking: bool, speed_scale: float) -> void:
+	if player_model == null:
+		return
+	player_model.visible = not driving
 	if driving:
 		return
 	if walking:
-		walk_phase += delta * 7.4 * clampf(speed_scale, 0.35, 1.6)
+		_play_anim("Walk")
+		if player_anim != null:
+			player_anim.speed_scale = clampf(speed_scale, 0.7, 1.5)
 	else:
-		walk_phase = lerpf(walk_phase, round(walk_phase / PI) * PI, clampf(delta * 9.0, 0.0, 1.0))
-	var sw := sin(walk_phase) * (0.52 if walking else 0.0)
-	if body_leg_l:
-		body_leg_l.rotation.x = sw
-	if body_leg_r:
-		body_leg_r.rotation.x = -sw
-	if body_arm_l:
-		body_arm_l.rotation.x = -sw * 0.72
-		body_arm_l.rotation.z = -0.06
-	if body_arm_r:
-		body_arm_r.rotation.x = sw * 0.72
-		body_arm_r.rotation.z = 0.06
-	var bob := absf(sin(walk_phase)) * 0.022 if walking else 0.0
-	body_root.position.y = -0.86 + bob
+		_play_anim("Idle")
+		if player_anim != null:
+			player_anim.speed_scale = 1.0
 
 func _build_player() -> void:
 	player = CharacterBody3D.new()
