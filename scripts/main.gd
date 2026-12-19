@@ -141,7 +141,7 @@ func _ready() -> void:
 # ============ لوج على الجهاز + watchdog ============
 # كل خطوة مهمة بتتكتب في user://perf.log أول ما تحصل. لو اللعبة علّقت،
 # آخر سطر في اللوج بيقول آخر خطوة وصلها الكود بالظبط.
-const APP_VER := "1.52"
+const APP_VER := "1.53"
 
 func _log(msg: String) -> void:
 	var line := "%s | %s" % [Time.get_datetime_string_from_system(false, true), msg]
@@ -155,6 +155,96 @@ func _log(msg: String) -> void:
 	f.store_line(line)
 	f.flush()
 	f.close()
+
+# ===== تدقيق تقاطع الـAABB (يتنادى بعد كل بناء لما AUDIT=1) =====
+# فحص نقطة البداية بعد ما اللاعب يتحط: لازم مفيش مجسم بيلامس كبسولته
+func _spawn_check(tag: String) -> void:
+	if world == null or player == null:
+		return
+	var pp: Vector3 = player.global_position
+	# من فوق الأرض بشبر (الأرض مش عقبة) لغاية فوق الراس
+	var body := AABB(pp + Vector3(-0.32, -0.76, -0.32), Vector3(0.64, 1.56, 0.64))
+	var blocked := 0
+	var stack: Array = [world]
+	while stack.size() > 0:
+		var n = stack.pop_back()
+		for c in n.get_children():
+			stack.append(c)
+			if c is MeshInstance3D and c.mesh != null:
+				var ab: AABB = c.global_transform * c.mesh.get_aabb()
+				# قشرة الأوضة/المبنى اللي بتحوط اللاعب مش عقبة، ولا المساحات المدمجة الضخمة
+				if ab.encloses(body):
+					continue
+				if ab.size.x * ab.size.y * ab.size.z > 400.0:
+					continue
+				if not ab.intersects(body):
+					continue
+				var iv: AABB = ab.intersection(body)
+				if iv.size.x * iv.size.y * iv.size.z > 0.02:
+					blocked += 1
+					if blocked <= 5:
+						_log("SPAWN HIT %s [%.2f,%.2f,%.2f|%.2f,%.2f,%.2f]" % [tag, ab.position.x, ab.position.y, ab.position.z, ab.size.x, ab.size.y, ab.size.z])
+	_log("SPAWN %s pos=(%.2f,%.2f,%.2f) blocked=%d" % [tag, pp.x, pp.y, pp.z, blocked])
+
+func _audit_overlaps(tag: String) -> void:
+	if world == null:
+		return
+	var items: Array = []
+	var stack: Array = [world]
+	while stack.size() > 0:
+		var n = stack.pop_back()
+		for c in n.get_children():
+			stack.append(c)
+			if c is MeshInstance3D and c.mesh != null:
+				var ab: AABB = c.global_transform * c.mesh.get_aabb()
+				if ab.size.x > 0.001 and ab.size.y > 0.001 and ab.size.z > 0.001:
+					# الأوضة بس: من غير منظر الشارع اللي تحت الشباك
+					if tag == "home" and (ab.get_center().y < -0.1 or absf(ab.get_center().x) > 4.0 or absf(ab.get_center().z) > 3.6):
+						continue
+					items.append(ab)
+	var hits := 0
+	var n_items := items.size()
+	for i in n_items:
+		var a: AABB = items[i]
+		for j in range(i + 1, n_items):
+			var b: AABB = items[j]
+			if not a.intersects(b):
+				continue
+			var inter: AABB = a.intersection(b)
+			var v: float = inter.size.x * inter.size.y * inter.size.z
+			if v < 0.012:
+				continue
+			# الأرضيات والحيطان الضخمة مش تقاطع، ده طبيعي
+			if a.size.x * a.size.z > 45.0 or b.size.x * b.size.z > 45.0:
+				continue
+			# احتواء: الجسم جوه صندوق أوسع منه (قشرة الأوضة) مش تقاطع
+			var va: float = a.size.x * a.size.y * a.size.z
+			var vb: float = b.size.x * b.size.y * b.size.z
+			if v > 0.85 * minf(va, vb):
+				continue
+			# تلامس نايم: تقاطع رفيع في Y (حاجة قاعدة على التانية) مش تداخل
+			if inter.size.y < 0.06:
+				continue
+			hits += 1
+			if hits <= 60:
+				_log("AABBHIT %s v=%.3f A[%.2f,%.2f,%.2f|%.2f,%.2f,%.2f] B[%.2f,%.2f,%.2f|%.2f,%.2f,%.2f]" % [tag, v,
+					a.position.x, a.position.y, a.position.z, a.size.x, a.size.y, a.size.z,
+					b.position.x, b.position.y, b.position.z, b.size.x, b.size.y, b.size.z])
+	# نقطة البداية: لازم تكون فاضية — مفيش مجسم بيلمس كبسولة اللاعب
+	var blocked := 0
+	if player != null:
+		var pp: Vector3 = player.global_position
+		var body := AABB(pp + Vector3(-0.32, -0.55, -0.32), Vector3(0.64, 1.5, 0.64))
+		for it in items:
+			var ab2: AABB = it
+			if ab2.intersects(body):
+				var iv: AABB = ab2.intersection(body)
+				if iv.size.x * iv.size.y * iv.size.z > 0.02:
+					blocked += 1
+					if blocked <= 6:
+						_log("SPAWN HIT %s [%.2f,%.2f,%.2f|%.2f,%.2f,%.2f]" % [tag, ab2.position.x, ab2.position.y, ab2.position.z, ab2.size.x, ab2.size.y, ab2.size.z])
+		_log("SPAWN %s pos=%s blocked=%d" % [tag, pp, blocked])
+	_log("AUDIT %s meshes=%d hits=%d" % [tag, n_items, hits])
 
 var _wd_last := ""
 func _wd(step: String) -> void:
@@ -2129,20 +2219,13 @@ func _build_home() -> void:
 	_home_details()
 	# فرش الشقة: كنبة وسجادة وتليفزيون وترابيزة وساعة حيطة
 	boxm(world, Vector3(-0.6, 0.012, 1.1), Vector3(3.0, 0.02, 2.0), _texmat(_wood_tex(Color("#7a3f3f"), 0.2), Color("#ffffff"), 4.0, 0.8))
-	box(world, Vector3(-1.5, 0.42, 2.55), Vector3(2.0, 0.34, 0.80), Color("#4d5b63"))
-	box(world, Vector3(-1.5, 0.66, 2.90), Vector3(2.0, 0.62, 0.18), Color("#3f4c54"))
-	for sx in [-2.42, -0.58]:
-		box(world, Vector3(sx, 0.60, 2.55), Vector3(0.18, 0.30, 0.78), Color("#3f4c54"), false)
-	box(world, Vector3(-1.5, 0.10, 2.55), Vector3(1.9, 0.10, 0.70), Color("#2f3940"), false)
+	# (شيلنا كنبة تانية كانت هنا — كانت مكررة ومتقاطعة مع الكنبة الأساسية في نفس الركن)
 	# ترابيزة قدام الكنبة
 	box(world, Vector3(-1.3, 0.34, 1.35), Vector3(1.1, 0.06, 0.6), Color("#9c6a3d"))
 	for lx in [-1.78, -0.82]:
 		for lz in [1.10, 1.60]:
 			box(world, Vector3(lx, 0.17, lz), Vector3(0.06, 0.34, 0.06), Color("#7d5530"), false)
-	# تليفزيون على الحيطة الشمال + دولاب صغير تحته
-	box(world, Vector3(-3.28, 0.50, 0.15), Vector3(0.34, 0.60, 1.30), Color("#8a6a4a"))
-	box(world, Vector3(-3.24, 0.95, 0.15), Vector3(0.08, 0.62, 1.10), Color("#1e2428"), false)
-	box(world, Vector3(-3.19, 0.95, 0.15), Vector3(0.02, 0.52, 1.00), Color("#22323a"), false, true)
+	# (شيلنا تليفزيون + دولاب صغير كانوا هنا: كانوا جوه المكتب على نفس الحيطة — المكتب عليه شاشته خلاص)
 	# لوحة فنية بإطار خشب على الحيطة
 	boxm(world, Vector3(-0.45, 2.25, -3.09), Vector3(1.34, 0.66, 0.05), _texmat(_wood_tex(Color("#6b4a2a"), 0.4), Color("#ffffff"), 3.0, 0.55), false)
 	boxm(world, Vector3(-0.45, 2.25, -3.06), Vector3(1.14, 0.48, 0.02), _texmat(_art_tex(), Color("#ffffff"), 1.0, 0.55), false)
@@ -2409,6 +2492,9 @@ func _build_home() -> void:
 # ============ نبات حقيقي ولمبة حقيقية ============
 # Fits any replacement sedan GLB to the street: scales by its longest horizontal
 # side, turns that side along the street, sits it on the ground and collides to match.
+	if OS.has_environment("AUDIT"):
+		_audit_overlaps("home")
+
 func _place_car(model: PackedScene, pos: Vector3, target_length: float) -> void:
 	var asset := model.instantiate() as Node3D
 	world.add_child(asset)
@@ -3173,6 +3259,9 @@ func _build_street() -> void:
 
 # ============ امتداد الشارع: عمارات على الجانبين لمسافة السواقة ============
 # آخر الشارع: صف مباني قاطع + سور وشجر — عشان الشارع ميكملش في الفراغ
+	if OS.has_environment("AUDIT"):
+		_audit_overlaps("street")
+
 func _build_street_end() -> void:
 	var tones := [Color("#c2a189"), Color("#93a89b"), Color("#b6a184"), Color("#cfc3a4"), Color("#a7b0a0"), Color("#b0715c")]
 	var rng := RandomNumberGenerator.new()
@@ -3629,7 +3718,8 @@ func _go_to(loc: String) -> void:
 	daylight.light_energy = 0.85 if loc == "street" else 1.15
 	if loc == "home":
 		_build_home()
-		player.position = Vector3(0.5, 0.86, 1.9)
+		# نقطة فاضية: نص الأوضة على السجادة، بعيدة عن الكنبة والسرير والمكتب والترابيزة
+		player.position = Vector3(0.6, 0.86, 0.35)
 		yaw = 0.0
 	elif loc == "shop":
 		_build_shop()
@@ -3661,6 +3751,7 @@ func _go_to(loc: String) -> void:
 		yaw = -1.5
 	player.velocity = Vector3.ZERO
 	player.rotation.y = yaw
+	_spawn_check(loc)
 	ap_yaw_target = yaw
 	ap_pitch_target = pitch
 	_wd("go:" + loc + ":built")
