@@ -141,7 +141,7 @@ func _ready() -> void:
 # ============ لوج على الجهاز + watchdog ============
 # كل خطوة مهمة بتتكتب في user://perf.log أول ما تحصل. لو اللعبة علّقت،
 # آخر سطر في اللوج بيقول آخر خطوة وصلها الكود بالظبط.
-const APP_VER := "1.53"
+const APP_VER := "1.55"
 
 func _log(msg: String) -> void:
 	var line := "%s | %s" % [Time.get_datetime_string_from_system(false, true), msg]
@@ -2803,11 +2803,12 @@ func _street_props() -> void:
 	_det_box(st, Vector3(16.2, 0.85, -2.6), Vector3(0.10, 0.10, 1.6), Color("#7a5533"))
 	_det_box(st, Vector3(18.6, 0.95, -3.0), Vector3(0.9, 0.30, 0.9), Color("#6b8a4f"))
 	# زبالة في الركنة
-	_det_box(st, Vector3(-2.6, 0.55, -3.2), Vector3(0.62, 1.10, 0.62), Color("#3f5a4a"))
-	_det_box(st, Vector3(-2.6, 1.12, -3.2), Vector3(0.70, 0.08, 0.70), Color("#2f453a"))
-	_det_box(st, Vector3(-3.3, 0.28, -3.3), Vector3(0.50, 0.56, 0.44), Color("#d8d4c4"))
-	_det_box(st, Vector3(-1.9, 0.22, -3.35), Vector3(0.42, 0.44, 0.40), Color("#b8b4a4"))
-	_det_box(st, Vector3(-3.1, 0.16, -2.9), Vector3(0.34, 0.32, 0.30), Color("#8a8578"))
+	_det_box(st, Vector3(-2.6, 0.61, -3.2), Vector3(0.62, 1.10, 0.62), Color("#3f5a4a"))
+	_det_box(st, Vector3(-2.6, 1.18, -3.2), Vector3(0.70, 0.08, 0.70), Color("#2f453a"))
+	# كراتين جنب الزبالة: كانت ألوان فاتحة مسطحة وباينة زي placeholders، وقاعدتها جوه الرصيف
+	_det_box(st, Vector3(-3.3, 0.34, -3.3), Vector3(0.50, 0.56, 0.44), Color("#a9713f"))
+	_det_box(st, Vector3(-1.9, 0.28, -3.35), Vector3(0.42, 0.44, 0.40), Color("#8d5f36"))
+	_det_box(st, Vector3(-3.1, 0.22, -2.9), Vector3(0.34, 0.32, 0.30), Color("#6f6a5e"))
 	# بلاط مكسور وتراب على الرصيف
 	for tx in range(-10, 64, 5):
 		_det_box(st, Vector3(float(tx) + 0.6, 0.045, -2.2), Vector3(0.9, 0.02, 0.7), Color("#8d8776"))
@@ -3037,8 +3038,8 @@ func _build_street() -> void:
 	_build_world_bounds()
 	boxm(world, Vector3(0, 0.03, -2.3), Vector3(246, 0.06, 4.4), paving, false)
 	boxm(world, Vector3(0, 0.03, 8.6), Vector3(246, 0.06, 3.2), paving, false)
-	box(world, Vector3(0, 0.05, -0.08), Vector3(246, 0.08, 0.18), Color("#b8ae9a"), false)
-	box(world, Vector3(0, 0.05, 7.02), Vector3(246, 0.08, 0.18), Color("#b8ae9a"), false)
+	boxm(world, Vector3(0, 0.05, -0.08), Vector3(246, 0.08, 0.18), paving, false)
+	boxm(world, Vector3(0, 0.05, 7.02), Vector3(246, 0.08, 0.18), paving, false)
 
 
 	boxm(world, Vector3(-4.5, 5.5, -6.5), Vector3(7.0, 11.0, 4.0), brick)
@@ -3049,8 +3050,8 @@ func _build_street() -> void:
 	for y in [0.43, 4.05, 7.05, 10.05]:
 		box(world, Vector3(-4.5, y, -4.44), Vector3(6.97, 0.12, 0.18), Color("#b0a18d"), false)
 	box(world, Vector3(-4.2, 1.15, -4.42), Vector3(1.2, 2.3, 0.14), Color("#6f4b32"))
-	box(world, Vector3(-4.2, 2.36, -4.4), Vector3(1.5, 0.14, 0.3), Color("#e7dcc6"), false)
-	box(world, Vector3(-4.2, 0.04, -3.9), Vector3(1.9, 0.1, 1.0), Color("#c8bda6"), false)
+	boxm(world, Vector3(-4.2, 2.36, -4.4), Vector3(1.5, 0.14, 0.3), stone, false)
+	boxm(world, Vector3(-4.2, 0.04, -3.9), Vector3(1.9, 0.1, 1.0), stone, false)
 	cyl(world, Vector3(-3.78, 1.15, -4.34), 0.05, 0.12, Color("#e0c070"))
 
 	boxm(world, Vector3(3.75, 4.5, -6.6), Vector3(6.5, 9.0, 4.2), stone)
