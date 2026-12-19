@@ -141,7 +141,7 @@ func _ready() -> void:
 # ============ لوج على الجهاز + watchdog ============
 # كل خطوة مهمة بتتكتب في user://perf.log أول ما تحصل. لو اللعبة علّقت،
 # آخر سطر في اللوج بيقول آخر خطوة وصلها الكود بالظبط.
-const APP_VER := "1.47"
+const APP_VER := "1.51"
 
 func _log(msg: String) -> void:
 	var line := "%s | %s" % [Time.get_datetime_string_from_system(false, true), msg]
@@ -770,6 +770,7 @@ func _build_start() -> void:
 		_label(card, String(sp["tools"]), font_r, 13, Color("#8fa2bd"), Vector2(8, 148), Vector2(cw - 16, 22), true, HORIZONTAL_ALIGNMENT_RIGHT)
 		_label(card, "المهام: " + String(sp["tasks"]), font_r, 1, Color(0, 0, 0, 0), Vector2(0, 0), Vector2(1, 1), true, HORIZONTAL_ALIGNMENT_RIGHT)
 
+	_label(start_root, "v" + APP_VER, font_r, 13, Color("#5b6d85"), Vector2(14, 6), Vector2(90, 20))
 	spec_foot = _label(start_root, "التخصص بيحدد مهامك وشركاتك — بس تقدر تتعلم تخصص تاني بعدين", font_r, 15, Color("#8fa2bd"), Vector2(0, 660), Vector2(vw0, 24), true, HORIZONTAL_ALIGNMENT_CENTER)
 	_layout_spec_cards()
 
@@ -6814,8 +6815,8 @@ func _perf_tick(delta: float) -> void:
 		# بيبقى فيه الأرقام دي، فبنعرف نظبط الإرساء على المقاس الحقيقي بدل التخمين.
 		var wsz := DisplayServer.window_get_size()
 		var vsz := get_viewport().get_visible_rect().size
-		fps_label.text = "%d fps · %d dc · w%dx%d · v%dx%d" % [
-			Engine.get_frames_per_second(), perf_dc, wsz.x, wsz.y, int(vsz.x), int(vsz.y)]
+		fps_label.text = "v%s · %d fps · %d dc · w%dx%d · v%dx%d" % [
+			APP_VER, Engine.get_frames_per_second(), perf_dc, wsz.x, wsz.y, int(vsz.x), int(vsz.y)]
 	if perf_file == null:
 		perf_file = FileAccess.open("user://perf.log", FileAccess.WRITE)
 	if perf_file:
