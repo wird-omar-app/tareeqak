@@ -18,6 +18,5 @@ func _draw() -> void:
 		draw_rect(Rect2(Vector2(-s * 0.055, -s * 0.40), Vector2(s * 0.11, s * 0.13)), tint)
 	draw_set_transform(c, 0.0, Vector2.ONE)
 	# الحلقة
-	draw_arc(Vector2.ZERO, r_out, 0.0, TAU, 32, tint, s * 0.14, true)
-	# الخرم
-	draw_circle(Vector2.ZERO, r_in * 0.85, Color(0.10, 0.14, 0.24, 1.0))
+	draw_arc(Vector2.ZERO, r_out, 0.0, TAU, 32, tint, s * 0.11, true)
+	# الخرم شفاف: مفيش تعبئة
