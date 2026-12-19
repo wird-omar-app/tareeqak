@@ -8192,7 +8192,7 @@ func _build_hud() -> void:
 	tbg.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	tbg.modulate.a = 0.0
 	root.add_child(tbg)
-	lbl_toast = _label(tbg, "", font_m, 18, Color("#1d2a33"), Vector2(10, 0), Vector2(680, 52), true, HORIZONTAL_ALIGNMENT_CENTER)
+	lbl_toast = _label(tbg, "", font_b, 20, Color("#1d2a33"), Vector2(10, 0), Vector2(680, 52), true, HORIZONTAL_ALIGNMENT_CENTER)
 	lbl_toast.set_meta("bg", tbg)
 
 	# عصا الحركة
@@ -8431,11 +8431,11 @@ func _update_hud() -> void:
 	if hud_v2_food_bar != null:
 		var fv: float = float(stats["health"])
 		hud_v2_food_bar.set_ratio(fv / 100.0)
-		hud_v2_food_lbl.text = ar_num(str(int(fv))) + " / ١٠٠"
+		hud_v2_food_lbl.text = "\u200e" + ar_num(str(int(fv))) + " / ١٠٠"
 	if hud_v2_energy_bar != null:
 		var ev: float = float(stats["energy"])
 		hud_v2_energy_bar.set_ratio(ev / 100.0)
-		hud_v2_energy_lbl.text = ar_num(str(int(ev))) + " / ١٠٠"
+		hud_v2_energy_lbl.text = "\u200e" + ar_num(str(int(ev))) + " / ١٠٠"
 	lbl_level.text = "المستوى " + ar_num(str(1 + int(xp / 100)))
 	for k in bars.keys():
 		bars[k].set_ratio(float(stats[k]) / 100.0)
@@ -9683,7 +9683,7 @@ func _hud_v2() -> void:
 	row.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	row.anchor_left = 1.0
 	row.anchor_right = 1.0
-	row.offset_left = -836
+	row.offset_left = -884
 	row.offset_right = -18
 	row.offset_top = 18
 	row.offset_bottom = 104
@@ -9760,6 +9760,7 @@ func _hud_v2() -> void:
 	hud_v2_food_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	food_pill.add_child(hud_v2_food_bar)
 	hud_v2_food_bar.setup(Color("#e8912f"), Color("#f6c27a"))
+	hud_v2_food_lbl.text_direction = Control.TEXT_DIRECTION_LTR
 
 	var en_pill := Panel.new()
 	en_pill.add_theme_stylebox_override("panel", mps)
@@ -9784,8 +9785,33 @@ func _hud_v2() -> void:
 	hud_v2_energy_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	en_pill.add_child(hud_v2_energy_bar)
 	hud_v2_energy_bar.setup(Color("#3f8ee0"), Color("#7fc0ff"))
+	hud_v2_energy_lbl.text_direction = Control.TEXT_DIRECTION_LTR
 
-	var rbtn_x := 622.0
+	# زراير ➕
+	var plus_x := [108.0, 220.0, 394.0, 570.0]
+	for px in plus_x:
+		var pb2 := Button.new()
+		var pbs2 := _panel_style(Color(0.16, 0.52, 0.24, 0.95), 17, Color(0.4, 0.9, 0.5, 0.45))
+		pb2.add_theme_stylebox_override("normal", pbs2)
+		pb2.add_theme_stylebox_override("hover", pbs2)
+		pb2.add_theme_stylebox_override("pressed", pbs2)
+		pb2.position = Vector2(float(px), 18)
+		pb2.size = Vector2(34, 34)
+		row.add_child(pb2)
+		var ph := ColorRect.new()
+		ph.color = Color(1, 1, 1, 0.95)
+		ph.position = Vector2(9, 16)
+		ph.size = Vector2(18, 4)
+		ph.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pb2.add_child(ph)
+		var pv := ColorRect.new()
+		pv.color = Color(1, 1, 1, 0.95)
+		pv.position = Vector2(16, 9)
+		pv.size = Vector2(4, 18)
+		pv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pb2.add_child(pv)
+
+	var rbtn_x := 668.0
 	for spec in [["trophy", 0], ["gear", 1], ["pause", 2]]:
 		var b := Button.new()
 		var bs := _panel_style(Color(0.10, 0.14, 0.24, 0.92), 26, Color(1, 1, 1, 0.10))
@@ -9860,7 +9886,7 @@ func _hud_v2() -> void:
 	ric.size = Vector2(56, 56)
 	ric.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	btn_run.add_child(ric)
-	ric.setup("run", Color("#eef4ff"))
+	ric.setup("runner", Color("#eef4ff"))
 	root.add_child(btn_run)
 
 	# شنطة فوق زرار الجري
@@ -9896,13 +9922,13 @@ func _hud_v2() -> void:
 		joy_area.anchor_top = 1.0
 		joy_area.anchor_bottom = 1.0
 		joy_area.offset_left = 14
-		joy_area.offset_right = 234
-		joy_area.offset_top = -230
+		joy_area.offset_right = 262
+		joy_area.offset_top = -258
 		joy_area.offset_bottom = -10
 	if joy_base != null:
 		joy_base.position = Vector2(10, 10)
-		joy_base.size = Vector2(200, 200)
-		var jbs := _panel_style(Color(1, 1, 1, 0.10), 100, Color(1, 1, 1, 0.28))
+		joy_base.size = Vector2(232, 232)
+		var jbs := _panel_style(Color(1, 1, 1, 0.10), 116, Color(1, 1, 1, 0.28))
 		jbs.border_width_left = 2
 		jbs.border_width_top = 2
 		jbs.border_width_right = 2

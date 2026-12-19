@@ -61,6 +61,15 @@ func _draw() -> void:
 			draw_polyline(PackedVector2Array([c + Vector2(-s * 0.14, -s * 0.26), c + Vector2(-s * 0.38, 0), c + Vector2(-s * 0.14, s * 0.26)]), tint, maxf(1.6, s * 0.075))
 			draw_polyline(PackedVector2Array([c + Vector2(s * 0.14, -s * 0.26), c + Vector2(s * 0.38, 0), c + Vector2(s * 0.14, s * 0.26)]), tint, maxf(1.6, s * 0.075))
 			draw_line(c + Vector2(s * 0.06, -s * 0.34), c + Vector2(-s * 0.06, s * 0.34), tint, maxf(1.4, s * 0.06))
+		"runner":
+			# شخص بيجري: راس + جسم مايل + رجلين متفرقة + دراع
+			var hd := s * 0.13
+			draw_circle(c + Vector2(s * 0.10, -s * 0.30), hd, tint)
+			draw_line(c + Vector2(s * 0.06, -s * 0.16), c + Vector2(-s * 0.06, s * 0.06), tint, s * 0.11)
+			draw_line(c + Vector2(-s * 0.06, s * 0.06), c + Vector2(-s * 0.24, s * 0.30), tint, s * 0.09)
+			draw_line(c + Vector2(-s * 0.06, s * 0.06), c + Vector2(s * 0.16, s * 0.26), tint, s * 0.09)
+			draw_line(c + Vector2(s * 0.04, -s * 0.08), c + Vector2(s * 0.26, -s * 0.20), tint, s * 0.08)
+			draw_line(c + Vector2(s * 0.04, -s * 0.08), c + Vector2(-s * 0.22, -s * 0.14), tint, s * 0.08)
 		"run":
 			draw_circle(c, s * 0.44, tint)
 			draw_colored_polygon(PackedVector2Array([
