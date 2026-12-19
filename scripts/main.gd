@@ -97,6 +97,7 @@ var ap_pitch_target := -0.04
 var ap_steps := []
 
 func _ready() -> void:
+	_fill_company_sites()
 	if "--autopilot" in OS.get_cmdline_user_args():
 		autopilot = true
 	_load_fonts()
@@ -667,22 +668,69 @@ func _show_id_card() -> void:
 	b.pressed.connect(func(): _dismiss_start())
 
 const COMPANIES := [
+	# شركة البداية — تقبل كل التخصصات (سهلة لكل تخصص)
 	{"id": "technova", "en": "TechNova", "name": "تك نوفا", "field": "تطوير برمجيات", "sal": 9000, "exp": 0, "hard": "متوسط", "col": "#2f6fe4", "specs": ["data", "front", "back", "mobile", "ai", "sec", "games", "ux", "auto", "db"]},
-	{"id": "nails", "en": "NileSoft", "name": "نايل سوفت", "field": "ويب وتطبيقات", "sal": 8500, "exp": 0, "hard": "سهل", "col": "#3fa9a0", "specs": ["data", "front", "back", "mobile", "sec", "games", "ux", "auto", "db"]},
-	{"id": "delta", "en": "DeltaTech", "name": "دلتا تيك", "field": "تحليل بيانات", "sal": 12000, "exp": 1, "hard": "صعب", "col": "#4fc47a", "specs": ["data", "front", "back", "ai", "sec", "games", "auto", "db"]},
-	{"id": "smart", "en": "SmartSystems", "name": "سمارت سيستمز", "field": "أمن سيبراني", "sal": 12500, "exp": 1, "hard": "صعب", "col": "#e26060", "specs": ["data", "back", "mobile", "ai", "sec", "ux", "auto", "db"]},
-	{"id": "studio9", "en": "Studio9", "name": "استوديو ٩", "field": "ألعاب", "sal": 9500, "exp": 0, "hard": "متوسط", "col": "#ffc940", "specs": ["front", "back", "mobile", "ai", "sec", "games", "ux", "auto"]},
-	{"id": "cairo", "en": "CairoDigital", "name": "كايرو ديجيتال", "field": "تصميم وواجهات", "sal": 7500, "exp": 0, "hard": "سهل", "col": "#e88fb0", "specs": ["data", "front", "mobile", "ai", "games", "ux", "db"]},
+	# front
+	{"id": "frontlab", "en": "FrontLab", "name": "فرونت لاب", "field": "واجهات ويب", "sal": 11000, "exp": 1, "hard": "صعب", "col": "#e88fb0", "specs": ["front"]},
+	# back
+	{"id": "serverhouse", "en": "ServerHouse", "name": "سيرفر هاوس", "field": "سيرفرات وخدمات", "sal": 8500, "exp": 0, "hard": "سهل", "col": "#3fa9a0", "specs": ["back"]},
+	{"id": "nilecloud", "en": "NileCloud", "name": "نايل كلاود", "field": "سحابة وبنية تحتية", "sal": 13000, "exp": 1, "hard": "صعب", "col": "#4f8fe8", "specs": ["back"]},
+	# data
+	{"id": "baitdata", "en": "BaitElData", "name": "بيت البيانات", "field": "تحليل بيانات", "sal": 8000, "exp": 0, "hard": "سهل", "col": "#65b7b2", "specs": ["data"]},
+	{"id": "delta", "en": "DeltaTech", "name": "دلتا تيك", "field": "تحليل بيانات", "sal": 12000, "exp": 1, "hard": "صعب", "col": "#4fc47a", "specs": ["data"]},
+	# mobile
+	{"id": "mobilemisr", "en": "MobileMisr", "name": "موبايل مصر", "field": "تطبيقات موبايل", "sal": 8000, "exp": 0, "hard": "سهل", "col": "#e8ac5c", "specs": ["mobile"]},
+	{"id": "gizapps", "en": "GizaApps", "name": "تطبيقات الجيزة", "field": "تطبيقات موبايل", "sal": 11500, "exp": 1, "hard": "صعب", "col": "#f0938c", "specs": ["mobile"]},
+	# ai
+	{"id": "zakaa", "en": "ZakaaTech", "name": "ذكاء الشرق", "field": "ذكاء اصطناعي", "sal": 9000, "exp": 0, "hard": "متوسط", "col": "#b06fe0", "specs": ["ai"]},
+	{"id": "neuro", "en": "NeuroEast", "name": "نيورو الشرق", "field": "ذكاء اصطناعي", "sal": 16000, "exp": 1, "hard": "صعب", "col": "#7d5bd0", "specs": ["ai"]},
+	# sec
+	{"id": "hisn", "en": "HisnNet", "name": "حصن نت", "field": "أمن سيبراني", "sal": 8500, "exp": 0, "hard": "متوسط", "col": "#8b8f93", "specs": ["sec"]},
+	{"id": "smart", "en": "SmartSystems", "name": "سمارت سيستمز", "field": "أمن سيبراني", "sal": 12500, "exp": 1, "hard": "صعب", "col": "#e26060", "specs": ["sec"]},
+	# games
+	{"id": "studio9", "en": "Studio9", "name": "استوديو ٩", "field": "ألعاب", "sal": 9500, "exp": 0, "hard": "متوسط", "col": "#ffc940", "specs": ["games"]},
+	{"id": "pixel", "en": "PixelMedia", "name": "بيكسل ميديا", "field": "ألعاب", "sal": 12000, "exp": 1, "hard": "صعب", "col": "#e08a3c", "specs": ["games"]},
+	# ux
+	{"id": "uxstudio", "en": "UXStudio", "name": "يو إكس ستوديو", "field": "تصميم واجهات", "sal": 8000, "exp": 0, "hard": "سهل", "col": "#e88fb0", "specs": ["ux"]},
+	{"id": "designhouse", "en": "DesignHouse", "name": "ديزاين هاوس", "field": "تصميم واجهات", "sal": 11500, "exp": 1, "hard": "صعب", "col": "#c96fa0", "specs": ["ux"]},
+	# auto
+	{"id": "autotek", "en": "AutoTek", "name": "أوتو تك", "field": "أتمتة وسكربتات", "sal": 7500, "exp": 0, "hard": "سهل", "col": "#6fb3ad", "specs": ["auto"]},
+	{"id": "scripts", "en": "ScriptsMisr", "name": "سكربتس مصر", "field": "أتمتة وسكربتات", "sal": 10500, "exp": 1, "hard": "متوسط", "col": "#3fa9a0", "specs": ["auto"]},
+	# db
+	{"id": "dpro", "en": "DatabasePro", "name": "داتابيز برو", "field": "قواعد بيانات", "sal": 8500, "exp": 0, "hard": "سهل", "col": "#4f8fe8", "specs": ["db"]},
+	{"id": "oracle_e", "en": "OracleEast", "name": "أوراكل الشرق", "field": "قواعد بيانات", "sal": 12500, "exp": 1, "hard": "صعب", "col": "#2f6fe4", "specs": ["db"]},
 ]
 
-const COMPANY_SITES := {
-	"technova": Vector3(3.50, 1.1, -3.90),
-	"nails": Vector3(64.0, 1.1, -3.90),
-	"delta": Vector3(73.5, 1.1, -3.90),
-	"smart": Vector3(83.0, 1.1, -3.90),
-	"studio9": Vector3(92.5, 1.1, -3.90),
-	"cairo": Vector3(102.0, 1.1, -3.90),
+# مكان كل شركة: نقطة الأرض عند بابها + اتجاه الواجهة (0 = الواجهة على +z، زي الضلع الشمالي للشارع)
+const COMPANY_PLACES := {
+	"technova": {"pos": Vector3(48.0, 1.1, -3.90), "yaw": 0.0},
+	"frontlab": {"pos": Vector3(60.0, 1.1, -3.90), "yaw": 0.0},
+	"serverhouse": {"pos": Vector3(72.0, 1.1, -3.90), "yaw": 0.0},
+	"nilecloud": {"pos": Vector3(84.0, 1.1, -3.90), "yaw": 0.0},
+	"baitdata": {"pos": Vector3(96.0, 1.1, -3.90), "yaw": 0.0},
+	"delta": {"pos": Vector3(108.0, 1.1, -3.90), "yaw": 0.0},
+	"mobilemisr": {"pos": Vector3(120.0, 1.1, -3.90), "yaw": 0.0},
+	"gizapps": {"pos": Vector3(132.0, 1.1, -3.90), "yaw": 0.0},
+	"zakaa": {"pos": Vector3(144.0, 1.1, -3.90), "yaw": 0.0},
+	"neuro": {"pos": Vector3(156.0, 1.1, -3.90), "yaw": 0.0},
+	"hisn": {"pos": Vector3(48.0, 1.1, 10.60), "yaw": 3.14159265},
+	"smart": {"pos": Vector3(60.0, 1.1, 10.60), "yaw": 3.14159265},
+	"studio9": {"pos": Vector3(72.0, 1.1, 10.60), "yaw": 3.14159265},
+	"pixel": {"pos": Vector3(84.0, 1.1, 10.60), "yaw": 3.14159265},
+	"uxstudio": {"pos": Vector3(96.0, 1.1, 10.60), "yaw": 3.14159265},
+	"designhouse": {"pos": Vector3(108.0, 1.1, 10.60), "yaw": 3.14159265},
+	"autotek": {"pos": Vector3(120.0, 1.1, 10.60), "yaw": 3.14159265},
+	"scripts": {"pos": Vector3(132.0, 1.1, 10.60), "yaw": 3.14159265},
+	"dpro": {"pos": Vector3(144.0, 1.1, 10.60), "yaw": 3.14159265},
+	"oracle_e": {"pos": Vector3(156.0, 1.1, 10.60), "yaw": 3.14159265},
 }
+
+var COMPANY_SITES := {}
+
+func _fill_company_sites() -> void:
+	COMPANY_SITES.clear()
+	for k in COMPANY_PLACES.keys():
+		COMPANY_SITES[k] = COMPANY_PLACES[k]["pos"]
 
 const SKILLS := {
 	"data": ["Excel", "SQL", "Python", "pandas", "تحليل إحصائي", "عرض تقارير"],
@@ -2095,65 +2143,80 @@ func _build_company_buildings() -> void:
 		var cid := String(c["id"])
 		if cid == "technova":
 			continue
-		var x := float(COMPANY_SITES[cid].x)
-		var tint := Color(String(c["col"])).darkened(0.35)
-		var wall := plaster.duplicate() as StandardMaterial3D
-		wall.albedo_color = Color(0.80, 0.78, 0.72).lerp(tint, 0.22)
-		boxm(world, Vector3(x, 5.2, -6.6), Vector3(8.0, 10.4, 4.2), wall)
-		box(world, Vector3(x, 10.5, -6.6), Vector3(8.2, 0.3, 4.4), Color("#c9c1ae"), false)
-		# واجهة زجاج
-		boxm(world, Vector3(x, 4.3, -4.46), Vector3(7.6, 7.4, 0.1), glass, false)
-		for gy in 4:
-			box(world, Vector3(x, 1.6 + gy * 1.9, -4.40), Vector3(7.6, 0.1, 0.06), Color("#cfdbe0"), false)
-		for gx in 3:
-			box(world, Vector3(x - 1.9 + gx * 1.9, 4.3, -4.40), Vector3(0.1, 7.4, 0.06), Color("#cfdbe0"), false)
-		# واجهة محل زجاج في الدور الأرضي (يمين وشمال الباب)
-		for side_x in [-2.35, 2.35]:
-			boxm(world, Vector3(x + side_x, 1.55, -4.42), Vector3(2.6, 2.1, 0.08), shop_glass, false)
-			box(world, Vector3(x + side_x, 0.46, -4.40), Vector3(2.7, 0.18, 0.14), Color("#3a4249"), false)
-			box(world, Vector3(x + side_x, 2.62, -4.40), Vector3(2.7, 0.16, 0.14), Color("#3a4249"), false)
-			box(world, Vector3(x + side_x, 1.55, -4.40), Vector3(0.1, 2.1, 0.1), Color("#3a4249"), false)
-		# مدخل: باب غامق + مظلة بلون الشركة + رصيف
-		box(world, Vector3(x, 1.25, -4.34), Vector3(2.2, 2.5, 0.16), Color("#243039"))
-		box(world, Vector3(x - 0.45, 1.2, -4.26), Vector3(0.1, 2.3, 0.06), Color("#8a939c"), false)
-		box(world, Vector3(x, 0.06, -3.75), Vector3(3.2, 0.12, 1.2), Color("#8f8574"), false)
-		# مظلة بسماكة وميل وظل تحتها
-		var awn := box(world, Vector3(x, 3.0, -4.12), Vector3(2.8, 0.18, 0.7), Color(String(c["col"])).darkened(0.30))
-		awn.rotation.x = -0.16
-		box(world, Vector3(x, 2.86, -4.28), Vector3(2.8, 0.10, 0.5), Color(0, 0, 0, 0.5), false)
-		box(world, Vector3(x, 2.86, -3.78), Vector3(2.8, 0.24, 0.10), Color(String(c["col"])).darkened(0.45), false)
-		# لافتة على وش المبنى فوق الباب
-		box(world, Vector3(x, 3.95, -4.33), Vector3(4.5, 1.1, 0.18), Color("#1b2a4a"))
-		box(world, Vector3(x, 3.95, -4.44), Vector3(4.64, 1.22, 0.06), Color("#0d1526"), false)
-		box(world, Vector3(x, 3.36, -4.34), Vector3(4.5, 0.10, 0.12), Color(0, 0, 0, 0.45), false)
-		var ar := Label3D.new()
-		ar.text = String(c["name"])
-		ar.font = font_b
-		ar.font_size = 96
-		ar.pixel_size = 0.0062
-		ar.width = 0
-		ar.modulate = Color("#ffc940")
-		ar.position = Vector3(x, 4.16, -4.21)
-		world.add_child(ar)
-		var en := Label3D.new()
-		en.text = String(c["en"])
-		en.font = font_r
-		en.font_size = 56
-		en.pixel_size = 0.0052
-		en.width = 0
-		en.modulate = Color("#e8eef8")
-		en.position = Vector3(x, 3.68, -4.21)
-		world.add_child(en)
-		# علامة تعامل ذهبية فوق الباب
-		var mark := MeshInstance3D.new()
-		var ms := SphereMesh.new()
-		ms.radius = 0.11
-		ms.height = 0.22
-		mark.mesh = ms
-		mark.material_override = _mat(Color("#ffc940"), true)
-		mark.position = Vector3(x, 2.95, -3.95)
-		world.add_child(mark)
-		_asset_collision(Vector3(x, 5.2, -6.6), Vector3(8.0, 10.4, 4.2))
+		if not COMPANY_PLACES.has(cid):
+			continue
+		var pl: Dictionary = COMPANY_PLACES[cid]
+		_build_company_facade(c, pl["pos"], float(pl["yaw"]), plaster, glass, shop_glass)
+
+# واجهة شركة واحدة في أي مكان وأي اتجاه.
+# pos = نقطة الأرض عند باب الشركة، yaw = اتجاه الواجهة (0 = الواجهة ناحية +z، زي الشارع الرئيسي).
+func _build_company_facade(c: Dictionary, pos: Vector3, yaw: float, plaster: Material, glass: Material, shop_glass: Material) -> void:
+	var node := Node3D.new()
+	var fwd := Vector3(0, 0, 1).rotated(Vector3.UP, yaw)
+	node.position = Vector3(pos.x, 0.0, pos.z) - fwd * 2.70
+	node.rotation.y = yaw
+	world.add_child(node)
+	var tint := Color(String(c["col"])).darkened(0.35)
+	var wall := plaster.duplicate() as StandardMaterial3D
+	wall.albedo_color = Color(0.80, 0.78, 0.72).lerp(tint, 0.22)
+	boxm(node, Vector3(0, 5.2, 0), Vector3(8.0, 10.4, 4.2), wall)
+	box(node, Vector3(0, 10.5, 0), Vector3(8.2, 0.3, 4.4), Color("#c9c1ae"), false)
+	# واجهة زجاج
+	boxm(node, Vector3(0, 4.3, 2.14), Vector3(7.6, 7.4, 0.1), glass, false)
+	for gy in 4:
+		box(node, Vector3(0, 1.6 + gy * 1.9, 2.20), Vector3(7.6, 0.1, 0.06), Color("#cfdbe0"), false)
+	for gx in 3:
+		box(node, Vector3(-1.9 + gx * 1.9, 4.3, 2.20), Vector3(0.1, 7.4, 0.06), Color("#cfdbe0"), false)
+	# واجهة محل زجاج في الدور الأرضي (يمين وشمال الباب)
+	for side_x in [-2.35, 2.35]:
+		boxm(node, Vector3(side_x, 1.55, 2.18), Vector3(2.6, 2.1, 0.08), shop_glass, false)
+		box(node, Vector3(side_x, 0.46, 2.20), Vector3(2.7, 0.18, 0.14), Color("#3a4249"), false)
+		box(node, Vector3(side_x, 2.62, 2.20), Vector3(2.7, 0.16, 0.14), Color("#3a4249"), false)
+		box(node, Vector3(side_x, 1.55, 2.20), Vector3(0.1, 2.1, 0.1), Color("#3a4249"), false)
+	# مدخل: باب غامق + مظلة بلون الشركة + رصيف
+	box(node, Vector3(0, 1.25, 2.26), Vector3(2.2, 2.5, 0.16), Color("#243039"))
+	box(node, Vector3(-0.45, 1.2, 2.34), Vector3(0.1, 2.3, 0.06), Color("#8a939c"), false)
+	box(node, Vector3(0, 0.06, 2.85), Vector3(3.2, 0.12, 1.2), Color("#8f8574"), false)
+	# مظلة بسماكة وميل وظل تحتها
+	var awn := box(node, Vector3(0, 3.0, 2.48), Vector3(2.8, 0.18, 0.7), Color(String(c["col"])).darkened(0.30))
+	awn.rotation.x = -0.16
+	box(node, Vector3(0, 2.86, 2.32), Vector3(2.8, 0.10, 0.5), Color(0, 0, 0, 0.5), false)
+	box(node, Vector3(0, 2.86, 2.82), Vector3(2.8, 0.24, 0.10), Color(String(c["col"])).darkened(0.45), false)
+	# لافتة على وش المبنى فوق الباب
+	box(node, Vector3(0, 3.95, 2.27), Vector3(4.5, 1.1, 0.18), Color("#1b2a4a"))
+	box(node, Vector3(0, 3.95, 2.16), Vector3(4.64, 1.22, 0.06), Color("#0d1526"), false)
+	box(node, Vector3(0, 3.36, 2.26), Vector3(4.5, 0.10, 0.12), Color(0, 0, 0, 0.45), false)
+	var ar := Label3D.new()
+	ar.text = String(c["name"])
+	ar.font = font_b
+	ar.font_size = 96
+	ar.pixel_size = 0.0062
+	ar.width = 0
+	ar.modulate = Color("#ffc940")
+	ar.position = Vector3(0, 4.16, 2.39)
+	node.add_child(ar)
+	var en := Label3D.new()
+	en.text = String(c["en"])
+	en.font = font_r
+	en.font_size = 56
+	en.pixel_size = 0.0052
+	en.width = 0
+	en.modulate = Color("#e8eef8")
+	en.position = Vector3(0, 3.68, 2.39)
+	node.add_child(en)
+	# علامة تعامل ذهبية فوق الباب
+	var mark := MeshInstance3D.new()
+	var ms := SphereMesh.new()
+	ms.radius = 0.11
+	ms.height = 0.22
+	mark.mesh = ms
+	mark.material_override = _mat(Color("#ffc940"), true)
+	mark.position = Vector3(0, 2.95, 2.65)
+	node.add_child(mark)
+	# تصادم: مربع محوره الشارع، بمقاسات مبدّلة لو المبنى متلفّف ٩٠°
+	var along_x: bool = absf(sin(yaw)) < 0.5
+	var csize := Vector3(8.0, 10.4, 4.2) if along_x else Vector3(4.2, 10.4, 8.0)
+	_asset_collision(node.position + Vector3(0, 5.2, 0), csize)
 
 func _build_street() -> void:
 	world = Node3D.new()
@@ -2173,7 +2236,7 @@ func _build_street() -> void:
 	var paving := _street_surface(preload("res://assets/decor/paving.png"), 0.45, 0.8)
 	paving.albedo_color = Color(0.60, 0.57, 0.52)
 	var asphalt := _street_surface(preload("res://assets/decor/asphalt.png"), 0.72, 0.96)
-	boxm(world, Vector3(0, -0.1, 2.0), Vector3(246, 0.2, 26), asphalt)
+	boxm(world, Vector3(24, -0.1, 2.0), Vector3(300, 0.2, 26), asphalt)
 	# أرضية واسعة بلون التراب: تمنع إن الدنيا تخلص ورا العمارات
 	var dust_ground := _street_surface(preload("res://assets/decor/asphalt.png"), 26.0, 0.98)
 	dust_ground.albedo_color = Color(0.74, 0.68, 0.58)
@@ -2476,12 +2539,9 @@ func _build_corridor(windows: SurfaceTool, window_box: Array) -> void:
 			var span_lo: float = cx - w * 0.5
 			var span_hi: float = cx + w * 0.5
 			if side < 0.0:
-				if span_hi > -9.0 and span_lo < 59.0:
+				if span_hi > -9.0 and span_lo < 164.0:
 					continue
-			elif span_hi > -21.0 and span_lo < 21.0:
-				continue
-			# سيب مكان مباني الشركات في آخر الشارع من الناحية الشمال
-			if side < 0.0 and cx > 57.5 and cx < 108.5:
+			elif span_hi > -21.0 and span_lo < 164.0:
 				continue
 			var tone: Color = tones[rng.randi_range(0, tones.size() - 1)]
 			var bare: bool = rng.randf() < 0.32        # طوب عريان من غير محارة
@@ -2635,7 +2695,7 @@ func _build_corridor(windows: SurfaceTool, window_box: Array) -> void:
 		_det_bar(st, Vector3(wx0 + 11.0, 7.7, -4.2), Vector3(wx0 + 4.0, 7.4, 9.6), 0.012, Color("#33383c"))
 	# أكشاك على الرصيف
 	# كشك ١٤.٠ كان واقف قدام باب معرض العربيات ويغطي الواجهة — اتشال
-	for kx in [-48.0, 34.0, 62.0, -86.0]:
+	for kx in [-48.0, 34.0, -20.0, -86.0]:
 		_det_box(st, Vector3(kx, 1.02, -2.9), Vector3(1.7, 2.0, 1.2), Color("#b8ac93"))
 		_det_box(st, Vector3(kx, 1.42, -2.26), Vector3(1.3, 0.9, 0.08), Color("#42596b"))
 		_det_box(st, Vector3(kx, 2.10, -2.55), Vector3(1.95, 0.10, 1.5), Color("#c25a4a"))
