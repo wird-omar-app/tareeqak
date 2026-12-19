@@ -957,13 +957,16 @@ func _build_start() -> void:
 		_label(dot, ar_num(str(i + 1)), font_b, 20, Color("#12203a"), Vector2(0, 0), Vector2(42, 42), false, HORIZONTAL_ALIGNMENT_CENTER)
 
 		_label(card, String(sp["name"]), font_b, 19, Color("#f6f0e4"), Vector2(8, 60), Vector2(cw - 16, 28), true, HORIZONTAL_ALIGNMENT_RIGHT)
-		_label(card, ar_num(str(int(sp["sal"]))) + " ج/شهر", font_b, 17, Color("#ffc940"), Vector2(8, 92), Vector2(cw - 16, 24), true, HORIZONTAL_ALIGNMENT_RIGHT)
+		_label(card, "متوسط السوق: " + ar_num(str(int(sp["sal"]))) + " ج/شهر", font_b, 14, Color("#ffc940"), Vector2(8, 94), Vector2(cw - 16, 22), true, HORIZONTAL_ALIGNMENT_RIGHT)
 		_label(card, String(sp["tasks"]), font_r, 14, Color("#c9d4e6"), Vector2(8, 122), Vector2(cw - 16, 22), true, HORIZONTAL_ALIGNMENT_RIGHT)
 		_label(card, String(sp["tools"]), font_r, 13, Color("#8fa2bd"), Vector2(8, 148), Vector2(cw - 16, 22), true, HORIZONTAL_ALIGNMENT_RIGHT)
 		_label(card, "المهام: " + String(sp["tasks"]), font_r, 1, Color(0, 0, 0, 0), Vector2(0, 0), Vector2(1, 1), true, HORIZONTAL_ALIGNMENT_RIGHT)
 
 	_label(start_root, "v" + APP_VER, font_r, 13, Color("#5b6d85"), Vector2(14, 6), Vector2(90, 20))
-	spec_foot = _label(start_root, "التخصص بيحدد مهامك وشركاتك — بس تقدر تتعلم تخصص تاني بعدين", font_r, 15, Color("#8fa2bd"), Vector2(0, 660), Vector2(vw0, 24), true, HORIZONTAL_ALIGNMENT_CENTER)
+	spec_foot = _label(start_root, "الأرقام دي متوسط السوق — راتبك الفعلي بيتحدد في المقابلة على سلم الرواتب (أول وظيفة ١٥٬٠٠٠ صافي). التخصص بيحدد مهامك وشركاتك.", font_r, 15, Color("#8fa2bd"), Vector2(0, 660), Vector2(vw0, 24), true, HORIZONTAL_ALIGNMENT_CENTER)
+	if spec_foot != null:
+		spec_foot.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		spec_foot.size = Vector2(spec_foot.size.x, 52)
 	_layout_spec_cards()
 	_build_crash_ui()
 
@@ -1082,30 +1085,42 @@ func _layout_spec_cards() -> void:
 	if spec_cards.is_empty():
 		return
 	var vp := get_viewport().get_visible_rect().size
-	var cw := 236.0
-	var ch := 208.0
+	var margin := 16.0
 	var gap := 12.0
-	var cols := clampi(int((vp.x - 24.0) / (cw + gap)), 1, 5)
-	var rows := int(ceil(float(spec_cards.size()) / float(cols)))
-	var total_w := float(cols) * cw + float(cols - 1) * gap
-	var x0 := (vp.x - total_w) * 0.5
+	var vgap := 14.0
 	var top := 128.0
-	var grid_h := float(rows) * ch + float(rows - 1) * 14.0
-	if top + grid_h > vp.y - 56.0:
-		top = maxf(100.0, (vp.y - grid_h) * 0.5)
+	var avail_w := vp.x - margin * 2.0
+	var avail_h := vp.y - top - 132.0
+	var cols := 5
+	if vp.y > vp.x:
+		cols = 2
+	elif vp.x < 1200.0:
+		cols = 3
+	var rows := int(ceil(float(spec_cards.size()) / float(cols)))
+	# الكروت بتتكبر بنسبة واحدة تملأ الشاشة — على الموبايل الطولي ٢ في السطر
+	var k_w := (avail_w - float(cols - 1) * gap) / (float(cols) * 236.0)
+	var k_h := (avail_h - float(rows - 1) * vgap) / (float(rows) * 208.0)
+	var k := clampf(minf(k_w, k_h), 0.55, 2.3)
+	var cw := 236.0 * k
+	var ch := 208.0 * k
+	var total_w := float(cols) * cw + float(cols - 1) * gap
+	var total_h := float(rows) * ch + float(rows - 1) * vgap
+	var x0 := (vp.x - total_w) * 0.5
+	var y0 := top + (0.0 if vp.y > vp.x else maxf(0.0, (avail_h - total_h) * 0.5))
 	for i in spec_cards.size():
 		var c := spec_cards[i] as Control
 		var col_i := i % cols
 		var row_i := i / cols
-		c.position = Vector2(x0 + float(cols - 1 - col_i) * (cw + gap), top + float(row_i) * (ch + 14.0))
+		c.scale = Vector2(k, k)
+		c.position = Vector2(x0 + float(cols - 1 - col_i) * (cw + gap), y0 + float(row_i) * (ch + vgap))
 	for l in spec_head:
 		var lb := l as Control
 		lb.position.x = 0.0
 		lb.size.x = vp.x
 	if spec_foot != null:
-		spec_foot.position = Vector2(0, minf(vp.y - 34.0, top + grid_h + 16.0))
-		spec_foot.size.x = vp.x
-	_log("LAYOUT vp=%s cols=%d rows=%d" % [vp, cols, rows])
+		spec_foot.position = Vector2(0, minf(vp.y - 96.0, y0 + total_h + 12.0))
+		spec_foot.size = Vector2(vp.x, 52)
+	_log("LAYOUT vp=%s cols=%d rows=%d k=%.2f" % [vp, cols, rows, k])
 
 func _pick_spec(id: String) -> void:
 	for sp in SPECS:
