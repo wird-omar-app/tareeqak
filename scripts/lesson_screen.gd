@@ -78,6 +78,8 @@ var prog_pos := Vector2(972, 20)
 var prog_size := Vector2(294, 452)
 var content_h := 312.0
 var pad := 16.0
+var ui: Control
+var ui_scale := 1.0
 
 # ------------------------------------------------------------------ build
 func build(p_lesson: Dictionary, p_course: Array, p_done: Array, fr: Font, fb: Font, fm: Font, p_quiz: Array = [], p_project: Dictionary = {}) -> void:
@@ -94,11 +96,19 @@ func build(p_lesson: Dictionary, p_course: Array, p_done: Array, fr: Font, fb: F
 	layout_direction = Control.LAYOUT_DIRECTION_LTR
 	_compute_layout()
 
+	# مساحة تصميم بتتكبر لتملأ الشاشة — الشاشة العريضة كانت بتسيب التلت اليمين فاضي
+	ui = Control.new()
+	ui.size = Vector2(vw, vh)
+	ui.scale = Vector2(ui_scale, ui_scale)
+	ui.position = _ui_origin()
+	ui.mouse_filter = Control.MOUSE_FILTER_PASS
+	add_child(ui)
+
 	var dim := ColorRect.new()
 	dim.color = Color(0.02, 0.05, 0.09, 0.50)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(dim)
+	ui.add_child(dim)
 
 	_build_mission_card()
 	_build_main_panel()
@@ -108,11 +118,24 @@ func build(p_lesson: Dictionary, p_course: Array, p_done: Array, fr: Font, fb: F
 	_set_tab(0)
 	refresh()
 
+func _ui_origin() -> Vector2:
+	var vs := get_viewport_rect().size
+	return Vector2((maxf(vs.x, 320.0) - vw * ui_scale) * 0.5, (maxf(vs.y, 480.0) - vh * ui_scale) * 0.5)
+
 func _compute_layout() -> void:
 	var vs := get_viewport_rect().size
-	vw = maxf(vs.x, 320.0)
-	vh = maxf(vs.y, 480.0)
-	portrait = vh > vw * 1.15
+	var rw := maxf(vs.x, 320.0)
+	var rh := maxf(vs.y, 480.0)
+	portrait = rh > rw * 1.15
+	if portrait:
+		ui_scale = 1.0
+		vw = rw
+		vh = rh
+	else:
+		# لاندسكيب: مساحة تصميم ١٢٨٠×٧٢٠ بتتكبر بنسبة واحدة وتتوسّط
+		ui_scale = minf(rw / 1280.0, rh / 720.0)
+		vw = 1280.0
+		vh = 720.0
 	if portrait:
 		mission_pos = Vector2(14, 140)
 		mission_size = Vector2(vw - 28, 100)
@@ -254,7 +277,7 @@ func _build_mission_card() -> void:
 
 # ------------------------------------------------------------------ main panel
 func _build_main_panel() -> void:
-	var panel := _glow_panel(self, main_pos, main_size, 22, Color("#122c4c"), Color("#0a1729"), C_EDGE)
+	var panel := _glow_panel(ui, main_pos, main_size, 22, Color("#122c4c"), Color("#0a1729"), C_EDGE)
 	var inner_w := main_size.x - pad * 2.0
 	_python_chip(panel, Vector2(pad, 10), 44)
 	_lbl(panel, String(lesson.get("title", "")), font_b, 23, C_TXT, Vector2(pad + 56, 8), Vector2(inner_w - 56, 30))
@@ -625,7 +648,7 @@ func _make_highlighter() -> CodeHighlighter:
 
 # ------------------------------------------------------------------ progress panel
 func _build_progress_panel() -> void:
-	var panel := _glow_panel(self, prog_pos, prog_size, 22, Color("#122c4c"), Color("#0a1729"), C_EDGE)
+	var panel := _glow_panel(ui, prog_pos, prog_size, 22, Color("#122c4c"), Color("#0a1729"), C_EDGE)
 	_lbl(panel, "تقدمك في الدورة", font_b, 19, C_GOLD, Vector2(14, 8), Vector2(prog_size.x - 28, 26))
 
 	var ring_sz := 100.0
@@ -674,7 +697,7 @@ func _build_toast() -> void:
 	toast_pill.size = Vector2(tw, 46)
 	toast_pill.visible = false
 	toast_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(toast_pill)
+	ui.add_child(toast_pill)
 	toast_lbl = _lbl(toast_pill, "", font_b, 16, Color("#d8ffe8"), Vector2(0, 0), Vector2(tw, 46), true, HORIZONTAL_ALIGNMENT_CENTER)
 	toast_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
@@ -690,7 +713,7 @@ func _build_confirm() -> void:
 	confirm_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	confirm_layer.visible = false
 	confirm_layer.mouse_filter = Control.MOUSE_FILTER_STOP
-	add_child(confirm_layer)
+	ui.add_child(confirm_layer)
 	var veil := ColorRect.new()
 	veil.color = Color(0, 0, 0, 0.6)
 	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -722,11 +745,15 @@ func _set_tab(i: int) -> void:
 	tab = i
 	for k in pages.size():
 		(pages[k] as Control).visible = (k == i)
-	# أزرار التشغيل تظهر بس في تابات الكود والتشغيل
+	# أزرار التشغيل وشريط المخرجات بتوع تاب الكود — بتتشال من الشرح والاختبار
 	if run_btn != null:
 		run_btn.visible = (i == 1 or i == 2)
 	if clear_btn != null:
 		clear_btn.visible = (i == 1 or i == 2)
+	if out_strip != null and out_strip.get_parent() != null:
+		var st: Control = out_strip.get_parent() as Control
+		if st != null:
+			st.visible = (i == 1 or i == 2 or i == 4)
 	for k in tab_btns.size():
 		var b: Button = tab_btns[k]
 		if k == i:

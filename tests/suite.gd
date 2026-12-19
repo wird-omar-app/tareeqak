@@ -3,6 +3,7 @@ extends SceneTree
 const SaveSystem = preload("res://systems/save_system.gd")
 const Economy = preload("res://systems/economy.gd")
 const PlacesData = preload("res://data/places.gd")
+const LessonsData = preload("res://data/lessons.gd")
 var m
 var t := 0.0
 var st := 0
@@ -215,6 +216,27 @@ func _process(delta: float) -> bool:
 		st = 32
 	elif st == 32 and t > 12.5:
 		_ok("شاشة المكان قفلت والتحكم رجع", m.place_scr == null and not m.controls_locked)
+		_ok("٣ دروس في المنهج", LessonsData.count() == 3, "عدد=" + str(LessonsData.count()))
+		_ok("الدرس اللي بعده فتح تلقائياً", int(m.lesson_idx) == 1, "المؤشر=" + str(m.lesson_idx))
+		var bad_q := 0
+		var bad_p := 0
+		var ids: Array = []
+		for i in LessonsData.count():
+			var b: Dictionary = LessonsData.bundle(i)
+			var qz: Array = b["quiz"]
+			var pj: Dictionary = b["project"]
+			ids.append(String((b["lesson"] as Dictionary).get("id", "")))
+			if qz.size() != 5:
+				bad_q += 1
+			for q in qz:
+				var right := int((q as Dictionary).get("right", -1))
+				if right < 0 or right >= ((q as Dictionary)["opts"] as Array).size() or String((q as Dictionary).get("why", "")) == "":
+					bad_q += 1
+			if (pj.get("expected", []) as Array).size() == 0 or String(pj.get("brief", "")) == "":
+				bad_p += 1
+		_ok("كل درس ٥ أسئلة بإجابة صح وتفسير", bad_q == 0, "مشاكل=" + str(bad_q))
+		_ok("كل درس مشروع بخطوط متوقعة", bad_p == 0, "مشاكل=" + str(bad_p))
+		_ok("الدروس مختلفة ومش مكررة", ids.size() == 3 and ids[0] != ids[1] and ids[1] != ids[2], str(ids))
 		var fails := 0
 		for r in results:
 			if not bool(r["ok"]):

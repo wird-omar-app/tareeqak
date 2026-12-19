@@ -20,6 +20,8 @@ const LessonScreen = preload("res://scripts/lesson_screen.gd")
 const Lessons = preload("res://data/lessons.gd")
 var lesson_scr: Control = null
 var lesson_done: Array = [true, false, false, false, false, false]
+var lesson_idx: int = 0
+var lesson_open_id: String = "vars"
 const SaveSystem = preload("res://systems/save_system.gd")
 const SalaryScreen = preload("res://scripts/salary_screen.gd")
 const InterviewScreen = preload("res://scripts/interview_screen.gd")
@@ -1322,19 +1324,42 @@ func _show_cv_screen() -> void:
 	holder.add_child(ep)
 	_label(ep, "بياناتك في السيرة", font_b, 18, Color("#ffc940"), Vector2(12, 8), Vector2(392, 24), true, HORIZONTAL_ALIGNMENT_CENTER)
 	cv_fields.clear()
-	var fy := 40.0
+	# قيم مبدئية من اللعب الفعلي — الخانات مش بتفضل فاضية
+	var sk_txt := "Python · Git · SQL"
+	if cv_skills.size() > 0:
+		var names: Array = []
+		for sk in cv_skills:
+			names.append(String(sk))
+		sk_txt = " · ".join(names)
+	var spec_n := String(stats.get("spec_name", ""))
+	var defaults := {
+		"cv_name": String(stats.get("player_name", "عمر هاني")),
+		"cv_edu": ("بكالوريوس حاسبات ومعلومات — " + spec_n) if spec_n != "" else "بكالوريوس حاسبات ومعلومات",
+		"cv_exp": ar_num(str(int(stats.get("experience", 0)))) + " سنة خبرة",
+		"cv_skills_txt": sk_txt,
+	}
+	var fy := 34.0
 	for f in [["cv_name", "الاسم"], ["cv_edu", "التعليم"], ["cv_exp", "الخبرات"], ["cv_skills_txt", "المهارات"]]:
+		var key := String(f[0])
+		_label(ep, String(f[1]), font_r, 14, Color("#8fa2bd"), Vector2(12, fy), Vector2(392, 18), true, HORIZONTAL_ALIGNMENT_RIGHT)
 		var le := LineEdit.new()
-		le.text = String(stats.get(String(f[0]), ""))
+		var val := String(stats.get(key, ""))
+		if val.strip_edges() == "":
+			val = String(defaults.get(key, ""))
+		le.text = val
 		le.placeholder_text = String(f[1])
 		le.add_theme_font_override("font", font_r)
-		le.add_theme_font_size_override("font_size", 16)
+		le.add_theme_font_size_override("font_size", 15)
+		le.add_theme_color_override("font_color", Color("#e8eef8"))
+		le.add_theme_color_override("font_placeholder_color", Color("#6f8199"))
+		le.add_theme_stylebox_override("normal", _panel_style(Color("#0e1c30"), 10, Color(1, 1, 1, 0.16)))
+		le.add_theme_stylebox_override("focus", _panel_style(Color("#12233a"), 10, Color("#3f9be0")))
 		le.alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		le.position = Vector2(12, fy)
-		le.size = Vector2(392, 34)
+		le.position = Vector2(12, fy + 19)
+		le.size = Vector2(392, 30)
 		ep.add_child(le)
-		cv_fields[String(f[0])] = le
-		fy += 44.0
+		cv_fields[key] = le
+		fy += 50.0
 	var sv := Button.new()
 	sv.text = "احفظ بياناتك"
 	sv.add_theme_font_override("font", font_b)
@@ -1343,7 +1368,7 @@ func _show_cv_screen() -> void:
 	sv.add_theme_stylebox_override("normal", _panel_style(Color("#4fc47a"), 12))
 	sv.add_theme_stylebox_override("hover", _panel_style(Color("#63d98c"), 12))
 	sv.add_theme_stylebox_override("pressed", _panel_style(Color("#3fae68"), 12))
-	sv.position = Vector2(12, fy + 2)
+	sv.position = Vector2(12, fy - 4)
 	sv.size = Vector2(392, 40)
 	sv.pressed.connect(_save_cv_fields)
 	ep.add_child(sv)
@@ -9680,7 +9705,9 @@ func _open_work() -> void:
 	add_child(work_layer)
 	lesson_scr = LessonScreen.new()
 	work_layer.add_child(lesson_scr)
-	lesson_scr.build(Lessons.lesson1(), Lessons.course(), lesson_done, font_r, font_b, font_m, Lessons.quiz(), Lessons.project())
+	var bdl := Lessons.bundle(lesson_idx)
+	lesson_open_id = String(bdl["lesson"].get("id", "vars"))
+	lesson_scr.build(bdl["lesson"], Lessons.course(), lesson_done, font_r, font_b, font_m, bdl["quiz"], bdl["project"])
 	lesson_scr.quiz_passed.connect(_on_quiz_passed)
 	lesson_scr.project_submitted.connect(_on_project_submitted)
 	lesson_scr.closed.connect(_close_work)
@@ -9690,7 +9717,7 @@ func _open_work() -> void:
 	_work_refresh()
 
 func _on_quiz_passed(score: int) -> void:
-	stats["quiz_vars"] = score
+	stats["quiz_" + lesson_open_id] = score
 	stats["money"] = int(stats["money"]) + 100
 	xp += 60
 	_save()
@@ -9723,11 +9750,17 @@ func _on_project_submitted(ok: bool, reward: int, gain: int) -> void:
 func _on_lesson_submitted(ok: bool, reward: int, gain: int) -> void:
 	if not ok:
 		return
-	lesson_done[1] = true
+	lesson_done[mini(lesson_idx + 1, 5)] = true
 	stats["money"] = int(stats["money"]) + reward
 	xp += gain
+	var nxt := lesson_idx < Lessons.count() - 1
+	if nxt:
+		lesson_idx += 1
 	_save()
-	_show_toast("الدرس اتحفظ في الـCV — +" + ar_money(reward) + " جنيه و +" + ar_num(str(gain)) + " خبرة.", 4.0)
+	var tail := ""
+	if nxt:
+		tail = " الدرس اللي بعده فتح: " + String(Lessons.bundle(lesson_idx)["lesson"].get("title", ""))
+	_show_toast("الدرس اتحفظ في الـCV — +" + ar_money(reward) + " جنيه و +" + ar_num(str(gain)) + " خبرة." + tail, 4.5)
 
 # لف النص بعرض البكسل الحقيقي للخط — سطور طبيعية من غير كسر جملة في نصها
 func _wrap_by_width(txt: String, max_px: float, f: Font, size: int) -> Array:
@@ -9792,6 +9825,7 @@ func _save() -> void:
 		"award_day": int(stats.get("award_day", 0)),
 		"awards": int(stats.get("awards", 0)),
 		"home_tier": int(stats.get("home_tier", 0)),
+		"lesson_idx": lesson_idx,
 	})
 
 func _load() -> void:
@@ -9806,6 +9840,7 @@ func _load() -> void:
 	stats["health"] = int(s.get("health", 84))
 	stats["mood"] = int(s.get("mood", 70))
 	task_index = int(s.get("task_index", 0))
+	lesson_idx = clampi(int(s.get("lesson_idx", 0)), 0, 2)
 	spent_today = int(s.get("spent_today", 0))
 	graphics_quality = clampi(int(s.get("graphics", 1)), 0, 2)
 	stats["has_car"] = bool(s.get("has_car", false))

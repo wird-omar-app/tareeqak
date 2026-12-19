@@ -79,3 +79,151 @@ static func lesson1() -> Dictionary:
 
 static func course() -> Array:
 	return COURSE.duplicate()
+
+const LESSON2 := {
+	"id": "math",
+	"title": "الدرس التاني: العمليات الحسابية",
+	"mission": "احسب فاتورة بسيطة بـ Python",
+	"explain_title": "العمليات الحسابية في Python",
+	"explain_body": "Python بيحسب زي الآلة الحاسبة: + للجمع، - للطرح، * للضرب، / للقسمة. الأقواس بتخلي الحساب يحصل الأول، و // بتقسم وتاخد الرقم الصحيح بس، و % بتديك الباقي.",
+	"example": "price = 120\ncount = 3\ntotal = price * count\nprint(f\"الإجمالي: {total} جنيه\")\nprint(\"الباقي من ١٠٠: \" + str(100 % 7))",
+	"starter": "price = 120\ncount = 3\n# احسب الإجمالي واطبعه في سطر زي المثال\n",
+	"expected": ["الإجمالي: 360 جنيه", "الباقي من ١٠٠: 2"],
+	"hint": "الإجمالي = price * count، وبعدين f\"الإجمالي: {total} جنيه\"",
+	"reward": 200,
+	"xp": 50,
+}
+
+const LESSON3 := {
+	"id": "if",
+	"title": "الدرس التالت: الشروط",
+	"mission": "اكتب برنامج بياخد قرار",
+	"explain_title": "إزاي الكود بياخد قرار؟",
+	"explain_body": "بـ if بنقول للبرنامج: لو الشرط صح اعمل كذا، ولو غلط اعمل حاجة تانية بـ else. المقارنة بـ == (يساوي) و > (أكبر من) و < (أصغر من). المسافة البادئة (٤ مسافات) هي اللي بتحدد الكود اللي جوه الشرط.",
+	"example": "score = 80\nif score >= 50:\n    print(\"ناجح\")\nelse:\n    print(\"راسب\")",
+	"starter": "score = 80\n# لو الدرجة ٥٠ أو أكتر اطبع «ناجح» وغير كده «راسب»\n",
+	"expected": ["ناجح"],
+	"hint": "if score >= 50: وبعدها سطر متزحزح ٤ مسافات",
+	"reward": 250,
+	"xp": 60,
+}
+
+const QUIZ3 := [
+	{
+		"q": "إيه اللي بيحدد الكود اللي جوه الـ if؟",
+		"opts": ["الأقواس", "المسافة البادئة (الفراغ في أول السطر)", "الفاصلة المنقوطة"],
+		"right": 1,
+		"why": "في Python المسافة البادئة (٤ مسافات) هي اللي بتقول للبرنامج السطر ده جوه الشرط.",
+	},
+	{
+		"q": "إيه الفرق بين = و ==؟",
+		"opts": ["مفيش فرق", "= بتحط قيمة و == بتقارن", "== بتحط قيمة و = بتقارن"],
+		"right": 1,
+		"why": "= إسناد (خزّن القيمة)، و == مقارنة (هل ده يساوي ده؟).",
+	},
+	{
+		"q": "score = 40 — الكود ده هيطبع إيه؟\nif score >= 50:\n    print(\"ناجح\")\nelse:\n    print(\"راسب\")",
+		"opts": ["ناجح", "راسب", "الاتنين"],
+		"right": 1,
+		"why": "٤٠ مش أكبر من ولا يساوي ٥٠، فالشرط غلط وبنروح على else.",
+	},
+	{
+		"q": "إمتى نستخدم elif؟",
+		"opts": ["لما يكون عندنا أكتر من احتمال", "بدل else على طول", "جوه الدالة بس"],
+		"right": 0,
+		"why": "elif بتضيف شرط تاني يتجرب لو اللي قبله غلط، من غير ما نكتب if جديد جوه else.",
+	},
+	{
+		"q": "الكود ده فيه غلطة — فين؟\nif score > 50\n    print(\"ناجح\")",
+		"opts": ["مفيش غلطة", "ناقص النقطتين بعد الشرط", "print مش صح"],
+		"right": 1,
+		"why": "سطر الشرط لازم ينتهي بـ : وإلا Python مش هتعرف إن جواه بلوك.",
+	},
+]
+
+const QUIZ2 := [
+	{
+		"q": "7 * 3 بتساوي إيه؟",
+		"opts": ["21", "10", "73"],
+		"right": 0,
+		"why": "النجمة * هي علامة الضرب — ٧ × ٣ = ٢١.",
+	},
+	{
+		"q": "إيه ناتج 10 / 4 في Python؟",
+		"opts": ["2", "2.5", "3"],
+		"right": 1,
+		"why": "القسمة العادية / بترجع كسر — ٢٫٥. لو عايز ٢ بس تستخدم //.",
+	},
+	{
+		"q": "عايز الباقي من القسمة — أستخدم إيه؟",
+		"opts": ["%", "//", "*"],
+		"right": 0,
+		"why": "علامة % بتديك باقي القسمة: ١٠ % ٣ = ١.",
+	},
+	{
+		"q": "إيه ناتج 2 + 3 * 4؟",
+		"opts": ["20", "14", "9"],
+		"right": 1,
+		"why": "الضرب بيحصل قبل الجمع — ٣×٤=١٢، وزائد ٢ = ١٤.",
+	},
+	{
+		"q": "عايز أطبع رقم مع نص — أعمل إيه؟",
+		"opts": ["print(\"العمر: \" + 25)", "print(f\"العمر: {25}\")", "print(\"العمر: \" 25)"],
+		"right": 1,
+		"why": "مينفعش تجمع نص ورقم بـ + — استخدم f-string أو str().",
+	},
+]
+
+const PROJECT2 := {
+	"id": "invoice",
+	"title": "مشروع: فاتورة",
+	"brief": "اكتب برنامج بيحسب فاتورة ٣ أصناف: سعر × كمية لكل صنف، ويطبع الإجمالي قبل الضريبة، والضريبة ١٤٪، والإجمالي النهائي.",
+	"reqs": [
+		"عرّف سعر وكمية لكل صنف واحسب إجمالي كل صنف",
+		"اجمع الإجماليات في متغير واحد",
+		"اطبع ٣ سطور: «قبل الضريبة:» و«الضريبة:» و«الإجمالي:»",
+	],
+	"starter": "a = 120 * 2\nb = 60 * 1\nc = 45 * 3\nsubtotal = a + b + c\n# احسب الضريبة ١٤٪ واطبع السطور التلاتة\n",
+	"expected": ["قبل الضريبة: 435", "الضريبة: 60.9", "الإجمالي: 495.9"],
+	"hint": "tax = subtotal * 0.14 — وبعدين total = subtotal + tax",
+	"reward": 450,
+	"xp": 110,
+}
+
+const PROJECT3 := {
+	"id": "grade",
+	"title": "مشروع: تقييم الدرجة",
+	"brief": "اكتب برنامج بياخد درجة من ١٠٠ ويطبع التقدير: ٩٠+ «امتياز»، ٧٥+ «جيد جداً»، ٥٠+ «ناجح»، وأقل من كده «راسب».",
+	"reqs": [
+		"استخدم if و elif و else",
+		"اطبع سطر واحد بس حسب الدرجة",
+		"جرّب الدرجة ٨٢ تطبع «جيد جداً»",
+	],
+	"starter": "score = 82\n# اكتب الشروط واطبع التقدير\n",
+	"expected": ["جيد جداً"],
+	"hint": "if score >= 90: ... elif score >= 75: ... وهكذا",
+	"reward": 500,
+	"xp": 120,
+}
+
+static func lesson2() -> Dictionary:
+	return LESSON2.duplicate(true)
+
+static func lesson3() -> Dictionary:
+	return LESSON3.duplicate(true)
+
+static func count() -> int:
+	return 3
+
+# كل درس ومعاه اختباره ومشروعه
+static func bundle(i: int) -> Dictionary:
+	match clampi(i, 0, 2):
+		0:
+			return {"lesson": LESSON1.duplicate(true), "quiz": QUIZ.duplicate(true), "project": PROJECT.duplicate(true)}
+		1:
+			return {"lesson": LESSON2.duplicate(true), "quiz": QUIZ2.duplicate(true), "project": PROJECT2.duplicate(true)}
+		_:
+			return {"lesson": LESSON3.duplicate(true), "quiz": QUIZ3.duplicate(true), "project": PROJECT3.duplicate(true)}
+
+static func titles() -> Array:
+	return [String(LESSON1["title"]), String(LESSON2["title"]), String(LESSON3["title"])]

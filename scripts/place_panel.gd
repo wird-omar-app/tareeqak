@@ -196,10 +196,30 @@ func _btn(parent: Node, txt: String, pos: Vector2, sz: Vector2, bg: Color, edge:
 	b.add_theme_color_override("font_color", txt_col)
 	b.add_theme_color_override("font_hover_color", txt_col)
 	b.add_theme_color_override("font_pressed_color", txt_col)
-	b.add_theme_stylebox_override("normal", _style(bg, 12, edge, 1))
-	b.add_theme_stylebox_override("hover", _style(bg.lightened(0.10), 12, C_GOLD, 2))
-	b.add_theme_stylebox_override("pressed", _style(bg.darkened(0.12), 12, C_GOLD, 2))
+	# زرار حقيقي: لون أغمق من الكارت، حدود ٢px، وظل خفيف، وسهم على الشمال
+	var nrm := _style(bg, 12, edge, 2)
+	nrm.shadow_color = Color(0, 0, 0, 0.35)
+	nrm.shadow_size = 4
+	nrm.shadow_offset = Vector2(0, 2)
+	b.add_theme_stylebox_override("normal", nrm)
+	var hov := _style(bg.lightened(0.14), 12, C_GOLD, 2)
+	hov.shadow_color = Color(0, 0, 0, 0.40)
+	hov.shadow_size = 6
+	hov.shadow_offset = Vector2(0, 2)
+	b.add_theme_stylebox_override("hover", hov)
+	b.add_theme_stylebox_override("pressed", _style(bg.darkened(0.18), 12, C_GOLD, 2))
+	b.add_theme_stylebox_override("focus", _style(bg, 12, C_GOLD, 2))
 	b.position = pos
 	b.size = sz
+	var arrow := Label.new()
+	arrow.text = "◀"
+	if font_b != null:
+		arrow.add_theme_font_override("font", font_b)
+	arrow.add_theme_font_size_override("font_size", 15)
+	arrow.add_theme_color_override("font_color", C_GOLD)
+	arrow.position = Vector2(12, (sz.y - 22) * 0.5)
+	arrow.size = Vector2(22, 22)
+	arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(arrow)
 	parent.add_child(b)
 	return b
