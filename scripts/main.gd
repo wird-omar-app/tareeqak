@@ -4875,8 +4875,13 @@ func _build_police_panel(parent: Control) -> void:
 	police_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	police_panel.visible = false
 	parent.add_child(police_panel)
+	var p_dim := ColorRect.new()
+	p_dim.color = Color(0.03, 0.05, 0.08, 0.92)
+	p_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	p_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	police_panel.add_child(p_dim)
 	var card := Panel.new()
-	card.add_theme_stylebox_override("panel", _panel_style(Color(0.06, 0.10, 0.14, 0.94), 24, Color(1, 1, 1, 0.18)))
+	card.add_theme_stylebox_override("panel", _panel_style(Color("#1b2436"), 24, Color(1, 0.78, 0.78, 0.35)))
 	card.anchor_left = 0.5
 	card.anchor_right = 0.5
 	card.anchor_top = 1.0
@@ -4951,12 +4956,13 @@ func _police_refresh() -> void:
 	for i in police_buttons.size():
 		var o: Dictionary = opts[i]
 		var txt: String = str(o["label"])
-		if str(o["id"]) == "bribe":
-			txt += "  (%s ج.م)" % ar_num(str(int(o["cost"])))
-		elif str(o["id"]) == "show":
+		var oid := str(o["id"])
+		if oid == "show" or oid == "no_docs":
 			var total: int = int(o["cost"]) + road_fine
 			if total > 0:
 				txt += "  (غرامة %s ج.م)" % ar_num(str(total))
+		elif oid == "call_home":
+			txt += "  (مصاريف %s ج.م)" % ar_num(str(int(o["cost"])))
 		if not bool(o["ok"]):
 			txt += "  — مش متاح"
 		police_buttons[i].text = txt
@@ -4970,12 +4976,16 @@ func _police_choice(id: String) -> void:
 	var pocket: int = int(r["pocket"])
 	# مخالفات الطريق (رادار/إشارة) بتتحسب مع غرامة الأوراق لو اخترت توريهم
 	var road_fine := 0
-	if id == "show":
+	if id == "show" or id == "no_docs":
 		if _radar_flag:
 			road_fine += 150
 		if _red_flag:
 			road_fine += 250
 	fine += road_fine
+	var waited: int = int(r.get("wait", 0))
+	if waited > 0:
+		clock_min += float(waited)
+		_show_toast("استنيت " + ar_num(str(waited)) + " دقيقة في الكمين.", 3.0)
 	if fine > 0:
 		stats["money"] = maxi(0, int(stats["money"]) - fine)
 	if pocket > 0:
@@ -5974,7 +5984,7 @@ func _build_hud() -> void:
 	# هدفك — عربية، وكل جنيه بيفرّق
 	var gpanel := Panel.new()
 	gpanel.add_theme_stylebox_override("panel", _panel_style(Color(0.07, 0.13, 0.16, 0.80), 16, Color(1, 0.85, 0.55, 0.22)))
-	gpanel.position = Vector2(20, 262)
+	gpanel.position = Vector2(20, 274)
 	gpanel.size = Vector2(238, 70)
 	gpanel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(gpanel)
@@ -5994,7 +6004,7 @@ func _build_hud() -> void:
 	# بطاقتك القومية — التاريخ والصلاحية
 	var ipanel := Panel.new()
 	ipanel.add_theme_stylebox_override("panel", _panel_style(Color(0.09, 0.11, 0.15, 0.78), 14, Color(0.7, 0.85, 1.0, 0.20)))
-	ipanel.position = Vector2(20, 360)
+	ipanel.position = Vector2(20, 372)
 	ipanel.size = Vector2(300, 34)
 	ipanel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(ipanel)
@@ -6211,14 +6221,14 @@ func _build_hud() -> void:
 	dps.shadow_color = Color(0, 0, 0, 0.32)
 	dps.shadow_size = 12
 	drive_panel.add_theme_stylebox_override("panel", dps)
-	drive_panel.anchor_left = 1.0
-	drive_panel.anchor_right = 1.0
+	drive_panel.anchor_left = 0.0
+	drive_panel.anchor_right = 0.0
 	drive_panel.anchor_top = 1.0
 	drive_panel.anchor_bottom = 1.0
-	drive_panel.offset_left = -262
-	drive_panel.offset_right = -30
-	drive_panel.offset_top = -262
-	drive_panel.offset_bottom = -168
+	drive_panel.offset_left = 20
+	drive_panel.offset_right = 260
+	drive_panel.offset_top = -164
+	drive_panel.offset_bottom = -70
 	drive_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	drive_panel.visible = false
 	root.add_child(drive_panel)
@@ -6381,13 +6391,13 @@ func _update_hud() -> void:
 		else:
 			goal_sub.text = "معاك " + ar_money(have) + " من " + ar_money(target) + " — فاضل " + ar_money(left)
 	if drive_panel:
-		drive_panel.visible = driving
+		drive_panel.visible = driving and not police_open and not mug_open
 		if driving and vehicle:
 			lbl_speed.text = ar_num(str(int(round(vehicle.speed_kmh())))) + " كم/س"
 			fuel_bar.set_ratio(vehicle.fuel)
 	if driving:
 		lbl_prompt.text = "سواقة · اضغط تفاعل تنزل من العربية"
-		btn_interact.visible = true
+		btn_interact.visible = not police_open and not mug_open
 		return
 	if near_target.is_empty():
 		lbl_prompt.text = ""

@@ -89,7 +89,8 @@ var cash_on_hand := 0
 var jailed_hours := 0
 
 const DOC_FINE := {"license": 500, "car_license": 400, "insurance": 600, "id": 300}
-const BRIBE_BASE := 200
+const CALL_FEE := 250          # مصاريف حد يجيبلك الأوراق من البيت
+const REPORT_FEE := 300        # مصاريف المحضر لما تبقى معاكش أوراق خالص
 const POCKET_TAKE := 0.35      # العسكري بياخد نسبة من اللي في جيبك لو شك فيك
 
 func missing_docs() -> Array:
@@ -107,8 +108,9 @@ func checkpoint_options() -> Array:
 	for m in missing:
 		fine_if_show += int(DOC_FINE[m])
 	opts.append({"id": "show", "label": "وريهم الأوراق", "ok": true, "cost": fine_if_show})
-	opts.append({"id": "bribe", "label": "ادفع حاجة وخلاص", "ok": cash_on_hand >= BRIBE_BASE, "cost": BRIBE_BASE})
-	opts.append({"id": "refuse", "label": "متوريهمش", "ok": true, "cost": 0})
+	var n := maxi(1, missing.size())
+	opts.append({"id": "call_home", "label": "اتصل بالبيت يجيبوا الأوراق", "ok": true, "cost": CALL_FEE * n})
+	opts.append({"id": "no_docs", "label": "مش معايا أوراق", "ok": true, "cost": fine_if_show + REPORT_FEE})
 	opts.append({"id": "run", "label": "اجري", "ok": true, "cost": 0})
 	return opts
 
@@ -124,18 +126,22 @@ func resolve(choice: String, witness: bool) -> Dictionary:
 				fine += int(DOC_FINE[m])
 			heat += 0.4
 			return {"text": "ناقص أوراق. غرامة %d جنيه." % fine, "fine": fine, "heat": 0.4, "arrest": false, "jail": 0, "pocket": 0}
-		"bribe":
-			if cash_on_hand < BRIBE_BASE:
-				return {"text": "معاكش كفاية. العسكري شك فيك.", "fine": 0, "heat": 1.2, "arrest": false, "jail": 0, "pocket": 0}
-			var h := 0.8 if witness else 0.0
-			heat += h
+		"call_home":
+			if missing.is_empty():
+				return {"text": "الأوراق كلها معاك. العسكري مش مستني حد.", "fine": 0, "heat": 0.0, "arrest": false, "jail": 0, "pocket": 0, "wait": 0}
+			var fee := CALL_FEE * missing.size()
+			if cash_on_hand < fee:
+				heat += 0.9
+				level = level_for(heat)
+				return {"text": "مفيش حد جاب الأوراق ومصاريف التوصيل مش معاك. العسكري كتب محضر.", "fine": 0, "heat": 0.9, "arrest": false, "jail": 0, "pocket": 0, "wait": 0}
+			return {"text": "اتصلت بالبيت. حد جه بالأوراق بعد ٤٠ دقيقة.", "fine": fee, "heat": 0.0, "arrest": false, "jail": 0, "pocket": 0, "wait": 40}
+		"no_docs":
+			var f2 := 0
+			for m2 in missing:
+				f2 += int(DOC_FINE[m2])
+			heat += 0.9
 			level = level_for(heat)
-			return {"text": "خد الفلوس وعدّاك." + (" بس حد شافك." if witness else ""), "fine": 0, "heat": h, "arrest": false, "jail": 0, "pocket": BRIBE_BASE}
-		"refuse":
-			heat += 1.8
-			level = level_for(heat)
-			chase = true
-			return {"text": "رفضت. العسكري نادى على الدورية.", "fine": 0, "heat": 1.8, "arrest": false, "jail": 0, "pocket": 0}
+			return {"text": "قلت مش معايا أوراق. العسكري كتب محضر وخلّص.", "fine": f2 + REPORT_FEE, "heat": 0.9, "arrest": false, "jail": 0, "pocket": 0, "wait": 0}
 		"run":
 			heat += 2.4
 			chase = true
