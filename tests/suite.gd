@@ -131,10 +131,15 @@ func _process(delta: float) -> bool:
 	elif st == 11 and t > 8.6:
 		_ok("شاشة الراتب فتحت", m.salary_scr != null and m.controls_locked)
 		var bd: Array = m._salary_breakdown()
-		_ok("تفصيل الراتب ٤ سطور", bd.size() == 4, "عدد=" + str(bd.size()))
-		var parts := int(round(15000 * 0.10)) + int(round(15000 * 0.15))
-		var net := (15000 - parts) + parts
-		_ok("التفصيل بيجمع على الصافي", net == 15000, "الصافي=" + str(net))
+		var net0 := 15000
+		var tr := int(round(net0 * 0.10))
+		var hs := int(round(net0 * 0.15))
+		var dd := int(round(net0 * 0.10))
+		var bs := net0 + dd - tr - hs
+		var gr := bs + tr + hs
+		_ok("تفصيل الراتب ٦ سطور", bd.size() == 6, "عدد=" + str(bd.size()))
+		_ok("الصافي في التفصيل = الراتب", String(bd[5]["value"]) == m.ar_money(net0) + " ج", String(bd[5]["value"]))
+		_ok("الإجمالي − الخصم = الصافي", gr - dd == net0 and String(bd[3]["value"]) == m.ar_money(gr) + " ج", String(bd[3]["value"]) + " − " + m.ar_money(dd))
 		money0 = int(m.stats["money"])
 		m._on_salary_claim()
 		st = 12
@@ -145,6 +150,30 @@ func _process(delta: float) -> bool:
 		st = 13
 	elif st == 13 and t > 9.4:
 		_ok("شاشة الراتب قفلت والتحكم رجع", m.salary_scr == null and not m.controls_locked)
+		m.stats["spec"] = "back"
+		m.stats["interview_company"] = "technova"
+		m.stats["interview_company_name"] = "تك نوفا"
+		m._iv_company = "technova"
+		m._start_interview()
+		st = 14
+	elif st == 14 and t > 9.9:
+		_ok("شاشة المقابلة بتبني بلوحة الوظيفة", m.iv_screen != null and m.iv_screen.side_card != null)
+		_ok("٣ أزرار إجابة كبيرة", m.iv_screen.opt_btns.size() == 3, "عدد=" + str(m.iv_screen.opt_btns.size()))
+		m.iv_screen.started.emit()
+		st = 15
+	elif st == 15 and t > 10.3:
+		_ok("السؤال اتعرض", m.iv_screen.q_lbl.text.length() > 0)
+		var q0: Array = m.iv_qs[0]
+		m._iv_answer((int(q0[2]) + 1) % 3)
+		st = 16
+	elif st == 16 and t > 10.7:
+		_ok("الإجابة الغلط بتظهر التصحيح", m.iv_screen.feedback_lbl.text.length() > 0, m.iv_screen.feedback_lbl.text)
+		m.iv_correct = 5
+		m._iv_finish()
+		st = 17
+	elif st == 17 and t > 11.2:
+		_ok("٥ من ٥ بتدي الوظيفة", String(m.stats.get("job_company", "")) == "technova", String(m.stats.get("job_company", "")))
+		_ok("الراتب ١٦٬٥٠٠ (١٥٬٠٠٠ + ١٠٪)", int(m.stats.get("salary", 0)) == 16500, "الراتب=" + str(m.stats.get("salary", 0)))
 		var fails := 0
 		for r in results:
 			if not bool(r["ok"]):

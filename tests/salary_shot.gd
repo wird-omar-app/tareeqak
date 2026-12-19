@@ -25,7 +25,8 @@ func _process(delta: float) -> bool:
 		m._apply_time_of_day(true)
 		m.stats["salary"] = 15000
 		m.stats["job_company_name"] = "TechNova — تك نوفا"
-		m.stats["spec_name"] = "Senior Developer"
+		m.stats["spec"] = "back"
+		m.stats["spec_name"] = "ويب — خلفية"
 		m.salary_day = 1
 		m.day = 28
 		m._open_salary()

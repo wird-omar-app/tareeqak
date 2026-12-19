@@ -94,7 +94,7 @@ func build(d: Dictionary, fr: Font, fb: Font, fm: Font) -> void:
 		var col: Color = rd.get("col", C_TXT)
 		_lbl(card, String(rd.get("label", "")), font_r, 17, C_DIM, Vector2(card_size.x - 24 - 340, ry), Vector2(340, 26))
 		_lbl(card, String(rd.get("value", "")), font_b, 18, col, Vector2(24, ry), Vector2(300, 26), true, HORIZONTAL_ALIGNMENT_LEFT)
-		ry += 40.0
+		ry += 38.0
 
 	# شريط الحالة (يوم القبض)
 	var strip := Panel.new()
@@ -126,10 +126,10 @@ func _compute() -> void:
 	vh = maxf(vs.y, 480.0)
 	portrait = vh > vw * 1.15
 	if portrait:
-		card_size = Vector2(vw - 28.0, minf(vh - 120.0, 600.0))
+		card_size = Vector2(vw - 28.0, minf(vh - 120.0, 660.0))
 		card_pos = Vector2(14, (vh - card_size.y) * 0.5)
 	else:
-		card_size = Vector2(minf(880.0, vw - 80.0), minf(560.0, vh - 90.0))
+		card_size = Vector2(minf(880.0, vw - 80.0), minf(640.0, vh - 70.0))
 		card_pos = Vector2((vw - card_size.x) * 0.5, (vh - card_size.y) * 0.5)
 
 func _on_claim() -> void:

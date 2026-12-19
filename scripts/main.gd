@@ -22,6 +22,7 @@ var lesson_scr: Control = null
 var lesson_done: Array = [true, false, false, false, false, false]
 const SaveSystem = preload("res://systems/save_system.gd")
 const SalaryScreen = preload("res://scripts/salary_screen.gd")
+const InterviewScreen = preload("res://scripts/interview_screen.gd")
 const Tasks = preload("res://data/tasks.gd")
 
 var xp := 0
@@ -1052,36 +1053,36 @@ func _show_id_card() -> void:
 
 const COMPANIES := [
 	# شركة البداية — تقبل كل التخصصات (سهلة لكل تخصص)
-	{"id": "technova", "en": "TechNova", "name": "تك نوفا", "field": "تطوير برمجيات", "sal": 9000, "exp": 0, "hard": "متوسط", "col": "#2f6fe4", "specs": ["data", "front", "back", "mobile", "ai", "sec", "games", "ux", "auto", "db"]},
+	{"id": "technova", "en": "TechNova", "name": "تك نوفا", "field": "تطوير برمجيات", "sal": 15000, "exp": 0, "hard": "متوسط", "col": "#2f6fe4", "specs": ["data", "front", "back", "mobile", "ai", "sec", "games", "ux", "auto", "db"]},
 	# front
-	{"id": "frontlab", "en": "FrontLab", "name": "فرونت لاب", "field": "واجهات ويب", "sal": 11000, "exp": 1, "hard": "صعب", "col": "#e88fb0", "specs": ["front"]},
+	{"id": "frontlab", "en": "FrontLab", "name": "فرونت لاب", "field": "واجهات ويب", "sal": 22000, "exp": 1, "hard": "صعب", "col": "#e88fb0", "specs": ["front"]},
 	# back
-	{"id": "serverhouse", "en": "ServerHouse", "name": "سيرفر هاوس", "field": "سيرفرات وخدمات", "sal": 8500, "exp": 0, "hard": "سهل", "col": "#3fa9a0", "specs": ["back"]},
-	{"id": "nilecloud", "en": "NileCloud", "name": "نايل كلاود", "field": "سحابة وبنية تحتية", "sal": 13000, "exp": 1, "hard": "صعب", "col": "#4f8fe8", "specs": ["back"]},
+	{"id": "serverhouse", "en": "ServerHouse", "name": "سيرفر هاوس", "field": "سيرفرات وخدمات", "sal": 15000, "exp": 0, "hard": "سهل", "col": "#3fa9a0", "specs": ["back"]},
+	{"id": "nilecloud", "en": "NileCloud", "name": "نايل كلاود", "field": "سحابة وبنية تحتية", "sal": 22000, "exp": 1, "hard": "صعب", "col": "#4f8fe8", "specs": ["back"]},
 	# data
-	{"id": "baitdata", "en": "BaitElData", "name": "بيت البيانات", "field": "تحليل بيانات", "sal": 8000, "exp": 0, "hard": "سهل", "col": "#65b7b2", "specs": ["data"]},
-	{"id": "delta", "en": "DeltaTech", "name": "دلتا تيك", "field": "تحليل بيانات", "sal": 12000, "exp": 1, "hard": "صعب", "col": "#4fc47a", "specs": ["data"]},
+	{"id": "baitdata", "en": "BaitElData", "name": "بيت البيانات", "field": "تحليل بيانات", "sal": 15000, "exp": 0, "hard": "سهل", "col": "#65b7b2", "specs": ["data"]},
+	{"id": "delta", "en": "DeltaTech", "name": "دلتا تيك", "field": "تحليل بيانات", "sal": 22000, "exp": 1, "hard": "صعب", "col": "#4fc47a", "specs": ["data"]},
 	# mobile
-	{"id": "mobilemisr", "en": "MobileMisr", "name": "موبايل مصر", "field": "تطبيقات موبايل", "sal": 8000, "exp": 0, "hard": "سهل", "col": "#e8ac5c", "specs": ["mobile"]},
-	{"id": "gizapps", "en": "GizaApps", "name": "تطبيقات الجيزة", "field": "تطبيقات موبايل", "sal": 11500, "exp": 1, "hard": "صعب", "col": "#f0938c", "specs": ["mobile"]},
+	{"id": "mobilemisr", "en": "MobileMisr", "name": "موبايل مصر", "field": "تطبيقات موبايل", "sal": 15000, "exp": 0, "hard": "سهل", "col": "#e8ac5c", "specs": ["mobile"]},
+	{"id": "gizapps", "en": "GizaApps", "name": "تطبيقات الجيزة", "field": "تطبيقات موبايل", "sal": 22000, "exp": 1, "hard": "صعب", "col": "#f0938c", "specs": ["mobile"]},
 	# ai
-	{"id": "zakaa", "en": "ZakaaTech", "name": "ذكاء الشرق", "field": "ذكاء اصطناعي", "sal": 9000, "exp": 0, "hard": "متوسط", "col": "#b06fe0", "specs": ["ai"]},
-	{"id": "neuro", "en": "NeuroEast", "name": "نيورو الشرق", "field": "ذكاء اصطناعي", "sal": 16000, "exp": 1, "hard": "صعب", "col": "#7d5bd0", "specs": ["ai"]},
+	{"id": "zakaa", "en": "ZakaaTech", "name": "ذكاء الشرق", "field": "ذكاء اصطناعي", "sal": 15000, "exp": 0, "hard": "متوسط", "col": "#b06fe0", "specs": ["ai"]},
+	{"id": "neuro", "en": "NeuroEast", "name": "نيورو الشرق", "field": "ذكاء اصطناعي", "sal": 22000, "exp": 1, "hard": "صعب", "col": "#7d5bd0", "specs": ["ai"]},
 	# sec
-	{"id": "hisn", "en": "HisnNet", "name": "حصن نت", "field": "أمن سيبراني", "sal": 8500, "exp": 0, "hard": "متوسط", "col": "#8b8f93", "specs": ["sec"]},
-	{"id": "smart", "en": "SmartSystems", "name": "سمارت سيستمز", "field": "أمن سيبراني", "sal": 12500, "exp": 1, "hard": "صعب", "col": "#e26060", "specs": ["sec"]},
+	{"id": "hisn", "en": "HisnNet", "name": "حصن نت", "field": "أمن سيبراني", "sal": 15000, "exp": 0, "hard": "متوسط", "col": "#8b8f93", "specs": ["sec"]},
+	{"id": "smart", "en": "SmartSystems", "name": "سمارت سيستمز", "field": "أمن سيبراني", "sal": 22000, "exp": 1, "hard": "صعب", "col": "#e26060", "specs": ["sec"]},
 	# games
-	{"id": "studio9", "en": "Studio9", "name": "استوديو ٩", "field": "ألعاب", "sal": 9500, "exp": 0, "hard": "متوسط", "col": "#ffc940", "specs": ["games"]},
-	{"id": "pixel", "en": "PixelMedia", "name": "بيكسل ميديا", "field": "ألعاب", "sal": 12000, "exp": 1, "hard": "صعب", "col": "#e08a3c", "specs": ["games"]},
+	{"id": "studio9", "en": "Studio9", "name": "استوديو ٩", "field": "ألعاب", "sal": 15000, "exp": 0, "hard": "متوسط", "col": "#ffc940", "specs": ["games"]},
+	{"id": "pixel", "en": "PixelMedia", "name": "بيكسل ميديا", "field": "ألعاب", "sal": 22000, "exp": 1, "hard": "صعب", "col": "#e08a3c", "specs": ["games"]},
 	# ux
-	{"id": "uxstudio", "en": "UXStudio", "name": "يو إكس ستوديو", "field": "تصميم واجهات", "sal": 8000, "exp": 0, "hard": "سهل", "col": "#e88fb0", "specs": ["ux"]},
-	{"id": "designhouse", "en": "DesignHouse", "name": "ديزاين هاوس", "field": "تصميم واجهات", "sal": 11500, "exp": 1, "hard": "صعب", "col": "#c96fa0", "specs": ["ux"]},
+	{"id": "uxstudio", "en": "UXStudio", "name": "يو إكس ستوديو", "field": "تصميم واجهات", "sal": 15000, "exp": 0, "hard": "سهل", "col": "#e88fb0", "specs": ["ux"]},
+	{"id": "designhouse", "en": "DesignHouse", "name": "ديزاين هاوس", "field": "تصميم واجهات", "sal": 22000, "exp": 1, "hard": "صعب", "col": "#c96fa0", "specs": ["ux"]},
 	# auto
-	{"id": "autotek", "en": "AutoTek", "name": "أوتو تك", "field": "أتمتة وسكربتات", "sal": 7500, "exp": 0, "hard": "سهل", "col": "#6fb3ad", "specs": ["auto"]},
-	{"id": "scripts", "en": "ScriptsMisr", "name": "سكربتس مصر", "field": "أتمتة وسكربتات", "sal": 10500, "exp": 1, "hard": "متوسط", "col": "#3fa9a0", "specs": ["auto"]},
+	{"id": "autotek", "en": "AutoTek", "name": "أوتو تك", "field": "أتمتة وسكربتات", "sal": 15000, "exp": 0, "hard": "سهل", "col": "#6fb3ad", "specs": ["auto"]},
+	{"id": "scripts", "en": "ScriptsMisr", "name": "سكربتس مصر", "field": "أتمتة وسكربتات", "sal": 22000, "exp": 1, "hard": "متوسط", "col": "#3fa9a0", "specs": ["auto"]},
 	# db
-	{"id": "dpro", "en": "DatabasePro", "name": "داتابيز برو", "field": "قواعد بيانات", "sal": 8500, "exp": 0, "hard": "سهل", "col": "#4f8fe8", "specs": ["db"]},
-	{"id": "oracle_e", "en": "OracleEast", "name": "أوراكل الشرق", "field": "قواعد بيانات", "sal": 12500, "exp": 1, "hard": "صعب", "col": "#2f6fe4", "specs": ["db"]},
+	{"id": "dpro", "en": "DatabasePro", "name": "داتابيز برو", "field": "قواعد بيانات", "sal": 15000, "exp": 0, "hard": "سهل", "col": "#4f8fe8", "specs": ["db"]},
+	{"id": "oracle_e", "en": "OracleEast", "name": "أوراكل الشرق", "field": "قواعد بيانات", "sal": 22000, "exp": 1, "hard": "صعب", "col": "#2f6fe4", "specs": ["db"]},
 ]
 
 # مكان كل شركة: نقطة الأرض عند بابها + اتجاه الواجهة (0 = الواجهة على +z، زي الضلع الشمالي للشارع)
@@ -1576,6 +1577,7 @@ var iv_ring_num: Label
 var iv_ring_lbl: Label
 var iv_bar: ColorRect
 var iv_answered := false
+var iv_screen: Control = null
 
 func _manager_say(host: Control, who: String, role: String, lines: Array, on_done: Callable) -> void:
 	var box := Panel.new()
@@ -1668,22 +1670,29 @@ func _start_interview() -> void:
 	iv_stage = Control.new()
 	iv_stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	start_root.add_child(iv_stage)
-	var dim := ColorRect.new()
-	dim.color = Color("#12203a")
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	iv_stage.add_child(dim)
-	_label(iv_stage, "مقابلة — " + String(stats.get("interview_company_name", "")), font_b, 28, Color("#ffc940"), Vector2(0, 20), Vector2(1280, 36), true, HORIZONTAL_ALIGNMENT_CENTER)
-	iv_time_lbl = _label(iv_stage, "", font_b, 20, Color("#e8eef8"), Vector2(0, 60), Vector2(1280, 26), true, HORIZONTAL_ALIGNMENT_CENTER)
+	var comp_sal := 0
+	for c in COMPANIES:
+		if String(c["id"]) == _iv_company:
+			comp_sal = int(c.get("sal", 0))
+			break
+	iv_screen = InterviewScreen.new()
+	iv_stage.add_child(iv_screen)
+	iv_screen.build(font_r, font_b, font_m, {
+		"company": String(stats.get("interview_company_name", "TechNova")),
+		"title": _spec_title(),
+		"salary": ar_money(comp_sal) + " ج.م",
+		"banner": "Join Our Team",
+		"note": "لو جاوبت الخمسة صح، الشغل ليك وراتبك أعلى ١٠٪.",
+		"intro": "أهلاً بيك. أنا مسؤول التوظيف هنا، وهسألك خمس أسئلة على تخصصك — كل سؤال ٣٠ ثانية و٣ اختيارات. استعد.",
+	})
+	iv_screen.picked.connect(_iv_answer)
+	iv_screen.started.connect(func():
+		iv_timer.start()
+		_iv_show())
 	iv_timer = Timer.new()
 	iv_timer.wait_time = 1.0
 	iv_timer.timeout.connect(_iv_tick)
 	iv_stage.add_child(iv_timer)
-	_manager_say(iv_stage, "م. هشام", "مدير " + String(stats.get("interview_company_name", "")), [
-		"أهلاً بيك. أنا مسؤول التوظيف هنا، وهسألك خمس أسئلة على تخصصك.",
-		"كل سؤال ٣٠ ثانية و٣ اختيارات. لو جاوبت الخمسة صح، الشغل ليك وراتبك أعلى ١٠٪.",
-	], func():
-		iv_timer.start()
-		_iv_show())
 
 func _iv_tick() -> void:
 	if iv_answered:
@@ -1697,84 +1706,20 @@ func _iv_tick() -> void:
 		if iv_bar != null:
 			iv_bar.color = col
 			iv_bar.size = Vector2(96.0 * clampf(float(left) / 30.0, 0.0, 1.0), 6)
-	if iv_time_lbl != null:
-		iv_time_lbl.text = ""
+	if iv_screen != null:
+		iv_screen.set_timer(left)
 	if iv_secs <= 0:
 		_iv_answer(-1)
 
 func _iv_show() -> void:
-	for ch in iv_stage.get_children():
-		if ch is Panel or ch is Button:
-			ch.queue_free()
 	iv_answered = false
 	iv_secs = 30
 	if iv_i >= iv_qs.size():
 		_iv_finish()
 		return
-	if iv_time_lbl != null:
-		iv_time_lbl.text = ""
 	var q: Array = iv_qs[iv_i]
-	# صندوق كلام المدير فوق السؤال
-	var talk := Control.new()
-	talk.position = Vector2(140, 96)
-	talk.size = Vector2(1000, 104)
-	iv_stage.add_child(talk)
-	var av := Panel.new()
-	av.add_theme_stylebox_override("panel", _panel_style(Color("#1b2a4a"), 34, Color("#ffc940")))
-	av.position = Vector2(910, 14)
-	av.size = Vector2(68, 68)
-	talk.add_child(av)
-	var iv_av_lbl := _label(av, "ه", font_b, 28, Color("#ffc940"), Vector2(0, 16), Vector2(68, 36), true, HORIZONTAL_ALIGNMENT_CENTER)
-	iv_av_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_label(talk, "م. هشام · مسؤول التوظيف", font_b, 15, Color("#ffc940"), Vector2(560, 14), Vector2(330, 20), true, HORIZONTAL_ALIGNMENT_RIGHT)
-	var bubble := Panel.new()
-	bubble.add_theme_stylebox_override("panel", _panel_style(Color("#2b4470"), 12, Color(1, 1, 1, 0.14)))
-	bubble.position = Vector2(360, 38)
-	bubble.size = Vector2(516, 54)
-	talk.add_child(bubble)
-	_label(bubble, "سؤال " + ar_num(str(iv_i + 1)) + " من " + ar_num(str(iv_qs.size())) + " — خد وقتك.", font_r, 17, Color("#f6f0e4"), Vector2(14, 14), Vector2(488, 26), true, HORIZONTAL_ALIGNMENT_RIGHT)
-
-	var card := Panel.new()
-	card.add_theme_stylebox_override("panel", _panel_style(Color("#1b2a4a"), 18, Color(1, 1, 1, 0.18)))
-	card.position = Vector2(140, 214)
-	card.size = Vector2(1000, 462)
-	iv_stage.add_child(card)
-	_label(card, String(q[0]), font_b, 23, Color("#f6f0e4"), Vector2(140, 22), Vector2(830, 66), true, HORIZONTAL_ALIGNMENT_RIGHT)
-	# عدّاد دائري
-	var ring := Panel.new()
-	ring.add_theme_stylebox_override("panel", _panel_style(Color("#22345a"), 44, Color("#4fc47a")))
-	ring.position = Vector2(34, 16)
-	ring.size = Vector2(96, 96)
-	card.add_child(ring)
-	iv_ring_num = _label(ring, "٣٠", font_b, 30, Color("#4fc47a"), Vector2(0, 14), Vector2(96, 40), true, HORIZONTAL_ALIGNMENT_CENTER)
-	iv_ring_lbl = _label(ring, "ثانية", font_r, 12, Color("#9fb4d8"), Vector2(0, 56), Vector2(96, 16), true, HORIZONTAL_ALIGNMENT_CENTER)
-	var bar_bg := ColorRect.new()
-	bar_bg.color = Color(1, 1, 1, 0.16)
-	bar_bg.position = Vector2(34, 118)
-	bar_bg.size = Vector2(96, 6)
-	card.add_child(bar_bg)
-	iv_bar = ColorRect.new()
-	iv_bar.color = Color("#4fc47a")
-	iv_bar.position = Vector2(34, 118)
-	iv_bar.size = Vector2(96, 6)
-	card.add_child(iv_bar)
-	var opts: Array = q[1]
-	var oy := 138.0
-	for i in opts.size():
-		var b := Button.new()
-		b.text = String(opts[i])
-		b.add_theme_font_override("font", font_r)
-		b.add_theme_font_size_override("font_size", 19)
-		b.add_theme_color_override("font_color", Color("#dbe4f2"))
-		b.add_theme_stylebox_override("normal", _panel_style(Color("#22345a"), 12, Color(1, 1, 1, 0.2)))
-		b.add_theme_stylebox_override("hover", _panel_style(Color("#2b4470"), 12, Color("#ffc940")))
-		b.add_theme_stylebox_override("pressed", _panel_style(Color("#3d7be0"), 12, Color("#ffc940")))
-		b.position = Vector2(40, oy)
-		b.size = Vector2(920, 88)
-		var idx := i
-		b.pressed.connect(func(): _iv_answer(idx))
-		card.add_child(b)
-		oy += 98.0
+	if iv_screen != null:
+		iv_screen.set_question(iv_i, iv_qs.size(), String(q[0]), Array(q[1]))
 
 func _iv_answer(pick: int) -> void:
 	if iv_answered:
@@ -1782,10 +1727,16 @@ func _iv_answer(pick: int) -> void:
 	iv_answered = true
 	var q: Array = iv_qs[iv_i]
 	var right := int(q[2])
+	if iv_screen != null:
+		iv_screen.mark_choice(pick, right)
 	if pick == right:
 		iv_correct += 1
+		if iv_screen != null:
+			iv_screen.show_feedback(true, "إجابة صح ✓")
 		_show_toast("إجابة صح ✓", 1.6)
 	else:
+		if iv_screen != null:
+			iv_screen.show_feedback(false, "غلط — الإجابة الصح اتحددت بالأخضر")
 		_show_toast("غلط — الموضوع: " + String(q[0]).substr(0, 24), 2.2)
 	iv_i += 1
 	await get_tree().create_timer(0.9).timeout
@@ -9502,16 +9453,31 @@ func _payday_day() -> int:
 	return p
 
 func _salary_breakdown() -> Array:
-	var sal := int(stats.get("salary", 0))
-	var travel := int(round(sal * 0.10))
-	var house := int(round(sal * 0.15))
-	var base := sal - travel - house
+	# كل سطر بيجمع على اللي بعده بالجنيه: أساسي + بدلات = إجمالي، إجمالي − خصم = الصافي
+	var net := int(stats.get("salary", 0))
+	var travel := int(round(net * 0.10))
+	var house := int(round(net * 0.15))
+	var ded := int(round(net * 0.10))
+	var base := net + ded - travel - house
+	var gross := base + travel + house
 	return [
 		{"label": "الراتب الأساسي", "value": ar_money(base) + " ج", "col": Color("#e8f1ff")},
 		{"label": "بدل مواصلات", "value": ar_money(travel) + " ج", "col": Color("#a9ffcb")},
 		{"label": "بدل سكن", "value": ar_money(house) + " ج", "col": Color("#a9ffcb")},
-		{"label": "الصافي", "value": ar_money(sal) + " ج", "col": Color("#ffc940")},
+		{"label": "الإجمالي", "value": ar_money(gross) + " ج", "col": Color("#e8f1ff")},
+		{"label": "خصم تأمين وضرائب", "value": "-" + ar_money(ded) + " ج", "col": Color("#ff8a8a")},
+		{"label": "الصافي", "value": ar_money(net) + " ج", "col": Color("#ffc940")},
 	]
+
+const SPEC_TITLES := {
+	"data": "Data Analyst", "front": "Frontend Developer", "back": "Backend Developer",
+	"mobile": "Mobile Developer", "ai": "AI Engineer", "sec": "Security Engineer",
+	"games": "Game Developer", "ux": "UI/UX Designer", "auto": "Automation Engineer",
+	"db": "Database Engineer",
+}
+
+func _spec_title() -> String:
+	return String(SPEC_TITLES.get(String(stats.get("spec", "data")), "Developer"))
 
 func _salary_data() -> Dictionary:
 	var sal := int(stats.get("salary", 0))
@@ -9523,7 +9489,7 @@ func _salary_data() -> Dictionary:
 		status = "راتبك جاهز — اقبضه دلوقتي"
 	return {
 		"company": String(stats.get("job_company_name", "TechNova")),
-		"title": String(stats.get("spec_name", "Developer")),
+		"title": _spec_title(),
 		"salary": ar_money(sal) + " ج.م",
 		"month": "الشهر " + ar_num(str(int(ceil(float(day) / 28.0)))),
 		"rows": _salary_breakdown(),
