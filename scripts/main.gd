@@ -2039,13 +2039,10 @@ func _street_props() -> void:
 		_det_box(st, Vector3(px, 5.85, -2.65), Vector3(0.10, 0.10, 0.60), Color("#6f7479"))
 		_det_box(st, Vector3(px, 5.78, -2.35), Vector3(0.34, 0.14, 0.34), Color("#f2e8c8"))
 		_det_box(st, Vector3(px, 1.25, -2.72), Vector3(0.34, 0.50, 0.20), Color("#5f6468"))
-	# كشك على الرصيف
+	# كشك على الرصيف — بسيط من غير لوح ولا مربعات ملوّنة
 	_det_box(st, Vector3(11.6, 1.15, -2.9), Vector3(1.9, 2.3, 1.3), Color("#3f6b58"))
-	_det_box(st, Vector3(11.6, 1.45, -2.22), Vector3(1.6, 0.9, 0.10), Color("#9fb6bf"))
 	_det_box(st, Vector3(11.6, 0.95, -2.20), Vector3(1.7, 0.10, 0.34), cream)
 	_det_box(st, Vector3(11.6, 2.45, -2.9), Vector3(2.1, 0.18, 1.5), Color("#b8412f"))
-	for k in 4:
-		_det_box(st, Vector3(11.0 + k * 0.36, 0.62, -2.35), Vector3(0.22, 0.28, 0.10), [Color("#c8392f"), Color("#d8a02a"), Color("#4f8a3a"), Color("#3f6ba8")][k])
 	# كارو على جنب
 	_det_box(st, Vector3(17.4, 0.72, -3.0), Vector3(2.3, 0.12, 1.2), Color("#8d6a44"))
 	_det_box(st, Vector3(17.4, 0.95, -3.55), Vector3(2.3, 0.42, 0.10), Color("#7a5533"))
@@ -2088,9 +2085,12 @@ func _build_company_buildings() -> void:
 	var plaster := _street_surface(preload("res://assets/street/plaster.png"), 0.50, 0.9)
 	var glass := _texmat(preload("res://assets/street/glass.png"), Color.WHITE, 1.0, 0.09, 0.35)
 	glass.metallic_specular = 0.0
-	var shop_glass := _texmat(preload("res://assets/street/glass.png"), Color(0.72, 0.84, 0.92), 1.0, 0.05, 0.6)
-	shop_glass.metallic = 0.35
-	shop_glass.metallic_specular = 0.6
+	# زجاج فاتح من غير تكستشر: تكستشر الزجاج في الشارع غامق وبيخلي الواجهة كتلة كحلي
+	var shop_glass := StandardMaterial3D.new()
+	shop_glass.albedo_color = Color(0.80, 0.88, 0.94)
+	shop_glass.roughness = 0.10
+	shop_glass.metallic = 0.22
+	shop_glass.metallic_specular = 0.7
 	for c in COMPANIES:
 		var cid := String(c["id"])
 		if cid == "technova":
@@ -2237,8 +2237,8 @@ func _build_street() -> void:
 	boxm(world, Vector3(10.9, 2.5, -6.2), Vector3(4.6, 5.0, 3.6), plaster)
 	box(world, Vector3(10.9, 5.1, -6.2), Vector3(4.8, 0.22, 3.8), Color("#cbb98f"), false)
 	box(world, Vector3(10.9, 1.35, -4.36), Vector3(2.4, 2.7, 0.12), Color("#3f4f43"), false)
-	for i in 6:
-		box(world, Vector3(9.2 + i * 0.62, 3.0, -3.9), Vector3(0.62, 0.1, 1.4), Color("#c45a4a") if i % 2 == 0 else Color("#f2ece0"), false)
+	for i in 4:
+		box(world, Vector3(9.5 + i * 0.70, 3.0, -3.95), Vector3(0.70, 0.1, 0.70), Color("#c45a4a") if i % 2 == 0 else Color("#f2ece0"), false)
 	box(world, Vector3(9.1, 0.28, -4.05), Vector3(0.7, 0.55, 0.7), Color("#a9713f"))
 	box(world, Vector3(9.1, 0.6, -4.05), Vector3(0.62, 0.16, 0.62), Color("#6e9c4f"), false)
 	box(world, Vector3(12.6, 0.28, -4.05), Vector3(0.7, 0.55, 0.7), Color("#a9713f"))
@@ -2410,7 +2410,7 @@ func _build_street() -> void:
 	window_mesh.material_override = window_mat
 	world.add_child(window_mesh)
 
-	for tx in [-10.5, 15.2, 18.5]:
+	for tx in [-10.5, 19.6]:
 		_street_tree(Vector3(tx, 0.06, -2.6))
 	for lx in [-8.5, 0.2, 12.5]:
 		cyl(world, Vector3(lx, 2.2, 6.6), 0.08, 4.4, Color("#5c6670"))
@@ -2420,6 +2420,7 @@ func _build_street() -> void:
 	_street_details()
 	_build_traffic()
 	_build_police()
+	_build_traffic_light()
 	if bool(stats.get("has_car", false)):
 		_build_vehicle(Vector3(6.50, 0.015, 1.55), 4.36)
 	_build_bus_stop()
@@ -2470,7 +2471,14 @@ func _build_corridor(windows: SurfaceTool, window_box: Array) -> void:
 			var h: float = rng.randf_range(7.4, 14.6)
 			var cx: float = x + w * 0.5
 			x += w + rng.randf_range(0.6, 2.2)
-			if absf(cx) < 21.0:
+			# سيب بلوك الشارع المبني بالإيد (الشقة/الشركة/البقالة/المعرض/المرور/القهوة/الورشة/الجامع/السجل)
+			# من غير ما عمارة عشوائية تدخل عليه — دي كانت بتقعد قدام واجهة المعرض
+			var span_lo: float = cx - w * 0.5
+			var span_hi: float = cx + w * 0.5
+			if side < 0.0:
+				if span_hi > -9.0 and span_lo < 59.0:
+					continue
+			elif span_hi > -21.0 and span_lo < 21.0:
 				continue
 			# سيب مكان مباني الشركات في آخر الشارع من الناحية الشمال
 			if side < 0.0 and cx > 57.5 and cx < 108.5:
@@ -2626,7 +2634,8 @@ func _build_corridor(windows: SurfaceTool, window_box: Array) -> void:
 		_det_bar(st, Vector3(wx0, 8.0, -4.2), Vector3(wx0 + 7.0, 7.3, 9.6), 0.012, Color("#2b2f33"))
 		_det_bar(st, Vector3(wx0 + 11.0, 7.7, -4.2), Vector3(wx0 + 4.0, 7.4, 9.6), 0.012, Color("#33383c"))
 	# أكشاك على الرصيف
-	for kx in [-48.0, 14.0, 62.0, -86.0]:
+	# كشك ١٤.٠ كان واقف قدام باب معرض العربيات ويغطي الواجهة — اتشال
+	for kx in [-48.0, 34.0, 62.0, -86.0]:
 		_det_box(st, Vector3(kx, 1.02, -2.9), Vector3(1.7, 2.0, 1.2), Color("#b8ac93"))
 		_det_box(st, Vector3(kx, 1.42, -2.26), Vector3(1.3, 0.9, 0.08), Color("#42596b"))
 		_det_box(st, Vector3(kx, 2.10, -2.55), Vector3(1.95, 0.10, 1.5), Color("#c25a4a"))
@@ -2791,6 +2800,16 @@ func _go_to(loc: String) -> void:
 	if world:
 		world.queue_free()
 		world = null
+	# أي حاجة كانت جوه الشارع القديم بقت متحررة — لازم تتصفر وإلا الكود بيمسك مرجع ميت
+	police_car = null
+	_police_pos_ready = false
+	police_lights.clear()
+	vehicle = null
+	traffic = null
+	bus_body = null
+	mugger = null
+	refl_probe = null
+	ceil_mi = null
 	location = loc
 	npcs.clear()
 	daylight.visible = loc != "home" and loc != "shop"
@@ -3060,7 +3079,6 @@ func _street_details() -> void:
 	_det_box(st, Vector3(3.75, 0.32, -4.37), Vector3(6.5, 0.64, 0.06), Color("#9c9384"))
 	_det_box(st, Vector3(10.9, 0.30, -4.30), Vector3(4.6, 0.60, 0.06), Color("#b0a691"))
 	_det_box(st, Vector3(-12.6, 1.05, -2.30), Vector3(1.70, 2.10, 1.20), Color("#c9c0a8"))
-	_det_box(st, Vector3(-12.6, 1.35, -1.68), Vector3(1.30, 0.90, 0.08), Color("#4a6b78"))
 	_det_box(st, Vector3(-12.6, 2.22, -1.90), Vector3(1.95, 0.10, 1.55), Color("#c25a4a"))
 	_det_box(st, Vector3(-12.6, 0.55, -2.30), Vector3(1.74, 0.10, 1.24), Color("#8f8874"))
 	# غسيل على بلكونات العمارات اللي قصاد الشركة
@@ -3280,6 +3298,16 @@ var _stop_t := 0.0
 var _police_cool := 0.0
 var _police_pos := Vector3.ZERO
 var _police_pos_ready := false
+# إشارة المرور والرادار قبل الكمين
+var signal_x := -52.0
+var signal_t := 0.0
+var signal_red := false
+var signal_lamps: Array = []
+var _red_flag := false
+var _radar_flag := false
+var _radar_speed := 0.0
+var _last_car_x := 0.0
+var _stop_requested := false
 
 # ============ القصة والقرارات ============
 var story := load("res://data/story.gd")
@@ -3462,11 +3490,32 @@ var _doc_price := 0
 
 func _build_dealer() -> void:
 	var wall := Color("#c9c2b2")
-	var glass := Color("#2f6f86")
 	box(world, Vector3(14.0, 2.1, -3.85), Vector3(6.4, 4.2, 0.25), wall)
-	box(world, Vector3(14.0, 1.55, -3.68), Vector3(5.6, 2.5, 0.12), glass, false)
-	for px in [11.4, 13.0, 14.6, 16.2]:
-		box(world, Vector3(px, 1.55, -3.62), Vector3(0.10, 2.5, 0.10), Color("#8d959a"), false)
+	# واجهة المعرض: زجاج لمّاع بإطار غامق زي باقي المحلات في الشارع،
+	# وباب في النص — بدل المستطيل الكحلي المسطّح اللي كان واقف قدام الحيطة.
+	# زجاج فاتح من غير تكستشر: تكستشر الزجاج في الشارع غامق وبيخلي الواجهة كتلة كحلي
+	var shop_glass := StandardMaterial3D.new()
+	shop_glass.albedo_color = Color(0.80, 0.88, 0.94)
+	shop_glass.roughness = 0.10
+	shop_glass.metallic = 0.22
+	shop_glass.metallic_specular = 0.7
+	var frame := Color("#3a4249")
+	# الشباكين على جنب الباب
+	for wx in [12.2, 15.8]:
+		boxm(world, Vector3(wx, 1.55, -3.70), Vector3(2.0, 2.2, 0.08), shop_glass, false)
+		box(world, Vector3(wx, 0.38, -3.66), Vector3(2.1, 0.18, 0.14), frame, false)
+		box(world, Vector3(wx, 2.72, -3.66), Vector3(2.1, 0.16, 0.14), frame, false)
+		box(world, Vector3(wx, 1.55, -3.66), Vector3(0.09, 2.2, 0.10), frame, false)
+		for ex in [-1.05, 1.05]:
+			box(world, Vector3(wx + ex, 1.55, -3.66), Vector3(0.10, 2.36, 0.12), frame, false)
+		# حجر تحت الشباك
+		box(world, Vector3(wx, 0.14, -3.64), Vector3(2.2, 0.28, 0.22), Color("#8f8779"), false)
+	# الباب: غامق، بفتحة زجاج فوق، ومقبض نحاس
+	box(world, Vector3(14.0, 1.25, -3.70), Vector3(1.24, 2.5, 0.12), Color("#5d6a72"), false)
+	boxm(world, Vector3(14.0, 1.95, -3.63), Vector3(0.92, 0.9, 0.05), shop_glass, false)
+	box(world, Vector3(14.52, 1.12, -3.61), Vector3(0.07, 0.26, 0.07), Color("#c9a24a"), false)
+	box(world, Vector3(14.0, 2.56, -3.64), Vector3(1.4, 0.14, 0.16), frame, false)
+	# لافتة المحل فوق الواجهة
 	box(world, Vector3(14.0, 3.55, -3.60), Vector3(6.0, 0.75, 0.14), Color("#1f4f7a"), false)
 	_shop_sign(Vector3(14.0, 3.55, -3.50), "معرض العربيات", 1.6)
 	box(world, Vector3(14.0, 0.03, -2.6), Vector3(6.2, 0.06, 2.6), Color("#9aa2a8"), false)
@@ -3495,19 +3544,38 @@ func ar_money(n: int) -> String:
 func _car_price(i: int) -> int:
 	return int(CARS[i]["price"])
 
+func _trade_in_value() -> int:
+	# المعرض بيشتري المستعمل بـ ٧٥٪ من قيمته — مفيش عربية بتتباع بسعرها
+	return int(round(float(int(stats.get("car_value", 0))) * 0.75))
+
+func _car_debt() -> int:
+	return int(stats.get("installment", 0)) * int(stats.get("installment_left", 0))
+
+func _trade_in_credit() -> int:
+	# اللي بيفضل من تمن العربية القديمة بعد ما يتسدد فاضل الأقساط
+	if not bool(stats.get("has_car", false)):
+		return 0
+	return _trade_in_value() - _car_debt()
+
 func _open_dealer_panel() -> void:
-	_fit_card(3)
-	if mug_panel == null or mug_open:
+	if mug_panel == null:
 		return
+	if mug_open and _panel_mode != "dealer":
+		return
+	var owns := bool(stats.get("has_car", false))
+	_fit_card(4 if owns else 3)
 	_panel_mode = "dealer"
 	mug_open = true
 	controls_locked = true
 	move_input = Vector2.ZERO
 	mug_panel.visible = true
-	mug_title.text = "معرض العربيات — معاك " + ar_num(str(int(stats["money"]))) + " ج.م.\nتختار إيه؟"
 	var pages: int = int(ceil(float(CARS.size()) / 2.0))
 	_dealer_page = clampi(_dealer_page, 0, pages - 1)
 	var base: int = _dealer_page * 2
+	var head := "معرض العربيات — معاك " + ar_num(str(int(stats["money"]))) + " ج.م."
+	if owns:
+		head += "\nعربيتك الحالية بتتقبّل بـ " + ar_money(maxi(0, _trade_in_credit())) + " ج.م."
+	mug_title.text = head + "\nتختار إيه؟"
 	for i in 2:
 		if base + i < CARS.size():
 			mug_buttons[i].visible = true
@@ -3517,8 +3585,17 @@ func _open_dealer_panel() -> void:
 			mug_buttons[i].text = "—"
 			mug_buttons[i].disabled = true
 	mug_buttons[2].text = "التالي ← (" + ar_num(str(_dealer_page + 1)) + " من " + ar_num(str(pages)) + ")"
+	if owns:
+		mug_buttons[3].visible = true
+		mug_buttons[3].disabled = false
+		mug_buttons[3].text = "بيع عربيتك الحالية"
+	else:
+		mug_buttons[3].visible = false
 
 func _dealer_choice(id: String) -> void:
+	if id == "extra":
+		_open_dealer_sell()
+		return
 	if id != "pay" and id != "fight":
 		var pages2: int = int(ceil(float(CARS.size()) / 2.0))
 		_dealer_page = (_dealer_page + 1) % pages2
@@ -3529,11 +3606,18 @@ func _dealer_choice(id: String) -> void:
 		_open_dealer_panel()
 		return
 	var price := _car_price(_dealer_car)
-	var down := int(round(float(price) * 0.10))
-	var financed := price - down
+	var credit := maxi(0, _trade_in_credit())
+	var net: int = maxi(0, price - credit)
+	var down := int(round(float(net) * 0.10))
+	var financed := net - down
 	var monthly := int(round(float(financed) * (1.0 + 0.21 * 4.0) / 48.0))
+	_fit_card(3)
+	mug_buttons[3].visible = false
 	_panel_mode = "dealer_fin"
-	mug_title.text = str(CARS[_dealer_car]["name"]) + " — " + ar_money(price) + " ج.م.\nكاش، ولا قسط: مقدم " + ar_money(down) + " و" + ar_money(monthly) + " ج.م × ٤٨ شهر؟"
+	var head := str(CARS[_dealer_car]["name"]) + " — " + ar_money(price) + " ج.م."
+	if credit > 0:
+		head += "\nعربيتك القديمة بـ " + ar_money(credit) + " — تدفع فرق " + ar_money(net) + " ج.م."
+	mug_title.text = head + "\nكاش، ولا قسط: مقدم " + ar_money(down) + " و" + ar_money(monthly) + " ج.م × ٤٨ شهر؟"
 	mug_buttons[0].text = "كاش"
 	mug_buttons[1].text = "قسط (٤٨ شهر)"
 	mug_buttons[2].text = "رجوع"
@@ -3546,11 +3630,13 @@ func _dealer_fin_choice(id: String) -> void:
 		_bus_close()
 		return
 	var price := _car_price(_dealer_car)
-	var down := int(round(float(price) * 0.10))
-	var pay_now := price if id == "pay" else down
+	var credit := maxi(0, _trade_in_credit())
+	var net: int = maxi(0, price - credit)
+	var down := int(round(float(net) * 0.10))
+	var pay_now := net if id == "pay" else down
 	if int(stats["money"]) < pay_now:
 		_bus_close()
-		_show_toast("معاكش " + ar_money(pay_now) + " جنيه. " + ("لازم " + ar_money(price) + " كاش." if id == "pay" else "المقدم لوحده " + ar_money(down) + " جنيه."), 4.5)
+		_show_toast("معاكش " + ar_money(pay_now) + " جنيه. " + ("لازم " + ar_money(net) + " كاش." if id == "pay" else "المقدم لوحده " + ar_money(down) + " جنيه."), 4.5)
 		return
 	stats["money"] = int(stats["money"]) - pay_now
 	stats["has_car"] = true
@@ -3563,12 +3649,61 @@ func _dealer_fin_choice(id: String) -> void:
 		stats["installment"] = 0
 		stats["installment_left"] = 0
 	else:
-		var financed := price - down
+		var financed := net - down
 		stats["installment"] = int(round(float(financed) * (1.0 + 0.21 * 4.0) / 48.0))
 		stats["installment_left"] = 48
 	_bus_close()
 	_save()
 	_show_toast("مبروك! " + str(stats["car_name"]) + " بقت بتاعتك. " + ("فاضل ترخيص وتأمين." if id == "pay" else "قسط " + ar_money(int(stats["installment"])) + " جنيه كل شهر."), 5.0)
+	_rebuild_street()
+
+# بيع العربية أو استبدالها — عشان الأرخص تبقى خطوة مش طريق مسدود
+func _open_dealer_sell() -> void:
+	if mug_panel == null:
+		return
+	if mug_open and _panel_mode != "dealer":
+		return
+	_fit_card(3)
+	_panel_mode = "dealer_sell"
+	mug_open = true
+	controls_locked = true
+	move_input = Vector2.ZERO
+	mug_panel.visible = true
+	mug_buttons[3].visible = false
+	var v := _trade_in_value()
+	var credit := _trade_in_credit()
+	var head := "عربيتك: " + str(stats.get("car_name", "")) + "\nالمعرض يشتريها منك بـ " + ar_money(v) + " ج.م."
+	if _car_debt() > 0:
+		head += "\nعليها أقساط فاضلة " + ar_money(_car_debt()) + " — تتباع بـ " + ar_money(maxi(0, credit)) + " ج.م."
+	mug_title.text = head
+	mug_buttons[0].text = "بيع كاش (" + ar_money(maxi(0, credit)) + " ج.م)"
+	mug_buttons[1].text = "استبدال بعربية تانية"
+	mug_buttons[2].text = "رجوع"
+
+func _dealer_sell_choice(id: String) -> void:
+	if id == "fight":
+		_open_dealer_panel()
+		return
+	if id != "pay":
+		_open_dealer_panel()
+		return
+	var credit := _trade_in_credit()
+	if credit <= 0 and _car_debt() > 0:
+		_bus_close()
+		_show_toast("عربيتك عليها أقساط فاضلة " + ar_money(_car_debt()) + " جنيه. سدّدها الأول وبعدها تبيع.", 4.5)
+		return
+	stats["money"] = int(stats["money"]) + maxi(0, credit)
+	stats["has_car"] = false
+	stats["car_name"] = ""
+	stats["car_value"] = 0
+	stats["car_kind"] = ""
+	stats["car_license"] = false
+	stats["insurance"] = false
+	stats["installment"] = 0
+	stats["installment_left"] = 0
+	_bus_close()
+	_save()
+	_show_toast("العربية اتباعت. " + ar_money(maxi(0, credit)) + " جنيه في جيبك.", 4.0)
 	_rebuild_street()
 
 func _rebuild_street() -> void:
@@ -3918,7 +4053,13 @@ func _drive_update(delta: float) -> void:
 		return
 	var th := -move_input.y
 	var st := -move_input.x
-	vehicle.set_inputs(th, st, 0.0)
+	if _stop_requested:
+		# العسكري وقّفك: فرملة من غير ما اللاعب يتحكم
+		th = 0.0
+		st = 0.0
+		# فرملة العربية نفسها ضعيفة، فبنهدّ السرعة قدام الحاجز على طول
+		vehicle.linear_velocity = vehicle.linear_velocity.lerp(Vector3.ZERO, clampf(delta * 2.6, 0.0, 1.0))
+	vehicle.set_inputs(th, st, 1.0 if _stop_requested else 0.0)
 	player.global_position = vehicle.global_position
 	player.velocity = Vector3.ZERO
 	var back := vehicle.global_transform.basis.z
@@ -3978,6 +4119,38 @@ func _build_police() -> void:
 	world.add_child(police_car)
 
 # عسكري واقف بيبص ناحية +X (ناحية العربيات الجاية). كله مكعبات مدمجة، صفر كريديت.
+func _build_traffic_light() -> void:
+	var pole := Color("#3a4249")
+	cyl(world, Vector3(signal_x, 1.7, -0.62), 0.09, 3.4, pole)
+	box(world, Vector3(signal_x, 3.32, 0.42), Vector3(0.10, 0.10, 2.10), pole, false)
+	box(world, Vector3(signal_x, 2.96, 1.42), Vector3(0.26, 0.98, 0.40), Color("#22282c"), false)
+	# الأضواء الثلاثة على الوش اللي بيقابل السواقة الجاية من الشرق
+	signal_lamps = []
+	var cols := [Color("#d94b3a"), Color("#e0b23a"), Color("#3fae5a")]
+	for i in 3:
+		var lamp := box(world, Vector3(signal_x + 0.16, 3.24 - i * 0.28, 1.42), Vector3(0.05, 0.22, 0.22), cols[i], false, true)
+		lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		signal_lamps.append(lamp)
+	# خط الوقوف على الأسفلت
+	box(world, Vector3(signal_x, 0.06, 1.55), Vector3(0.30, 0.04, 3.50), Color("#e8e2d2"), false)
+	# لوحة الرادار عند الكمين
+	box(world, Vector3(checkpoint_x + 8.0, 1.15, -0.9), Vector3(0.34, 0.62, 0.20), Color("#2f3b44"), false)
+	box(world, Vector3(checkpoint_x + 8.0, 1.15, -0.79), Vector3(0.24, 0.34, 0.04), Color("#7fd8c0"), false, true)
+	cyl(world, Vector3(checkpoint_x + 8.0, 0.42, -0.9), 0.05, 0.84, Color("#5c6670"))
+
+func _signal_update(delta: float) -> void:
+	signal_t = fmod(signal_t + delta, 24.0)
+	signal_red = signal_t < 10.0
+	var yellow: bool = signal_t >= 10.0 and signal_t < 12.5
+	var green: bool = signal_t >= 12.5
+	var states := [signal_red, yellow, green]
+	for i in signal_lamps.size():
+		var mi = signal_lamps[i]
+		if not is_instance_valid(mi):
+			continue
+		var m := mi.material_override as StandardMaterial3D
+		if m:
+			m.emission_energy_multiplier = 2.4 if bool(states[i]) else 0.10
 # هرم بأربع وشوش — للمظلة/الشماسة
 func _det_pyramid(st: SurfaceTool, c: Vector3, w: float, d: float, h: float, col: Color) -> void:
 	var hw := w * 0.5
@@ -4479,7 +4652,7 @@ func _build_mug_panel(parent: Control) -> void:
 	mug_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	mug_buttons = []
 	var y := 152.0
-	for id in ["pay", "fight", "run"]:
+	for id in ["pay", "fight", "run", "extra"]:
 		var b := Button.new()
 		if font_b:
 			b.add_theme_font_override("font", font_b)
@@ -4492,6 +4665,8 @@ func _build_mug_panel(parent: Control) -> void:
 		b.size = Vector2(560, 46)
 		b.pressed.connect(_panel_choice.bind(id))
 		card.add_child(b)
+		if id == "extra":
+			b.visible = false
 		mug_buttons.append(b)
 		y += 52.0
 
@@ -4525,6 +4700,8 @@ func _panel_choice(id: String) -> void:
 		_dealer_choice(id)
 	elif _panel_mode == "dealer_fin":
 		_dealer_fin_choice(id)
+	elif _panel_mode == "dealer_sell":
+		_dealer_sell_choice(id)
 	elif _panel_mode == "doc":
 		_doc_choice(id)
 	elif _panel_mode == "story":
@@ -4609,11 +4786,28 @@ func _police_update(delta: float) -> void:
 	if police == null:
 		return
 	police.tick(delta)
+	_signal_update(delta)
 	if sfx:
 		sfx.set_siren(police.chase and driving)
 	police.cash_on_hand = int(stats["money"])
 	_police_cool = maxf(0.0, _police_cool - delta)
 	_light_t += delta
+	# الرادار والإشارة: بيتقاسوا وانت سايق بس
+	if driving and vehicle:
+		var vx: float = vehicle.global_position.x
+		var spd: float = vehicle.speed_kmh()
+		if _last_car_x > signal_x and vx <= signal_x and signal_red and not _red_flag:
+			_red_flag = true
+			police.report("run_red")
+			_show_toast("عدّيت الإشارة وهي حمرا. العسكري شافك.", 3.5)
+		if vx < checkpoint_x + 14.0 and vx > checkpoint_x + 4.0:
+			_radar_speed = maxf(_radar_speed, spd)
+		elif vx <= checkpoint_x + 4.0 and _radar_speed > 0.0 and not _radar_flag:
+			if _radar_speed > 40.0:
+				_radar_flag = true
+				police.report("speeding")
+				_show_toast("الرادار جابك على " + ar_num(str(int(round(_radar_speed)))) + " كم/س.", 3.5)
+		_last_car_x = vx
 	var on := fmod(_light_t, 0.62) < 0.31
 	for i in police_lights.size():
 		if is_instance_valid(police_lights[i]):
@@ -4642,15 +4836,28 @@ func _police_update(delta: float) -> void:
 			police_car.rotation.y = atan2(-to.z, to.x)
 	if police_open or _police_cool > 0.0:
 		return
-	# وقفة عند الكمين أو لما الدورية تلحقك
+	# العسكري بيشاورلك تقف عند الحاجز
 	if driving and vehicle:
-		var d2: float = Vector2(vehicle.global_position.x - pc.x, vehicle.global_position.z - pc.z).length()
-		if d2 < 7.0 and vehicle.speed_kmh() < 7.0:
-			_stop_t += delta
-			if _stop_t > 1.0:
-				_open_police_panel()
-		else:
+		var vx2: float = vehicle.global_position.x
+		if not _stop_requested and vx2 <= checkpoint_x + 5.0 and vx2 > checkpoint_x - 8.0:
+			_stop_requested = true
 			_stop_t = 0.0
+			_show_toast("العسكري بيشاورلك: قف على جنب.", 3.0)
+		if _stop_requested:
+			if vehicle.speed_kmh() < 4.0:
+				_stop_t += delta
+				if _stop_t > 0.7:
+					_open_police_panel()
+			else:
+				_stop_t = 0.0
+		elif police.chase and police.level >= 2:
+			var d2: float = Vector2(vx2 - pc.x, vehicle.global_position.z - pc.z).length()
+			if d2 < 7.0 and vehicle.speed_kmh() < 7.0:
+				_stop_t += delta
+				if _stop_t > 1.0:
+					_open_police_panel()
+			else:
+				_stop_t = 0.0
 
 func _police_witness() -> bool:
 	# حد شافك؟ لو فيه عربية زحمة أو حد قريب
@@ -4676,15 +4883,15 @@ func _build_police_panel(parent: Control) -> void:
 	card.anchor_bottom = 1.0
 	card.offset_left = -320
 	card.offset_right = 320
-	card.offset_top = -366
+	card.offset_top = -448
 	card.offset_bottom = -40
 	police_panel.add_child(card)
-	police_title = _label(card, "", font_b, 19, Color("#f3ecdd"), Vector2(20, 14), Vector2(600, 78))
+	police_title = _label(card, "", font_b, 18, Color("#f3ecdd"), Vector2(20, 12), Vector2(600, 158))
 	police_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	police_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	police_buttons = []
 	var ids := ["show", "bribe", "refuse", "run"]
-	var y := 100.0
+	var y := 174.0
 	for id in ids:
 		var b := Button.new()
 		if font_b:
@@ -4716,6 +4923,9 @@ func _open_police_panel() -> void:
 func _police_refresh() -> void:
 	if police == null:
 		return
+	# الأوراق بتتقرا من حالة اللاعب دلوقتي — الرخصة والبطاقة والتأمين
+	police.docs = {"license": bool(stats.get("license", false)), "car_license": bool(stats.get("car_license", false)), "insurance": bool(stats.get("insurance", false)), "id": _id_valid()}
+	police.cash_on_hand = int(stats["money"])
 	var missing: Array = police.missing_docs()
 	var doc_names := {"license": "رخصة قيادة", "car_license": "رخصة عربية", "insurance": "تأمين", "id": "بطاقة قومية سارية"}
 	var miss_txt := ""
@@ -4726,15 +4936,27 @@ func _police_refresh() -> void:
 		for m in missing:
 			parts.append(str(doc_names[m]))
 		miss_txt = "ناقصك: " + "، ".join(parts)
-	police_title.text = "كمين شرطة — العسكري بيقول: «الأوراق لو سمحت.»\n" + miss_txt
+	var road_txt := ""
+	if _radar_flag:
+		road_txt += "\nالرادار جابك على " + ar_num(str(int(round(_radar_speed)))) + " كم/س."
+	if _red_flag:
+		road_txt += "\nوعدّيت الإشارة الحمرا."
+	police_title.text = "كمين شرطة — العسكري بيقول: «الأوراق لو سمحت.»\n" + miss_txt + road_txt
+	var road_fine := 0
+	if _radar_flag:
+		road_fine += 150
+	if _red_flag:
+		road_fine += 250
 	var opts: Array = police.checkpoint_options()
 	for i in police_buttons.size():
 		var o: Dictionary = opts[i]
 		var txt: String = str(o["label"])
 		if str(o["id"]) == "bribe":
 			txt += "  (%s ج.م)" % ar_num(str(int(o["cost"])))
-		elif str(o["id"]) == "show" and int(o["cost"]) > 0:
-			txt += "  (غرامة %s ج.م)" % ar_num(str(int(o["cost"])))
+		elif str(o["id"]) == "show":
+			var total: int = int(o["cost"]) + road_fine
+			if total > 0:
+				txt += "  (غرامة %s ج.م)" % ar_num(str(total))
 		if not bool(o["ok"]):
 			txt += "  — مش متاح"
 		police_buttons[i].text = txt
@@ -4746,11 +4968,21 @@ func _police_choice(id: String) -> void:
 	var r: Dictionary = police.resolve(id, _police_witness())
 	var fine: int = int(r["fine"])
 	var pocket: int = int(r["pocket"])
+	# مخالفات الطريق (رادار/إشارة) بتتحسب مع غرامة الأوراق لو اخترت توريهم
+	var road_fine := 0
+	if id == "show":
+		if _radar_flag:
+			road_fine += 150
+		if _red_flag:
+			road_fine += 250
+	fine += road_fine
 	if fine > 0:
 		stats["money"] = maxi(0, int(stats["money"]) - fine)
 	if pocket > 0:
 		stats["money"] = maxi(0, int(stats["money"]) - pocket)
 	var msg: String = str(r["text"])
+	if road_fine > 0:
+		msg += " ومخالفات طريق " + ar_money(road_fine) + " جنيه."
 	police.cash_on_hand = int(stats["money"])
 	if police.level >= 5:
 		_police_close()
@@ -4773,6 +5005,10 @@ func _police_close() -> void:
 	police_open = false
 	controls_locked = false
 	_stop_t = 0.0
+	_stop_requested = false
+	_red_flag = false
+	_radar_flag = false
+	_radar_speed = 0.0
 	_police_cool = 14.0
 	if police_panel:
 		police_panel.visible = false
