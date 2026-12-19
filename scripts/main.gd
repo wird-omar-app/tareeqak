@@ -710,9 +710,9 @@ const COMPANY_PLACES := {
 	"baitdata": {"pos": Vector3(96.0, 1.1, -3.90), "yaw": 0.0},
 	"delta": {"pos": Vector3(108.0, 1.1, -3.90), "yaw": 0.0},
 	"mobilemisr": {"pos": Vector3(120.0, 1.1, -3.90), "yaw": 0.0},
-	"gizapps": {"pos": Vector3(132.0, 1.1, -3.90), "yaw": 0.0},
-	"zakaa": {"pos": Vector3(144.0, 1.1, -3.90), "yaw": 0.0},
-	"neuro": {"pos": Vector3(156.0, 1.1, -3.90), "yaw": 0.0},
+	"gizapps": {"pos": Vector3(138.7, 1.1, -18.0), "yaw": -1.5707963},
+	"zakaa": {"pos": Vector3(125.3, 1.1, -18.0), "yaw": 1.5707963},
+	"neuro": {"pos": Vector3(138.7, 1.1, -34.0), "yaw": -1.5707963},
 	"hisn": {"pos": Vector3(48.0, 1.1, 10.60), "yaw": 3.14159265},
 	"smart": {"pos": Vector3(60.0, 1.1, 10.60), "yaw": 3.14159265},
 	"studio9": {"pos": Vector3(72.0, 1.1, 10.60), "yaw": 3.14159265},
@@ -720,9 +720,9 @@ const COMPANY_PLACES := {
 	"uxstudio": {"pos": Vector3(96.0, 1.1, 10.60), "yaw": 3.14159265},
 	"designhouse": {"pos": Vector3(108.0, 1.1, 10.60), "yaw": 3.14159265},
 	"autotek": {"pos": Vector3(120.0, 1.1, 10.60), "yaw": 3.14159265},
-	"scripts": {"pos": Vector3(132.0, 1.1, 10.60), "yaw": 3.14159265},
-	"dpro": {"pos": Vector3(144.0, 1.1, 10.60), "yaw": 3.14159265},
-	"oracle_e": {"pos": Vector3(156.0, 1.1, 10.60), "yaw": 3.14159265},
+	"scripts": {"pos": Vector3(166.7, 1.1, -18.0), "yaw": -1.5707963},
+	"dpro": {"pos": Vector3(153.3, 1.1, -18.0), "yaw": 1.5707963},
+	"oracle_e": {"pos": Vector3(166.7, 1.1, -34.0), "yaw": -1.5707963},
 }
 
 var COMPANY_SITES := {}
@@ -2255,6 +2255,12 @@ func _build_street() -> void:
 	paving.albedo_color = Color(0.60, 0.57, 0.52)
 	var asphalt := _street_surface(preload("res://assets/decor/asphalt.png"), 0.72, 0.96)
 	boxm(world, Vector3(24, -0.1, 2.0), Vector3(300, 0.2, 26), asphalt)
+	# شارعين متفرعين شمال — أحياء الشركات البعيدة (كلهم موصولين بالرصيف الرئيسي)
+	for bx in [132.0, 160.0]:
+		boxm(world, Vector3(bx, -0.09, -34.0), Vector3(12.0, 0.2, 62.0), asphalt)
+		box(world, Vector3(bx - 6.4, 0.06, -34.0), Vector3(0.9, 0.14, 62.0), Color("#a89e8c"), false)
+		box(world, Vector3(bx + 6.4, 0.06, -34.0), Vector3(0.9, 0.14, 62.0), Color("#a89e8c"), false)
+		box(world, Vector3(bx, 0.02, -64.6), Vector3(12.0, 0.12, 0.9), Color("#a89e8c"), false)
 	# أرضية واسعة بلون التراب: تمنع إن الدنيا تخلص ورا العمارات
 	var dust_ground := _street_surface(preload("res://assets/decor/asphalt.png"), 26.0, 0.98)
 	dust_ground.albedo_color = Color(0.74, 0.68, 0.58)
