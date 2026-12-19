@@ -333,6 +333,11 @@ func _load_fonts() -> void:
 	font_r = load("res://assets/fonts/NotoSansArabic-Regular.ttf")
 	font_b = load("res://assets/fonts/NotoSansArabic-Bold.ttf")
 	font_m = load("res://assets/fonts/NotoSansArabic-Medium.ttf")
+	# لو الخطوط مش موجودة: خط Godot الافتراضي بدل null (add_theme_font_override بيرفض null)
+	var fb: Font = ThemeDB.fallback_font
+	if font_r == null: font_r = fb
+	if font_b == null: font_b = fb
+	if font_m == null: font_m = fb
 
 func ar_num(s: String) -> String:
 	var out := ""
@@ -834,8 +839,6 @@ var fade_lbl: Label
 var fade_timer: Timer
 var hud_root: Control
 var fade_stuck_t := 0.0
-var perf_big: PanelContainer = null
-var perf_big_lbl: Label = null
 var _fade_tw: Tween = null
 
 func _build_start() -> void:
@@ -1135,7 +1138,6 @@ var cv_lang := 0
 var cv_bio := 0
 var cv_quality_lbl: Label
 var cv_stage: Control
-var cv_fields := {}
 
 func _cv_quality() -> int:
 	var q := 25
@@ -1261,55 +1263,6 @@ func _show_cv_screen() -> void:
 	go2.pressed.connect(_show_companies)
 	cv_stage.add_child(go2)
 
-	# ===== بيانات السيرة اللي اللاعب بيكتبها بنفسه (اسم/تعليم/خبرات/مهارات) =====
-	var ep := Panel.new()
-	ep.add_theme_stylebox_override("panel", _panel_style(Color("#1b2a4a"), 18, Color(1, 1, 1, 0.16)))
-	ep.position = Vector2(824, 380)
-	ep.size = Vector2(416, 312)
-	ep.layout_direction = Control.LAYOUT_DIRECTION_LTR
-	cv_stage.add_child(ep)
-	_label(ep, "بياناتك في السيرة", font_b, 18, Color("#ffc940"), Vector2(12, 8), Vector2(392, 24), true, HORIZONTAL_ALIGNMENT_CENTER)
-	cv_fields.clear()
-	var fy := 40.0
-	for f in [["cv_name", "الاسم"], ["cv_edu", "التعليم"], ["cv_exp", "الخبرات"], ["cv_skills_txt", "المهارات"]]:
-		var le := LineEdit.new()
-		le.text = String(stats.get(String(f[0]), ""))
-		le.placeholder_text = String(f[1])
-		le.add_theme_font_override("font", font_r)
-		le.add_theme_font_size_override("font_size", 16)
-		le.alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		le.position = Vector2(12, fy)
-		le.size = Vector2(392, 34)
-		ep.add_child(le)
-		cv_fields[String(f[0])] = le
-		fy += 44.0
-	var sv := Button.new()
-	sv.text = "احفظ بياناتك"
-	sv.add_theme_font_override("font", font_b)
-	sv.add_theme_font_size_override("font_size", 19)
-	sv.add_theme_color_override("font_color", Color("#12203a"))
-	sv.add_theme_stylebox_override("normal", _panel_style(Color("#4fc47a"), 12))
-	sv.add_theme_stylebox_override("hover", _panel_style(Color("#63d98c"), 12))
-	sv.add_theme_stylebox_override("pressed", _panel_style(Color("#3fae68"), 12))
-	sv.position = Vector2(12, fy + 2)
-	sv.size = Vector2(392, 40)
-	sv.pressed.connect(_save_cv_fields)
-	ep.add_child(sv)
-
-# حفظ بيانات السيرة اللي اللاعب كتبها — بتتحفظ في ملف الحفظ وبتظهر بعدين في اللعبة
-func _save_cv_fields() -> void:
-	var n := 0
-	for k in cv_fields:
-		var le: LineEdit = cv_fields[k]
-		stats[k] = le.text.strip_edges()
-		if String(stats[k]) != "":
-			n += 1
-	_save()
-	if cv_quality_lbl != null:
-		cv_quality_lbl.text = ar_num(str(_cv_quality()))
-	_show_toast("بياناتك اتحفظت (" + ar_num(str(n)) + " من ٤).", 3.0)
-	_log("CV saved fields=%d" % n)
-
 func _toggle_skill(sk: String, b: Button) -> void:
 	if cv_skills.has(sk):
 		cv_skills.erase(sk)
@@ -1383,74 +1336,9 @@ func _show_companies() -> void:
 		b4.position = Vector2(1000, 16)
 		b4.size = Vector2(140, 44)
 		var cid := String(comp["id"])
-		b4.pressed.connect(func(): _ask_confirm("تقديم على وظيفة", "هل أنت متأكد إنك عايز تقدم على " + String(comp["name"]) + "؟", func(): _apply_company(cid)))
+		b4.pressed.connect(func(): _apply_company(cid))
 		row.add_child(b4)
 		y2 += 86.0
-
-# تأكيد قبل أي قرار مهم: نعم/لا — مفيش تثبيت غير بعد «نعم»
-func _ask_confirm(title: String, body: String, on_yes: Callable) -> void:
-	_ensure_start_root()
-	var res := Control.new()
-	res.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	res.name = "ConfirmLayer"
-	start_root.add_child(res)
-	var dim := ColorRect.new()
-	dim.color = Color(0.04, 0.07, 0.11, 0.72)
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	res.add_child(dim)
-	var card := Panel.new()
-	card.add_theme_stylebox_override("panel", _panel_style(Color("#16233a"), 18, Color("#ffc940")))
-	card.anchor_left = 0.5
-	card.anchor_right = 0.5
-	card.anchor_top = 0.5
-	card.anchor_bottom = 0.5
-	card.offset_left = -300
-	card.offset_right = 300
-	card.offset_top = -120
-	card.offset_bottom = 120
-	card.layout_direction = Control.LAYOUT_DIRECTION_LTR
-	res.add_child(card)
-	_label(card, title, font_b, 24, Color("#ffc940"), Vector2(16, 18), Vector2(568, 32), true, HORIZONTAL_ALIGNMENT_CENTER)
-	_label(card, body, font_r, 18, Color("#e8eef8"), Vector2(16, 60), Vector2(568, 60), true, HORIZONTAL_ALIGNMENT_CENTER)
-	var yes := Button.new()
-	yes.text = "نعم"
-	yes.add_theme_font_override("font", font_b)
-	yes.add_theme_font_size_override("font_size", 22)
-	yes.add_theme_color_override("font_color", Color("#0f2a1a"))
-	yes.add_theme_stylebox_override("normal", _panel_style(Color("#4fc47a"), 12))
-	yes.add_theme_stylebox_override("hover", _panel_style(Color("#63d98c"), 12))
-	yes.add_theme_stylebox_override("pressed", _panel_style(Color("#3fae68"), 12))
-	yes.anchor_left = 0.5
-	yes.anchor_right = 0.5
-	yes.anchor_top = 1.0
-	yes.anchor_bottom = 1.0
-	yes.offset_left = -220
-	yes.offset_right = -30
-	yes.offset_top = -78
-	yes.offset_bottom = -24
-	yes.pressed.connect(func():
-		res.queue_free()
-		on_yes.call())
-	card.add_child(yes)
-	var no := Button.new()
-	no.text = "لا"
-	no.add_theme_font_override("font", font_b)
-	no.add_theme_font_size_override("font_size", 22)
-	no.add_theme_color_override("font_color", Color("#f2e6e6"))
-	no.add_theme_stylebox_override("normal", _panel_style(Color("#5a2b2b"), 12))
-	no.add_theme_stylebox_override("hover", _panel_style(Color("#733636"), 12))
-	no.add_theme_stylebox_override("pressed", _panel_style(Color("#482222"), 12))
-	no.anchor_left = 0.5
-	no.anchor_right = 0.5
-	no.anchor_top = 1.0
-	no.anchor_bottom = 1.0
-	no.offset_left = 30
-	no.offset_right = 220
-	no.offset_top = -78
-	no.offset_bottom = -24
-	no.pressed.connect(func(): res.queue_free())
-	card.add_child(no)
-	_log("CONFIRM asked: " + title)
 
 func _apply_company(cid: String) -> void:
 	var comp: Dictionary = {}
@@ -1611,9 +1499,6 @@ func _ensure_start_root() -> void:
 	lay.add_child(start_root)
 
 func _start_interview() -> void:
-	var cvn: String = String(stats.get("cv_name", "")).strip_edges()
-	if cvn != "":
-		_log("INTERVIEW cv_name=" + cvn)
 	_ensure_start_root()
 	if companies_stage != null:
 		companies_stage.queue_free()
@@ -2242,9 +2127,9 @@ func _curtain_rod(x1: float, x2: float, z: float, y: float) -> void:
 # ===== الشارع اللي برا الشباك: هندسة حقيقية (أسفلت، رصيف، عمارات، عربيات ماشية) =====
 func _build_home_exterior() -> void:
 	var y0 := -3.30
-	var plaster := _texmat(preload("res://assets/street/plaster.png"), Color("#e8decd"), 2.0, 0.9)
-	var brick := _texmat(preload("res://assets/street/brick.png"), Color("#c49a86"), 3.0, 0.9)
-	var asphalt := _texmat(preload("res://assets/street/stone.png"), Color("#3b3f42"), 12.0, 0.85)
+	var plaster := _texmat(load("res://assets/street/plaster.png"), Color("#e8decd"), 2.0, 0.9)
+	var brick := _texmat(load("res://assets/street/brick.png"), Color("#c49a86"), 3.0, 0.9)
+	var asphalt := _texmat(load("res://assets/street/stone.png"), Color("#3b3f42"), 12.0, 0.85)
 	var walk := _texmat(_tile_tex(Color("#c9c4b8"), Color("#a8a294")), Color("#ffffff"), 5.0, 0.75)
 	# رصيف + أسفلت + رصيف مقابل
 	boxm(world, Vector3(0, y0 - 0.05, -4.0), Vector3(46, 0.12, 1.4), walk, false)
@@ -2404,7 +2289,7 @@ func _build_home() -> void:
 	box(world, Vector3(2.35, 1.72, -3.02), Vector3(0.26, 0.20, 0.24), Color("#9aa6ab"), false)
 
 	# حوائط بلاستر بتكستشر (مش لون مسطح) + حافة خشب تحت (وزرة)
-	var wall_m := _texmat(preload("res://assets/street/plaster.png"), Color("#f7f0e4"), 1.6, 0.92)
+	var wall_m := _texmat(load("res://assets/street/plaster.png"), Color("#f7f0e4"), 1.6, 0.92)
 	# الحيطة الشمال (يسار): السرير والمكتب عليها
 	boxm(world, Vector3(-W - 0.1, H / 2, 0), Vector3(0.2, H, D * 2), wall_m)
 	# الحيطة اليمين (فيها الحمام)
@@ -2428,7 +2313,7 @@ func _build_home() -> void:
 	boxm(world, Vector3(0, H - 0.06, D - 0.03), Vector3(W * 2, 0.08, 0.07), _mat(Color("#e8dfcd")), false)
 	# المنظر اللي برا الشباك + زجاج + شمس داخلة
 	_build_home_exterior()
-	var glass := boxm(world, Vector3(-1.6, 1.6, -D - 0.10), Vector3(1.14, 1.30, 0.02), _texmat(preload("res://assets/street/glass.png"), Color(0.80, 0.90, 1.0, 0.28), 1.0, 0.04, 0.5), false)
+	var glass := boxm(world, Vector3(-1.6, 1.6, -D - 0.10), Vector3(1.14, 1.30, 0.02), _texmat(load("res://assets/street/glass.png"), Color(0.80, 0.90, 1.0, 0.28), 1.0, 0.04, 0.5), false)
 	var gm: StandardMaterial3D = glass.material_override
 	gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	gm.albedo_color.a = 0.14
@@ -2478,7 +2363,7 @@ func _build_home() -> void:
 	box(world, Vector3(bx, 2.4, -1.0), Vector3(0.16, 0.8, 0.6), Color("#e7eef0"), false)
 	# الحيطة: بلاط تحت + دهان فوق (مش بلوك أبيض مسطح)
 	boxm(world, Vector3(2.3, 0.70, bz), Vector3(2.3, 1.40, 0.16), bath_m)
-	boxm(world, Vector3(2.3, 2.10, bz), Vector3(2.3, 1.40, 0.16), _texmat(preload("res://assets/street/plaster.png"), Color("#f2f6f7"), 1.2, 0.95))
+	boxm(world, Vector3(2.3, 2.10, bz), Vector3(2.3, 1.40, 0.16), _texmat(load("res://assets/street/plaster.png"), Color("#f2f6f7"), 1.2, 0.95))
 	boxm(world, Vector3(2.3, 1.41, bz - 0.02), Vector3(2.34, 0.06, 0.10), _mat(Color("#9fb3bd")), false)
 	# رف صغير ومنشفة على الحيطة
 	boxm(world, Vector3(1.72, 1.55, bz - 0.12), Vector3(0.50, 0.04, 0.22), _mat(Color("#c8b48a")), false)
@@ -2486,7 +2371,7 @@ func _build_home() -> void:
 	boxm(world, Vector3(1.88, 1.64, bz - 0.12), Vector3(0.08, 0.14, 0.08), _mat(Color("#8fb0c0")), false)
 	# مراية وحاملة فوطة على حيطة الحمام
 	boxm(world, Vector3(2.62, 1.55, bz + 0.10), Vector3(0.72, 0.90, 0.04), _mat(Color("#8fb0c0")), false)
-	boxm(world, Vector3(2.62, 1.55, bz + 0.13), Vector3(0.64, 0.82, 0.02), _texmat(preload("res://assets/street/glass.png"), Color(0.75, 0.85, 0.92), 1.0, 0.05, 0.85), false)
+	boxm(world, Vector3(2.62, 1.55, bz + 0.13), Vector3(0.64, 0.82, 0.02), _texmat(load("res://assets/street/glass.png"), Color(0.75, 0.85, 0.92), 1.0, 0.05, 0.85), false)
 	boxm(world, Vector3(3.05, 1.30, bz + 0.14), Vector3(0.06, 0.06, 0.06), _mat(Color("#b8c4c8")), false)
 	boxm(world, Vector3(3.05, 1.10, bz + 0.16), Vector3(0.34, 0.36, 0.03), _texmat(_fabric_tex(Color("#e8e2d6")), Color("#ffffff"), 2.0, 0.95), false)
 	# باب الحمام (مفتوح للجوه)
@@ -2509,17 +2394,17 @@ func _build_home() -> void:
 	cyl(world, Vector3(2.3, 2.62, -1.95), 0.12, 0.08, Color("#f2f6f8"), true)
 
 	# Imported bed follows the original footprint; keep the gameplay collision simple.
-	_place_asset(preload("res://assets/tripo/bed.glb"), Vector3(-2.41, 0.0, -2.15), Vector3(1.62, 1.55, 2.05), PI * 0.5)
+	_place_asset(load("res://assets/tripo/bed.glb"), Vector3(-2.41, 0.0, -2.15), Vector3(1.62, 1.55, 2.05), PI * 0.5)
 	_asset_collision(Vector3(-2.41, 0.22, -2.15), Vector3(2.02, 0.44, 1.46))
 	_asset_collision(Vector3(-3.36, 0.48, -2.15), Vector3(0.14, 0.96, 1.44))
 	# كومودينو عند راس السرير
 	box(world, Vector3(-3.05, 0.26, -1.15), Vector3(0.55, 0.52, 0.55), Color("#9c6a44"))
 
 	# ===== المكتب والكمبيوتر: على الحيطة الشمال تحت السرير =====
-	_bevel(boxm(world, Vector3(-2.95, 0.72, 0.15), Vector3(0.95, 0.07, 2.0), _texmat(_wood_tex(Color("#7d5533"), 0.4), Color("#ffffff"), 4.0, 0.55)), preload("res://assets/furniture/desktop.glb"))
-	_bevel(box(world, Vector3(-3.32, 0.36, 0.15), Vector3(0.09, 0.72, 1.9), Color("#9c6a3d"), false), preload("res://assets/furniture/desk_leg.glb"))
-	_bevel(box(world, Vector3(-2.58, 0.36, 0.15), Vector3(0.09, 0.72, 1.9), Color("#9c6a3d"), false), preload("res://assets/furniture/desk_leg.glb"))
-	_bevel(box(world, Vector3(-2.9, 0.42, 0.15), Vector3(0.8, 0.5, 0.5), Color("#a9743f"), false), preload("res://assets/furniture/drawer.glb"))   # درج
+	_bevel(boxm(world, Vector3(-2.95, 0.72, 0.15), Vector3(0.95, 0.07, 2.0), _texmat(_wood_tex(Color("#7d5533"), 0.4), Color("#ffffff"), 4.0, 0.55)), load("res://assets/furniture/desktop.glb"))
+	_bevel(box(world, Vector3(-3.32, 0.36, 0.15), Vector3(0.09, 0.72, 1.9), Color("#9c6a3d"), false), load("res://assets/furniture/desk_leg.glb"))
+	_bevel(box(world, Vector3(-2.58, 0.36, 0.15), Vector3(0.09, 0.72, 1.9), Color("#9c6a3d"), false), load("res://assets/furniture/desk_leg.glb"))
+	_bevel(box(world, Vector3(-2.9, 0.42, 0.15), Vector3(0.8, 0.5, 0.5), Color("#a9743f"), false), load("res://assets/furniture/drawer.glb"))   # درج
 	# شاشة
 	box(world, Vector3(-3.1, 1.06, 0.32), Vector3(0.06, 0.49, 0.77), Color("#2c343c"), false)
 	var scr1 := boxm(world, Vector3(-3.055, 1.06, 0.32), Vector3(0.02, 0.42, 0.70), _texmat(_screen_tex(), Color("#ffffff"), 1.0, 0.35), false)
@@ -2542,8 +2427,8 @@ func _build_home() -> void:
 	# نبات على طرف المكتب
 	_plant(Vector3(-3.06, 0.755, 0.99), 0.62)
 	# كرسي مكتب
-	_bevel(box(world, Vector3(-2.1, 0.42, 0.15), Vector3(0.5, 0.09, 0.5), Color("#3f4a52"), false), preload("res://assets/furniture/chair_seat.glb"))
-	_bevel(box(world, Vector3(-1.86, 0.72, 0.15), Vector3(0.09, 0.6, 0.5), Color("#3f4a52"), false), preload("res://assets/furniture/chair_back.glb"))
+	_bevel(box(world, Vector3(-2.1, 0.42, 0.15), Vector3(0.5, 0.09, 0.5), Color("#3f4a52"), false), load("res://assets/furniture/chair_seat.glb"))
+	_bevel(box(world, Vector3(-1.86, 0.72, 0.15), Vector3(0.09, 0.6, 0.5), Color("#3f4a52"), false), load("res://assets/furniture/chair_back.glb"))
 	box(world, Vector3(-2.1, 0.2, 0.15), Vector3(0.09, 0.4, 0.09), Color("#4a4f52"), false)
 	cyl(world, Vector3(-2.1, 0.05, 0.15), 0.26, 0.05, Color("#4a4f52"), false)
 
@@ -2554,12 +2439,12 @@ func _build_home() -> void:
 	_asset_collision(Vector3(-2.10, 0.25, 0.15), Vector3(0.55, 0.50, 0.55))      # كرسي المكتب
 
 	# ===== الكنبة: تحت في النص، رمادي بمسندين أزرق =====
-	_bevel(boxm(world, Vector3(0.0, 0.22, 2.1), Vector3(2.4, 0.44, 0.9), _texmat(_fabric_tex(Color("#9aa0a4")), Color("#ffffff"), 2.0, 0.95)), preload("res://assets/furniture/sofa_base.glb"))
-	_bevel(box(world, Vector3(0.0, 0.52, 2.4), Vector3(2.4, 0.6, 0.3), Color("#8f9599")), preload("res://assets/furniture/sofa_back.glb"))
-	_bevel(box(world, Vector3(-1.1, 0.5, 2.05), Vector3(0.22, 0.5, 0.85), Color("#8f9599"), false), preload("res://assets/furniture/sofa_arm.glb"))
-	_bevel(box(world, Vector3(1.1, 0.5, 2.05), Vector3(0.22, 0.5, 0.85), Color("#8f9599"), false), preload("res://assets/furniture/sofa_arm.glb"))
-	_bevel(box(world, Vector3(-0.55, 0.5, 1.95), Vector3(0.5, 0.14, 0.5), Color("#3f6ea8"), false), preload("res://assets/furniture/sofa_cushion.glb"))
-	_bevel(box(world, Vector3(0.55, 0.5, 1.95), Vector3(0.5, 0.14, 0.5), Color("#3f6ea8"), false), preload("res://assets/furniture/sofa_cushion.glb"))
+	_bevel(boxm(world, Vector3(0.0, 0.22, 2.1), Vector3(2.4, 0.44, 0.9), _texmat(_fabric_tex(Color("#9aa0a4")), Color("#ffffff"), 2.0, 0.95)), load("res://assets/furniture/sofa_base.glb"))
+	_bevel(box(world, Vector3(0.0, 0.52, 2.4), Vector3(2.4, 0.6, 0.3), Color("#8f9599")), load("res://assets/furniture/sofa_back.glb"))
+	_bevel(box(world, Vector3(-1.1, 0.5, 2.05), Vector3(0.22, 0.5, 0.85), Color("#8f9599"), false), load("res://assets/furniture/sofa_arm.glb"))
+	_bevel(box(world, Vector3(1.1, 0.5, 2.05), Vector3(0.22, 0.5, 0.85), Color("#8f9599"), false), load("res://assets/furniture/sofa_arm.glb"))
+	_bevel(box(world, Vector3(-0.55, 0.5, 1.95), Vector3(0.5, 0.14, 0.5), Color("#3f6ea8"), false), load("res://assets/furniture/sofa_cushion.glb"))
+	_bevel(box(world, Vector3(0.55, 0.5, 1.95), Vector3(0.5, 0.14, 0.5), Color("#3f6ea8"), false), load("res://assets/furniture/sofa_cushion.glb"))
 
 	_asset_collision(Vector3(0.0, 0.30, 2.10), Vector3(2.40, 0.60, 0.90))        # الكنبة
 	_asset_collision(Vector3(-1.30, 0.19, 1.35), Vector3(1.10, 0.38, 0.60))      # ترابيزة القهوة
@@ -2579,11 +2464,10 @@ func _build_home() -> void:
 		boxm(world, Vector3(W - 0.72, 0.70, dz), Vector3(0.02, 0.60, 0.66), _mat(Color("#7a5c3c")), false)
 
 	# ===== الباب: تحت يمين، بيفتح لجوه =====
-	var door_ang := HOME_DOOR_OPEN
+	var door_ang := 0.9
 	var door_w := 1.08
 	var hinge := Vector3(1.42, 1.05, D - 0.05)
-	home_door_mi = box(world, hinge + Vector3(door_w * 0.5 * cos(door_ang), 0, -door_w * 0.5 * sin(door_ang)), Vector3(door_w, 2.1, 0.07), Color("#a9743f"), false, false, Vector3(0, door_ang, 0))
-	home_door_mi.set_meta("keep", true)   # الباب بيتحرك — ممنوع يندمج في الميش الثابت
+	box(world, hinge + Vector3(door_w * 0.5 * cos(door_ang), 0, -door_w * 0.5 * sin(door_ang)), Vector3(door_w, 2.1, 0.07), Color("#a9743f"), false, false, Vector3(0, door_ang, 0))
 	box(world, hinge + Vector3(door_w * 0.88 * cos(door_ang), 0.05, -door_w * 0.88 * sin(door_ang)), Vector3(0.07, 0.07, 0.07), Color("#d8c48a"), false)
 
 	# Stair landing beyond the open apartment door. The transition stays at the threshold.
@@ -2690,7 +2574,11 @@ func _place_car(model: PackedScene, pos: Vector3, target_length: float) -> void:
 	_asset_collision(Vector3(pos.x, pos.y + placed.size.y * 0.5, pos.z), placed.size)
 
 func _place_asset(model: PackedScene, pos: Vector3, dims_scale: Vector3, yaw_radians: float) -> void:
+	if model == null:
+		return
 	var asset := model.instantiate() as Node3D
+	if asset == null:
+		return
 	asset.position = pos
 	asset.scale = dims_scale
 	asset.rotation.y = yaw_radians
@@ -2730,8 +2618,6 @@ func _merge_static(root: Node3D, tag := "") -> int:
 				stack.append(c)
 	for c in cand:
 		if c.mesh == null:
-			continue
-		if c.has_meta("keep"):
 			continue
 		if c.skin != null:
 			continue
@@ -3014,6 +2900,8 @@ func _asset_collision(pos: Vector3, size: Vector3) -> void:
 	world.add_child(body)
 
 func _bevel(target: MeshInstance3D, model: PackedScene) -> void:
+	if target == null or model == null:
+		return
 	var node := model.instantiate()
 	var mesh_node := node as MeshInstance3D
 	if not mesh_node:
@@ -3293,8 +3181,8 @@ func _build_bus_stops() -> void:
 		box(world, Vector3(bp.x + 1.65, 0.22, bz), Vector3(0.08, 0.44, 0.36), Color("#5d6a72"), false)
 
 func _build_company_buildings() -> void:
-	var plaster := _street_surface(preload("res://assets/street/plaster.png"), 0.50, 0.9)
-	var glass := _texmat(preload("res://assets/street/glass.png"), Color.WHITE, 1.0, 0.09, 0.35)
+	var plaster := _street_surface(load("res://assets/street/plaster.png"), 0.50, 0.9)
+	var glass := _texmat(load("res://assets/street/glass.png"), Color.WHITE, 1.0, 0.09, 0.35)
 	glass.metallic_specular = 0.0
 	# زجاج فاتح من غير تكستشر: تكستشر الزجاج في الشارع غامق وبيخلي الواجهة كتلة كحلي
 	var shop_glass := StandardMaterial3D.new()
@@ -3453,14 +3341,14 @@ func _build_street() -> void:
 	unit_box.size = Vector3.ONE
 	var window_box := unit_box.get_mesh_arrays()
 
-	var brick := _street_surface(preload("res://assets/street/brick.png"), 0.88, 0.92)
-	var plaster := _street_surface(preload("res://assets/street/plaster.png"), 0.50, 0.9)
-	var stone := _street_surface(preload("res://assets/street/stone.png"), 0.56, 0.86)
-	var glass := _texmat(preload("res://assets/street/glass.png"), Color.WHITE, 1.0, 0.09, 0.35)
+	var brick := _street_surface(load("res://assets/street/brick.png"), 0.88, 0.92)
+	var plaster := _street_surface(load("res://assets/street/plaster.png"), 0.50, 0.9)
+	var stone := _street_surface(load("res://assets/street/stone.png"), 0.56, 0.86)
+	var glass := _texmat(load("res://assets/street/glass.png"), Color.WHITE, 1.0, 0.09, 0.35)
 	glass.metallic_specular = 0.0
-	var paving := _street_surface(preload("res://assets/decor/paving.png"), 0.45, 0.8)
+	var paving := _street_surface(load("res://assets/decor/paving.png"), 0.45, 0.8)
 	paving.albedo_color = Color(0.60, 0.57, 0.52)
-	var asphalt := _street_surface(preload("res://assets/decor/asphalt.png"), 0.72, 0.96)
+	var asphalt := _street_surface(load("res://assets/decor/asphalt.png"), 0.72, 0.96)
 	boxm(world, Vector3(24, -0.1, 2.0), Vector3(300, 0.2, 26), asphalt)
 	# شارعين متفرعين شمال — أحياء الشركات البعيدة (كلهم موصولين بالرصيف الرئيسي)
 	for bx in [132.0, 160.0]:
@@ -3469,7 +3357,7 @@ func _build_street() -> void:
 		box(world, Vector3(bx + 6.4, 0.06, -34.0), Vector3(0.9, 0.14, 62.0), Color("#a89e8c"), false)
 		box(world, Vector3(bx, 0.02, -64.6), Vector3(12.0, 0.12, 0.9), Color("#a89e8c"), false)
 	# أرضية واسعة بلون التراب: تمنع إن الدنيا تخلص ورا العمارات
-	var dust_ground := _street_surface(preload("res://assets/decor/asphalt.png"), 26.0, 0.98)
+	var dust_ground := _street_surface(load("res://assets/decor/asphalt.png"), 26.0, 0.98)
 	dust_ground.albedo_color = Color(0.74, 0.68, 0.58)
 	boxm(world, Vector3(0, -0.34, 2.0), Vector3(620, 0.2, 620), dust_ground, false)
 	# حواجز غير مرئية على كل حدود العالم + أرض صلبة تحت كل حاجة
@@ -3720,9 +3608,9 @@ func _build_street() -> void:
 
 	box(world, Vector3(-1.6, 0.42, -2.4), Vector3(1.6, 0.12, 0.48), Color("#826449"), true).hide()
 	for slat in 4:
-		_bevel(box(world, Vector3(-1.6, 0.46, -2.59 + slat * 0.12), Vector3(1.65, 0.062, 0.104), Color("#a88762"), false), preload("res://assets/furniture/bench_seat.glb"))
+		_bevel(box(world, Vector3(-1.6, 0.46, -2.59 + slat * 0.12), Vector3(1.65, 0.062, 0.104), Color("#a88762"), false), load("res://assets/furniture/bench_seat.glb"))
 	for slat in 3:
-		_bevel(box(world, Vector3(-1.6, 0.61 + slat * 0.114, -2.57 - slat * 0.02), Vector3(1.65, 0.10, 0.064), Color("#a88762"), false), preload("res://assets/furniture/bench_back.glb"))
+		_bevel(box(world, Vector3(-1.6, 0.61 + slat * 0.114, -2.57 - slat * 0.02), Vector3(1.65, 0.10, 0.064), Color("#a88762"), false), load("res://assets/furniture/bench_back.glb"))
 	for side in [-2.19, -1.01]:
 		for z in [-2.56, -2.23]:
 			box(world, Vector3(side, 0.24, z), Vector3(0.065, 0.36, 0.065), Color("#414949"), false)
@@ -3768,9 +3656,9 @@ func _build_street_end() -> void:
 		world.add_child(crown)
 
 func _build_corridor(windows: SurfaceTool, window_box: Array) -> void:
-	var brick := _street_surface(preload("res://assets/street/brick.png"), 0.88, 0.92)
-	var plaster := _street_surface(preload("res://assets/street/plaster.png"), 0.50, 0.9)
-	var stone := _street_surface(preload("res://assets/street/stone.png"), 0.56, 0.86)
+	var brick := _street_surface(load("res://assets/street/brick.png"), 0.88, 0.92)
+	var plaster := _street_surface(load("res://assets/street/plaster.png"), 0.50, 0.9)
+	var stone := _street_surface(load("res://assets/street/stone.png"), 0.56, 0.86)
 	# ألوان طلاء مصرية باهتة — كل عمارة ليها لونها
 	var tones := [
 		Color("#d9cbb2"), Color("#c9b393"), Color("#b6a184"), Color("#a7b0a0"),
@@ -4101,8 +3989,8 @@ func _car(pos: Vector3, color: Color, rot_y: float) -> Node3D:
 	c.position = pos
 	c.rotation.y = rot_y
 	world.add_child(c)
-	_bevel(box(c, Vector3(0, 0.25, 0), Vector3(1.76, 0.43, 3.78), color), preload("res://assets/furniture/car_shell.glb"))
-	_bevel(box(c, Vector3(0, 0.70, -0.12), Vector3(1.51, 0.57, 1.93), Color("#344c57"), false), preload("res://assets/furniture/car_cabin.glb"))
+	_bevel(box(c, Vector3(0, 0.25, 0), Vector3(1.76, 0.43, 3.78), color), load("res://assets/furniture/car_shell.glb"))
+	_bevel(box(c, Vector3(0, 0.70, -0.12), Vector3(1.51, 0.57, 1.93), Color("#344c57"), false), load("res://assets/furniture/car_cabin.glb"))
 	var roof := box(c, Vector3(0, 0.97, -0.12), Vector3(1.28, 0.045, 1.18), color, false)
 	roof.material_override.roughness = 0.76
 	for x in [-0.62, 0.62]:
@@ -4168,20 +4056,10 @@ func _go_to(loc: String) -> void:
 	_fade(1.0, 0.3)
 	if fade_timer != null:
 		fade_timer.start(3.0)
-	# الباب بيتقفل وراك وانت خارج من الشقة (مش بيفضل مفتوح)
-	var leaving_home: bool = location == "home" and loc != "home" and home_door_mi != null and is_instance_valid(home_door_mi)
-	if leaving_home:
-		_door_tw = create_tween()
-		_door_tw.tween_property(home_door_mi, "rotation:y", 0.0, 0.30)
-		_log("DOOR closing behind")
-	await get_tree().create_timer(0.50 if leaving_home else 0.36).timeout
+	await get_tree().create_timer(0.36).timeout
 	await get_tree().process_frame
 	await get_tree().process_frame
 	_wd("go:" + loc + ":free")
-	if _door_tw != null and _door_tw.is_valid():
-		_door_tw.kill()
-	_door_tw = null
-	home_door_mi = null
 	if world:
 		world.queue_free()
 		world = null
@@ -4237,12 +4115,6 @@ func _go_to(loc: String) -> void:
 		yaw = -1.5
 	player.velocity = Vector3.ZERO
 	player.rotation.y = yaw
-	if loc == "home" and home_door_mi != null and is_instance_valid(home_door_mi):
-		# الداخل: الباب كان مقفول، بيفتح في نص ثانية بعد ما تعدّي
-		home_door_mi.rotation.y = 0.0
-		var otw := create_tween()
-		otw.tween_property(home_door_mi, "rotation:y", HOME_DOOR_OPEN, 0.5)
-		_log("DOOR opening")
 	_spawn_check(loc)
 	ap_yaw_target = yaw
 	ap_pitch_target = pitch
@@ -4543,7 +4415,7 @@ func _make_traffic_vehicle(kind: String, x: float, lane: float, dir: int) -> Nod
 	col.position = Vector3(0, size.y * 0.5 + 0.12, 0)
 	body.add_child(col)
 	if kind == "sedan":
-		var asset := preload("res://assets/tripo/sedan.glb").instantiate() as Node3D
+		var asset := load("res://assets/tripo/sedan.glb").instantiate() as Node3D
 		_fit_sedan(asset, 4.36)
 		_dust_materials(asset, Color(0.80, 0.77, 0.72), 0.35)
 		body.add_child(asset)
@@ -5424,7 +5296,7 @@ func _build_vehicle(pos: Vector3, target_length: float) -> void:
 			spec = {"len": 4.00, "tint": Color(0.80, 0.83, 0.86), "dust": 0.24, "yf": 1.02}
 		"verna":
 			spec = {"len": 4.22, "tint": Color(0.42, 0.52, 0.78), "dust": 0.18, "yf": 0.97}
-	var asset := preload("res://assets/tripo/sedan.glb").instantiate() as Node3D
+	var asset := load("res://assets/tripo/sedan.glb").instantiate() as Node3D
 	var bounds := AABB()
 	var first := true
 	for child in asset.find_children("*", "MeshInstance3D", true, false):
@@ -5728,7 +5600,7 @@ func _build_police_car(pos: Vector3) -> Node3D:
 	body.position = Vector3(pos.x, pos.y + 0.30, pos.z)
 	body.rotation.y = PI
 	# نفس عربية الملاكي بالظبط (نفس الموديل والعجل والشبابيك والفوانيس)
-	var asset := preload("res://assets/tripo/sedan.glb").instantiate() as Node3D
+	var asset := load("res://assets/tripo/sedan.glb").instantiate() as Node3D
 	_fit_sedan_road(asset, 4.36)
 	_dust_materials(asset, Color(0.99, 0.99, 1.0), 0.16)
 	body.add_child(asset)
@@ -6705,7 +6577,7 @@ func _build_civil() -> void:
 	var D := 8.0
 	var H := 3.4
 	var wall := Color("#e9e6d8")
-	var terrazo := _texmat(preload("res://assets/textures/Tiles139_Color_512.jpg"), Color("#efe9db"), 9.0, 0.40)
+	var terrazo := _texmat(load("res://assets/textures/Tiles139_Color_512.jpg"), Color("#efe9db"), 9.0, 0.40)
 	boxm(world, Vector3(0, -0.1, 0), Vector3(W * 2, 0.2, D * 2), terrazo)
 	box(world, Vector3(0, H + 0.1, 0), Vector3(W * 2, 0.2, D * 2), Color("#f4f1e6"), false)
 	box(world, Vector3(0, H / 2, -D), Vector3(W * 2, H, 0.2), wall)
@@ -7384,9 +7256,6 @@ func _build_player() -> void:
 
 const DOOR_IDS := ["door", "home_door", "shop_door", "cafe_door", "garage_door", "mosque_door", "civil_door", "office_exit", "shop_exit", "cafe_exit", "garage_exit", "mosque_exit", "civil_exit", "tech_door"]
 var _door_cool := 0.0
-var home_door_mi: MeshInstance3D = null
-var _door_tw: Tween = null
-const HOME_DOOR_OPEN := 0.9
 
 # الأبواب بتفتح باللمس: أول ما تدخل في الباب بجسمك بيفتح على طول، من غير زرار
 func _auto_doors(delta: float) -> void:
@@ -8040,36 +7909,6 @@ func _build_hud() -> void:
 
 	# إرشاد التفاعل
 	lbl_prompt = _label(root, "", font_m, 20, Color("#f6f0e4"), Vector2(0, 0), Vector2(600, 34), true, HORIZONTAL_ALIGNMENT_CENTER)
-
-	# ===== عدّاد كبير مقروء: fps + draw calls (مين ١٩ ديسمبر ٣:٠٩م) =====
-	perf_big = PanelContainer.new()
-	var pbs := StyleBoxFlat.new()
-	pbs.bg_color = Color(0.03, 0.06, 0.10, 0.86)
-	pbs.set_corner_radius_all(12)
-	pbs.set_content_margin_all(10)
-	pbs.border_color = Color(1, 0.79, 0.25, 0.55)
-	pbs.set_border_width_all(2)
-	perf_big.add_theme_stylebox_override("panel", pbs)
-	perf_big.anchor_left = 0.0
-	perf_big.anchor_right = 0.0
-	perf_big.anchor_top = 0.0
-	perf_big.anchor_bottom = 0.0
-	perf_big.offset_left = 24
-	perf_big.offset_right = 300
-	perf_big.offset_top = 424
-	perf_big.offset_bottom = 486
-	perf_big.layout_direction = Control.LAYOUT_DIRECTION_LTR
-	perf_big.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(perf_big)
-	perf_big_lbl = Label.new()
-	perf_big_lbl.text = "-- fps"
-	perf_big_lbl.add_theme_font_override("font", font_b)
-	perf_big_lbl.add_theme_font_size_override("font_size", 30)
-	perf_big_lbl.add_theme_color_override("font_color", Color("#9fe8ff"))
-	perf_big_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	perf_big_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	perf_big_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	perf_big.add_child(perf_big_lbl)
 
 	# ===== عدّاد FPS + لوج أداء (طلب أومر ١٩ ديسمبر) — دوس عليه يختفي/يظهر =====
 	fps_panel = PanelContainer.new()
