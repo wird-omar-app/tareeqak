@@ -2156,32 +2156,50 @@ func _build_company_facade(c: Dictionary, pos: Vector3, yaw: float, plaster: Mat
 	node.position = Vector3(pos.x, 0.0, pos.z) - fwd * 2.70
 	node.rotation.y = yaw
 	world.add_child(node)
+	# ٥ أشكال واجهة مختلفة عشان الصف ميبقاش كوبي-بيست
+	var vi: int = (int(round(pos.x)) / 12 + (2 if yaw > 0.1 else 0)) % 5
+	var floors: int = [3, 4, 2, 3, 4][vi]
+	var bw: float = [8.0, 7.0, 9.5, 9.5, 8.0][vi]
+	var tone: Color = [Color(0.80, 0.78, 0.72), Color(0.72, 0.73, 0.74), Color(0.72, 0.55, 0.45), Color(0.84, 0.77, 0.62), Color(0.78, 0.76, 0.70)][vi]
+	var double_door: bool = vi == 2
+	var wide_shop: bool = vi == 3
+	var h: float = 3.6 + float(floors) * 2.7
 	var tint := Color(String(c["col"])).darkened(0.35)
 	var wall := plaster.duplicate() as StandardMaterial3D
-	wall.albedo_color = Color(0.80, 0.78, 0.72).lerp(tint, 0.22)
-	boxm(node, Vector3(0, 5.2, 0), Vector3(8.0, 10.4, 4.2), wall)
-	box(node, Vector3(0, 10.5, 0), Vector3(8.2, 0.3, 4.4), Color("#c9c1ae"), false)
+	wall.albedo_color = tone.lerp(tint, 0.18)
+	boxm(node, Vector3(0, h * 0.5, 0), Vector3(bw, h, 4.2), wall)
+	box(node, Vector3(0, h + 0.15, 0), Vector3(bw + 0.2, 0.3, 4.4), Color("#c9c1ae"), false)
 	# واجهة زجاج
-	boxm(node, Vector3(0, 4.3, 2.14), Vector3(7.6, 7.4, 0.1), glass, false)
-	for gy in 4:
-		box(node, Vector3(0, 1.6 + gy * 1.9, 2.20), Vector3(7.6, 0.1, 0.06), Color("#cfdbe0"), false)
-	for gx in 3:
-		box(node, Vector3(-1.9 + gx * 1.9, 4.3, 2.20), Vector3(0.1, 7.4, 0.06), Color("#cfdbe0"), false)
+	boxm(node, Vector3(0, 4.3, 2.14), Vector3(bw - 0.4, h - 3.0, 0.1), glass, false)
+	for gy in floors:
+		box(node, Vector3(0, 1.6 + float(gy) * 2.7, 2.20), Vector3(bw - 0.4, 0.1, 0.06), Color("#cfdbe0"), false)
+	var cols: int = 4 if bw > 9.0 else 3
+	for gx in cols - 1:
+		var gxp: float = -bw * 0.5 + 0.4 + float(gx + 1) * ((bw - 0.8) / float(cols))
+		box(node, Vector3(gxp, 4.3 + float(floors - 3) * 1.35, 2.20), Vector3(0.1, h - 3.0, 0.06), Color("#cfdbe0"), false)
 	# واجهة محل زجاج في الدور الأرضي (يمين وشمال الباب)
-	for side_x in [-2.35, 2.35]:
-		boxm(node, Vector3(side_x, 1.55, 2.18), Vector3(2.6, 2.1, 0.08), shop_glass, false)
-		box(node, Vector3(side_x, 0.46, 2.20), Vector3(2.7, 0.18, 0.14), Color("#3a4249"), false)
-		box(node, Vector3(side_x, 2.62, 2.20), Vector3(2.7, 0.16, 0.14), Color("#3a4249"), false)
+	var shop_off: float = bw * 0.5 - 1.45
+	var shop_w: float = 2.6 if not wide_shop else 3.4
+	for side_x in [-shop_off, shop_off]:
+		boxm(node, Vector3(side_x, 1.55, 2.18), Vector3(shop_w, 2.1, 0.08), shop_glass, false)
+		box(node, Vector3(side_x, 0.46, 2.20), Vector3(shop_w + 0.1, 0.18, 0.14), Color("#3a4249"), false)
+		box(node, Vector3(side_x, 2.62, 2.20), Vector3(shop_w + 0.1, 0.16, 0.14), Color("#3a4249"), false)
 		box(node, Vector3(side_x, 1.55, 2.20), Vector3(0.1, 2.1, 0.1), Color("#3a4249"), false)
-	# مدخل: باب غامق + مظلة بلون الشركة + رصيف
-	box(node, Vector3(0, 1.25, 2.26), Vector3(2.2, 2.5, 0.16), Color("#243039"))
-	box(node, Vector3(-0.45, 1.2, 2.34), Vector3(0.1, 2.3, 0.06), Color("#8a939c"), false)
-	box(node, Vector3(0, 0.06, 2.85), Vector3(3.2, 0.12, 1.2), Color("#8f8574"), false)
-	# مظلة بسماكة وميل وظل تحتها
-	var awn := box(node, Vector3(0, 3.0, 2.48), Vector3(2.8, 0.18, 0.7), Color(String(c["col"])).darkened(0.30))
-	awn.rotation.x = -0.16
-	box(node, Vector3(0, 2.86, 2.32), Vector3(2.8, 0.10, 0.5), Color(0, 0, 0, 0.5), false)
-	box(node, Vector3(0, 2.86, 2.82), Vector3(2.8, 0.24, 0.10), Color(String(c["col"])).darkened(0.45), false)
+	# مدخل: باب غامق (أو بابين) + رصيف
+	if double_door:
+		for dx in [-1.15, 1.15]:
+			box(node, Vector3(dx, 1.25, 2.26), Vector3(1.9, 2.5, 0.16), Color("#243039"))
+			box(node, Vector3(dx - 0.4, 1.2, 2.34), Vector3(0.1, 2.3, 0.06), Color("#8a939c"), false)
+	else:
+		box(node, Vector3(0, 1.25, 2.26), Vector3(2.2, 2.5, 0.16), Color("#243039"))
+		box(node, Vector3(-0.45, 1.2, 2.34), Vector3(0.1, 2.3, 0.06), Color("#8a939c"), false)
+	box(node, Vector3(0, 0.06, 2.85), Vector3(bw * 0.5, 0.12, 1.2), Color("#8f8574"), false)
+	# مظلة بسماكة وعمق وستارة قدام — متغطية على عرض المدخل كله
+	var awn_w: float = bw - 1.0
+	var awn := box(node, Vector3(0, 3.02, 2.42), Vector3(awn_w, 0.20, 0.70), Color(String(c["col"])).darkened(0.30))
+	awn.rotation.x = -0.14
+	box(node, Vector3(0, 2.88, 2.22), Vector3(awn_w, 0.10, 0.55), Color(0, 0, 0, 0.5), false)
+	box(node, Vector3(0, 2.80, 2.78), Vector3(awn_w, 0.26, 0.10), Color(String(c["col"])).darkened(0.45), false)
 	# لافتة على وش المبنى فوق الباب
 	box(node, Vector3(0, 3.95, 2.27), Vector3(4.5, 1.1, 0.18), Color("#1b2a4a"))
 	box(node, Vector3(0, 3.95, 2.16), Vector3(4.64, 1.22, 0.06), Color("#0d1526"), false)
@@ -2215,8 +2233,8 @@ func _build_company_facade(c: Dictionary, pos: Vector3, yaw: float, plaster: Mat
 	node.add_child(mark)
 	# تصادم: مربع محوره الشارع، بمقاسات مبدّلة لو المبنى متلفّف ٩٠°
 	var along_x: bool = absf(sin(yaw)) < 0.5
-	var csize := Vector3(8.0, 10.4, 4.2) if along_x else Vector3(4.2, 10.4, 8.0)
-	_asset_collision(node.position + Vector3(0, 5.2, 0), csize)
+	var csize := Vector3(bw, h, 4.2) if along_x else Vector3(4.2, h, bw)
+	_asset_collision(node.position + Vector3(0, h * 0.5, 0), csize)
 
 func _build_street() -> void:
 	world = Node3D.new()
@@ -2464,6 +2482,7 @@ func _build_street() -> void:
 	_street_entry(Vector3(10.90, 0, -4.29), 2.44, 2.65, Color("#526455"), true)
 	# الشارع بقى ممتد، فآخر الطريق بيتقفل بواجهتين على الطرفين
 	_build_corridor(windows, window_box)
+	_build_street_end()
 	var window_mesh := MeshInstance3D.new()
 	window_mesh.mesh = windows.commit()
 	var window_mat := StandardMaterial3D.new()
@@ -2503,6 +2522,37 @@ func _build_street() -> void:
 	cyl(world, Vector3(8.7, 0.4, -2.6), 0.28, 0.8, Color("#5d7f8c"))
 
 # ============ امتداد الشارع: عمارات على الجانبين لمسافة السواقة ============
+# آخر الشارع: صف مباني قاطع + سور وشجر — عشان الشارع ميكملش في الفراغ
+func _build_street_end() -> void:
+	var tones := [Color("#c2a189"), Color("#93a89b"), Color("#b6a184"), Color("#cfc3a4"), Color("#a7b0a0"), Color("#b0715c")]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7712
+	for i in 7:
+		var bx: float = 184.0 + float(i) * 11.0
+		var bh: float = rng.randf_range(9.0, 17.0)
+		var bz: float = -14.0 + float(i % 3) * 3.0
+		var m := StandardMaterial3D.new()
+		m.albedo_color = tones[i % tones.size()]
+		m.roughness = 0.92
+		boxm(world, Vector3(bx, bh * 0.5, bz), Vector3(10.0, bh, 9.0), m)
+		box(world, Vector3(bx, bh + 0.2, bz), Vector3(10.3, 0.4, 9.3), tones[i % tones.size()].darkened(0.2), false)
+	var wall_m := StandardMaterial3D.new()
+	wall_m.albedo_color = Color("#b9ac95")
+	wall_m.roughness = 0.9
+	boxm(world, Vector3(178.5, 1.0, 2.0), Vector3(0.5, 2.0, 30.0), wall_m)
+	box(world, Vector3(178.5, 2.1, 2.0), Vector3(0.7, 0.2, 30.2), Color("#8f8574"), false)
+	for j in 6:
+		var tz: float = -10.0 + float(j) * 4.6
+		box(world, Vector3(176.5, 1.1, tz), Vector3(0.3, 2.2, 0.3), Color("#6b4a30"), false)
+		var crown := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 1.5
+		sm.height = 2.6
+		crown.mesh = sm
+		crown.material_override = _mat(Color("#3f6f3a"), false)
+		crown.position = Vector3(176.5, 2.9, tz)
+		world.add_child(crown)
+
 func _build_corridor(windows: SurfaceTool, window_box: Array) -> void:
 	var brick := _street_surface(preload("res://assets/street/brick.png"), 0.88, 0.92)
 	var plaster := _street_surface(preload("res://assets/street/plaster.png"), 0.50, 0.9)
@@ -2529,7 +2579,7 @@ func _build_corridor(windows: SurfaceTool, window_box: Array) -> void:
 		var face: float = z + (2.25 if side < 0.0 else -2.25)
 		var win_side: float = 1.0 if side < 0.0 else -1.0
 		var x := -116.0
-		while x < 116.0:
+		while x < 172.0:
 			var w: float = rng.randf_range(8.5, 15.5)
 			var h: float = rng.randf_range(7.4, 14.6)
 			var cx: float = x + w * 0.5
