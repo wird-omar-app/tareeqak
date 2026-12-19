@@ -2362,6 +2362,20 @@ func _build_home_exterior() -> void:
 	sun2.shadow_enabled = false
 	world.add_child(sun2)
 
+func _home_prop(nm: String, pos: Vector3, rot_y := 0.0) -> void:
+	if not _prop_cache.has(nm):
+		_prop_cache[nm] = load("res://assets/models/%s.glb" % nm)
+	var ps: PackedScene = _prop_cache[nm]
+	if ps == null:
+		return
+	var n: Node3D = ps.instantiate()
+	n.position = pos
+	n.rotation.y = rot_y
+	if world != null:
+		world.add_child(n)
+	for mi in n.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+
 func _build_home() -> void:
 	world = Node3D.new()
 	world.name = "Home"
@@ -2557,6 +2571,10 @@ func _build_home() -> void:
 	ball.material_override = _mat(Color("#d06a3f"))
 	ball.position = Vector3(-2.85, 0.81, 1.05)
 	world.add_child(ball)
+	# لابتوب حقيقي على المكتب + رصة كتب (أصول agent-01MA4CM6JCJWCPQ60Z9V1903P7)
+	_home_prop("laptop", Vector3(-2.80, 0.775, 0.16), PI * 0.5)
+	_home_prop("books", Vector3(-2.86, 0.775, 0.72), PI * 0.5)
+	_home_prop("office_chair", Vector3(-2.20, 0.0, 0.16), -PI * 0.5)
 	# نبات على طرف المكتب
 	_plant(Vector3(-3.06, 0.755, 0.99), 0.62)
 	# كرسي مكتب
@@ -3794,7 +3812,34 @@ func _mat_plain(col: Color, unshaded := false) -> StandardMaterial3D:
 	return m
 
 # مظلة شرايط مخططة: شرايط مايلة، وحدّ خارجي متكرّم
+var _prop_cache := {}
+
+func _prop_put(nm: String, pos: Vector3, rot_y := 0.0, scl := 1.0) -> Node3D:
+	if not _prop_cache.has(nm):
+		_prop_cache[nm] = load("res://assets/models/%s.glb" % nm)
+	var ps: PackedScene = _prop_cache[nm]
+	if ps == null:
+		return null
+	var n: Node3D = ps.instantiate()
+	n.set_meta("dynamic", true)
+	n.position = pos
+	n.rotation.y = rot_y
+	if not is_equal_approx(scl, 1.0):
+		n.scale = Vector3.ONE * scl
+	world.add_child(n)
+	for mi in n.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	return n
+
 func _awning(x: float, y: float, z: float, w: float, c1: Color, c2: Color, side := 1.0) -> void:
+	var aw_n := maxi(1, int(round(w / 2.30)))
+	var aw_sw: float = w / float(aw_n)
+	for ai in aw_n:
+		var ax: float = x - w * 0.5 + aw_sw * (float(ai) + 0.5)
+		if _prop_put("awning", Vector3(ax, 0.16, z + side * 0.62), 0.0 if side > 0 else PI) != null:
+			continue
+		break
+	return
 	var n := int(round(w / 0.34))
 	if n < 3:
 		n = 3
@@ -3829,6 +3874,8 @@ func _shop_board(x: float, y: float, z: float, w: float, title: String, col: Col
 
 # تكييف على الحيطة: جسم بفتحات وشبكة وخرطوم
 func _ac_unit(pos: Vector3, side := 1.0) -> void:
+	if _prop_put("ac_unit", Vector3(pos.x, pos.y, pos.z + side * 0.16), 0.0 if side > 0 else PI) != null:
+		return
 	box(world, Vector3(pos.x, pos.y, pos.z + side * 0.20), Vector3(0.86, 0.56, 0.40), Color("#dcd9d0"), false)
 	box(world, Vector3(pos.x, pos.y, pos.z + side * 0.41), Vector3(0.74, 0.44, 0.03), Color("#c3c0b6"), false)
 	for i in 4:
@@ -3848,6 +3895,8 @@ func _laundry(x: float, y: float, z: float, w: float) -> void:
 		box(world, Vector3(cx, y - h * 0.30, z + 0.03), Vector3(0.26, 0.05, 0.015), c.darkened(0.18), false)
 
 func _crate(pos: Vector3, col: Color, rot := Vector3.ZERO) -> void:
+	if _prop_put("carton", pos, rot.y) != null:
+		return
 	box(world, pos, Vector3(0.52, 0.34, 0.36), col, false, false, rot)
 	box(world, pos + Vector3(0, 0.01, 0), Vector3(0.545, 0.06, 0.385), col.darkened(0.22), false, false, rot)
 	for sx in [-0.14, 0.14]:
@@ -3858,6 +3907,8 @@ func _jar(pos: Vector3, col: Color, h := 0.26) -> void:
 	cyl(world, pos + Vector3(0, h + 0.03, 0), 0.045, 0.06, Color("#8d6a3f"))
 
 func _gas_cylinder(pos: Vector3) -> void:
+	if _prop_put("gas_cylinder", pos) != null:
+		return
 	cyl(world, pos + Vector3(0, 0.32, 0), 0.17, 0.64, Color("#2f6fc4"))
 	var cap := _sm()
 	var mi := MeshInstance3D.new()
@@ -3870,6 +3921,8 @@ func _gas_cylinder(pos: Vector3) -> void:
 	cyl(world, pos + Vector3(0, 0.78, 0), 0.075, 0.035, Color("#4a4f55"))
 
 func _plant_pot(pos: Vector3) -> void:
+	if _prop_put("planter", pos) != null:
+		return
 	cyl(world, pos + Vector3(0, 0.15, 0), 0.17, 0.30, Color("#a9603f"))
 	cyl(world, pos + Vector3(0, 0.31, 0), 0.19, 0.04, Color("#8d4c31"))
 	var m := _sm()
@@ -3884,6 +3937,8 @@ func _plant_pot(pos: Vector3) -> void:
 		world.add_child(mi)
 
 func _wood_chair(pos: Vector3, rot_y := 0.0) -> void:
+	if _prop_put("chair_wood", pos, rot_y) != null:
+		return
 	var b := Basis(Vector3.UP, rot_y)
 	box(world, pos + b * Vector3(0, 0.44, 0), Vector3(0.40, 0.05, 0.40), Color("#8b6134"), false, false, Vector3(0, rot_y, 0))
 	for sx in [-1.0, 1.0]:
