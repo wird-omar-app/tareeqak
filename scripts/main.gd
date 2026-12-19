@@ -834,6 +834,8 @@ var fade_lbl: Label
 var fade_timer: Timer
 var hud_root: Control
 var fade_stuck_t := 0.0
+var perf_big: PanelContainer = null
+var perf_big_lbl: Label = null
 var _fade_tw: Tween = null
 
 func _build_start() -> void:
@@ -8038,6 +8040,36 @@ func _build_hud() -> void:
 
 	# إرشاد التفاعل
 	lbl_prompt = _label(root, "", font_m, 20, Color("#f6f0e4"), Vector2(0, 0), Vector2(600, 34), true, HORIZONTAL_ALIGNMENT_CENTER)
+
+	# ===== عدّاد كبير مقروء: fps + draw calls (مين ١٩ ديسمبر ٣:٠٩م) =====
+	perf_big = PanelContainer.new()
+	var pbs := StyleBoxFlat.new()
+	pbs.bg_color = Color(0.03, 0.06, 0.10, 0.86)
+	pbs.set_corner_radius_all(12)
+	pbs.set_content_margin_all(10)
+	pbs.border_color = Color(1, 0.79, 0.25, 0.55)
+	pbs.set_border_width_all(2)
+	perf_big.add_theme_stylebox_override("panel", pbs)
+	perf_big.anchor_left = 0.0
+	perf_big.anchor_right = 0.0
+	perf_big.anchor_top = 0.0
+	perf_big.anchor_bottom = 0.0
+	perf_big.offset_left = 24
+	perf_big.offset_right = 300
+	perf_big.offset_top = 424
+	perf_big.offset_bottom = 486
+	perf_big.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	perf_big.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(perf_big)
+	perf_big_lbl = Label.new()
+	perf_big_lbl.text = "-- fps"
+	perf_big_lbl.add_theme_font_override("font", font_b)
+	perf_big_lbl.add_theme_font_size_override("font_size", 30)
+	perf_big_lbl.add_theme_color_override("font_color", Color("#9fe8ff"))
+	perf_big_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	perf_big_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	perf_big_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	perf_big.add_child(perf_big_lbl)
 
 	# ===== عدّاد FPS + لوج أداء (طلب أومر ١٩ ديسمبر) — دوس عليه يختفي/يظهر =====
 	fps_panel = PanelContainer.new()
