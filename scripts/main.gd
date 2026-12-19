@@ -7500,7 +7500,7 @@ func _perf_tick(delta: float) -> void:
 		fps_label.text = "v%s · %d fps · %d dc · w%dx%d · v%dx%d" % [
 			APP_VER, Engine.get_frames_per_second(), perf_dc, wsz.x, wsz.y, int(vsz.x), int(vsz.y)]
 	if perf_big_lbl:
-		perf_big_lbl.text = "%d fps\n%d dc" % [Engine.get_frames_per_second(), perf_dc]
+		perf_big_lbl.text = "%d fps\n%d k prims" % [Engine.get_frames_per_second(), int(perf_prim / 1000)]
 	if perf_file == null:
 		perf_file = FileAccess.open("user://perf.log", FileAccess.WRITE)
 	if perf_file:
