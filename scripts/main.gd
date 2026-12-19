@@ -109,6 +109,12 @@ var ap_pitch_target := -0.04
 var ap_steps := []
 
 func _ready() -> void:
+	_log("BOOT ver=%s win=%s vp=%s screen=%s scale=%.2f dpi=%.1f renderer=%s" % [
+		APP_VER, DisplayServer.window_get_size(), get_viewport().get_visible_rect().size,
+		DisplayServer.screen_get_size(), DisplayServer.screen_get_scale(),
+		DisplayServer.screen_get_dpi(), ProjectSettings.get_setting("rendering/renderer/rendering_method", "?")])
+	_wd("ready:start")
+	get_viewport().size_changed.connect(_on_viewport_resized)
 	_fill_company_sites()
 	if "--autopilot" in OS.get_cmdline_user_args():
 		autopilot = true
@@ -125,11 +131,42 @@ func _ready() -> void:
 	sfx.setup()
 	_build_start()
 	_apply_graphics_quality()
+	_wd("ready:done")
 	if autopilot or "--no-splash" in OS.get_cmdline_user_args():
 		_dismiss_start(true)
 	_setup_targets()
 	if autopilot:
 		_setup_autopilot()
+
+# ============ لوج على الجهاز + watchdog ============
+# كل خطوة مهمة بتتكتب في user://perf.log أول ما تحصل. لو اللعبة علّقت،
+# آخر سطر في اللوج بيقول آخر خطوة وصلها الكود بالظبط.
+const APP_VER := "1.47"
+
+func _log(msg: String) -> void:
+	var line := "%s | %s" % [Time.get_datetime_string_from_system(false, true), msg]
+	print("[log] ", line)
+	var f := FileAccess.open("user://perf.log", FileAccess.READ_WRITE)
+	if f == null:
+		f = FileAccess.open("user://perf.log", FileAccess.WRITE)
+	if f == null:
+		return
+	f.seek_end()
+	f.store_line(line)
+	f.flush()
+	f.close()
+
+var _wd_last := ""
+func _wd(step: String) -> void:
+	if step == _wd_last:
+		return
+	_wd_last = step
+	_log("STEP " + step)
+
+func _on_viewport_resized() -> void:
+	var vp := get_viewport().get_visible_rect().size
+	_log("RESIZE win=%s vp=%s" % [DisplayServer.window_get_size(), vp])
+	_layout_spec_cards()
 
 func _load_fonts() -> void:
 	font_r = load("res://assets/fonts/NotoSansArabic-Regular.ttf")
@@ -511,10 +548,12 @@ func _build_sky() -> void:
 	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_BG
-	env.ambient_light_color = Color("#e9e3d8")
-	env.ambient_light_sky_contribution = 0.34
-	env.ambient_light_energy = 0.42
+	# الضوء المحيط لونه ثابت (مش معتمد على السما): لو توليد السما فشل على تليفون،
+	# الشارع كان بيبقى أسود. اللون بيتغيّر مع الوقت في _apply_time_of_day.
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("#dfe7ef")
+	env.ambient_light_sky_contribution = 0.0
+	env.ambient_light_energy = 0.62
 	# ضباب بلون الأرضية عشان الأفق ميبقاش خط فاصل
 	env.fog_enabled = true
 	env.fog_light_color = Color("#b6a996")
@@ -584,6 +623,8 @@ func _apply_time_of_day(force := false) -> void:
 		# ليل: قمر بارد وخفيف
 		daylight.light_color = Color("#9fb6d8")
 		daylight.light_energy = 0.18
+		env_ref.ambient_light_color = Color("#2e3a4e")
+		env_ref.ambient_light_energy = 0.30
 		sky_mat.sky_top_color = Color("#111c2e")
 		sky_mat.sky_horizon_color = Color("#2b3a4d")
 		sky_mat.ground_horizon_color = Color("#3a4149")
@@ -595,7 +636,9 @@ func _apply_time_of_day(force := false) -> void:
 		if t > 0.78:
 			base_c = base_c.lerp(dusk, (t - 0.78) / 0.22)
 		daylight.light_color = base_c
-		daylight.light_energy = lerp(0.7, 1.3, e01)
+		daylight.light_energy = lerp(0.7, 1.3, e01) * (1.25 if location == "street" else 1.0)
+		env_ref.ambient_light_color = Color("#cfd9e4").lerp(Color("#eef3f8"), e01)
+		env_ref.ambient_light_energy = (0.72 if location == "street" else 0.5)
 		var top := Color("#3f74ac").lerp(Color("#5d8fc4"), e01)
 		var hor := Color("#e9c8a4").lerp(Color("#d3e2ec"), e01)
 		if t > 0.8:
@@ -623,6 +666,10 @@ const SPECS := [
 
 var spec_grid: Control
 var id_stage: Control
+var spec_cards: Array = []
+var spec_head: Array = []
+var spec_foot: Label
+var fade_lbl: Label
 
 func _build_start() -> void:
 	start_layer = CanvasLayer.new()
@@ -652,9 +699,11 @@ func _build_start() -> void:
 	logo.size = Vector2(96, 96)
 	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	start_root.add_child(logo)
-	var t1 := _label(start_root, "Simulator : Programming Life", font_b, 36, Color("#ffc940"), Vector2(0, 6), Vector2(1280, 44), true, HORIZONTAL_ALIGNMENT_CENTER)
-	var t1b := _label(start_root, "حياة مبرمج", font_b, 20, Color("#e8eef8"), Vector2(0, 50), Vector2(1280, 26), true, HORIZONTAL_ALIGNMENT_CENTER)
-	_label(start_root, "اختار تخصصك — ده اللي هيحدد شغلك وشركاتك", font_r, 16, Color("#9fb3c8"), Vector2(0, 84), Vector2(1280, 26), true, HORIZONTAL_ALIGNMENT_CENTER)
+	var vw0: float = get_viewport().get_visible_rect().size.x
+	var t1 := _label(start_root, "Simulator : Programming Life", font_b, 36, Color("#ffc940"), Vector2(0, 6), Vector2(vw0, 44), true, HORIZONTAL_ALIGNMENT_CENTER)
+	var t1b := _label(start_root, "حياة مبرمج", font_b, 20, Color("#e8eef8"), Vector2(0, 50), Vector2(vw0, 26), true, HORIZONTAL_ALIGNMENT_CENTER)
+	var t1c := _label(start_root, "اختار تخصصك — ده اللي هيحدد شغلك وشركاتك", font_r, 16, Color("#9fb3c8"), Vector2(0, 84), Vector2(vw0, 26), true, HORIZONTAL_ALIGNMENT_CENTER)
+	spec_head = [t1, t1b, t1c]
 
 	spec_grid = Control.new()
 	spec_grid.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -665,8 +714,6 @@ func _build_start() -> void:
 	var ch := 208.0
 	for i in SPECS.size():
 		var sp: Dictionary = SPECS[i]
-		var col_i := 4 - (i % 5)
-		var row_i := i / 5
 		var card := Button.new()
 		var cn := _panel_style(Color("#1d3050"), 18, Color(1, 1, 1, 0.20))
 		cn.shadow_color = Color(0, 0, 0, 0.45)
@@ -680,8 +727,8 @@ func _build_start() -> void:
 		card.add_theme_stylebox_override("normal", cn)
 		card.add_theme_stylebox_override("hover", chv)
 		card.add_theme_stylebox_override("pressed", cpr)
-		card.position = Vector2(30 + col_i * (cw + 12), 128 + row_i * (ch + 14))
 		card.size = Vector2(cw, ch)
+		spec_cards.append(card)
 		var cgrad := TextureRect.new()
 		cgrad.texture = _rounded_grad_tex(int(cw) - 4, int(ch) - 4, 16, Color("#24406b"), Color("#101b2e"))
 		cgrad.position = Vector2(2, 2)
@@ -716,7 +763,38 @@ func _build_start() -> void:
 		_label(card, String(sp["tools"]), font_r, 13, Color("#8fa2bd"), Vector2(8, 148), Vector2(cw - 16, 22), true, HORIZONTAL_ALIGNMENT_RIGHT)
 		_label(card, "المهام: " + String(sp["tasks"]), font_r, 1, Color(0, 0, 0, 0), Vector2(0, 0), Vector2(1, 1), true, HORIZONTAL_ALIGNMENT_RIGHT)
 
-	_label(start_root, "التخصص بيحدد مهامك وشركاتك — بس تقدر تتعلم تخصص تاني بعدين", font_r, 15, Color("#8fa2bd"), Vector2(0, 660), Vector2(1280, 24), true, HORIZONTAL_ALIGNMENT_CENTER)
+	spec_foot = _label(start_root, "التخصص بيحدد مهامك وشركاتك — بس تقدر تتعلم تخصص تاني بعدين", font_r, 15, Color("#8fa2bd"), Vector2(0, 660), Vector2(vw0, 24), true, HORIZONTAL_ALIGNMENT_CENTER)
+	_layout_spec_cards()
+
+# شبكة التخصصات بتتحسب من مقاس الشاشة الحقيقي (مش ١٢٨٠ ثابتة) وبتتوسّط
+func _layout_spec_cards() -> void:
+	if spec_cards.is_empty():
+		return
+	var vp := get_viewport().get_visible_rect().size
+	var cw := 236.0
+	var ch := 208.0
+	var gap := 12.0
+	var cols := clampi(int((vp.x - 24.0) / (cw + gap)), 1, 5)
+	var rows := int(ceil(float(spec_cards.size()) / float(cols)))
+	var total_w := float(cols) * cw + float(cols - 1) * gap
+	var x0 := (vp.x - total_w) * 0.5
+	var top := 128.0
+	var grid_h := float(rows) * ch + float(rows - 1) * 14.0
+	if top + grid_h > vp.y - 56.0:
+		top = maxf(100.0, (vp.y - grid_h) * 0.5)
+	for i in spec_cards.size():
+		var c := spec_cards[i] as Control
+		var col_i := i % cols
+		var row_i := i / cols
+		c.position = Vector2(x0 + float(cols - 1 - col_i) * (cw + gap), top + float(row_i) * (ch + 14.0))
+	for l in spec_head:
+		var lb := l as Control
+		lb.position.x = 0.0
+		lb.size.x = vp.x
+	if spec_foot != null:
+		spec_foot.position = Vector2(0, minf(vp.y - 34.0, top + grid_h + 16.0))
+		spec_foot.size.x = vp.x
+	_log("LAYOUT vp=%s cols=%d rows=%d" % [vp, cols, rows])
 
 func _pick_spec(id: String) -> void:
 	for sp in SPECS:
@@ -1613,7 +1691,7 @@ func _apply_graphics_quality() -> void:
 	match graphics_quality:
 		2:
 			env_ref.background_mode = Environment.BG_SKY
-			env_ref.ambient_light_source = Environment.AMBIENT_SOURCE_BG
+			env_ref.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 			env_ref.glow_enabled = true
 			env_ref.glow_bloom = 0.03
 			sky_mat.sky_energy_multiplier = 1.0
@@ -1624,7 +1702,7 @@ func _apply_graphics_quality() -> void:
 			daylight.directional_shadow_max_distance = 28.0
 		1:
 			env_ref.background_mode = Environment.BG_SKY
-			env_ref.ambient_light_source = Environment.AMBIENT_SOURCE_BG
+			env_ref.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 			env_ref.glow_enabled = false
 			sky_mat.sky_energy_multiplier = 0.92
 			sky_mat.sun_angle_max = 3.0
@@ -1636,8 +1714,8 @@ func _apply_graphics_quality() -> void:
 			env_ref.background_mode = Environment.BG_COLOR
 			env_ref.background_color = Color("#a9c6da")
 			env_ref.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-			env_ref.ambient_light_color = Color("#d9d2c4")
-			env_ref.ambient_light_energy = 0.32
+			env_ref.ambient_light_color = Color("#dfe7ef")
+			env_ref.ambient_light_energy = 0.62
 			env_ref.glow_enabled = false
 			sky_mat.sky_energy_multiplier = 1.0
 			daylight.light_angular_distance = 0.0
@@ -1704,50 +1782,77 @@ func _home_details() -> void:
 	world.add_child(mi)
 
 # ============ شخصيات rigged جاهزة ============
-# وش من غير ملامح (طلب أومر ١٩ ديسمبر): بنستبدل ماتيريال العين/الحاجب/الشنب/البق بماتيريال الجلد
+const SKIN_TONE := Color("#c99a72")
+
+# وش من غير ملامح (طلب أومر ١٩ ديسمبر): الجلد لون مسطح من غير تكستشر (فلا عينين ولا بق مرسومين)،
+# وأي سيرفس صغيرة جوه الراس (عين/حاجب/شنب) بتاخد لون الجلد برضه.
+# مش بنعتمد على اسم الماتيريال: worker شعره اسمه "Eyebrows" وwoman_formal شعرها اسمه "Red".
+# ولو الراس عليها كاسكيت/طاقية، الشعر بيتخبّى (الكاسكيت مغطيه أصلاً) — ده بيشيل حواجب worker
+# اللي كانت مرسومة جوه نفس سيرفس الشعر.
 func _blank_face(root: Node3D) -> void:
-	var kill := ["eye", "eyebrow", "brow", "moustache", "mustache", "mouth", "beard", "lash", "teeth"]
-	var skin_flat: Array = []
-	var targets: Array = []
 	for mi in root.find_children("*", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
 		if m.mesh == null:
 			continue
+		var is_head := String(m.name).to_lower().contains("head")
+		var head_diag: float = m.mesh.get_aabb().size.length()
+		var skin_box := AABB()
+		var have_skin := false
+		var hat := -1
+		if is_head:
+			for si in m.mesh.get_surface_count():
+				var mt := m.mesh.surface_get_material(si)
+				if mt != null and String(mt.resource_name).to_lower().begins_with("skin") and not have_skin:
+					skin_box = _surface_aabb(m.mesh, si)
+					have_skin = true
+			if have_skin:
+				var best_y := -999.0
+				for si in m.mesh.get_surface_count():
+					var mt2 := m.mesh.surface_get_material(si)
+					if mt2 == null or String(mt2.resource_name).to_lower().begins_with("skin"):
+						continue
+					var sb2 := _surface_aabb(m.mesh, si)
+					var cy := sb2.get_center().y
+					if cy > best_y and sb2.size.x >= skin_box.size.x * 0.95 and sb2.size.z >= skin_box.size.z * 0.90 and cy > skin_box.get_center().y:
+						best_y = cy
+						hat = si
 		for si in m.mesh.get_surface_count():
 			var mat := m.mesh.surface_get_material(si)
 			if mat == null:
 				continue
 			var nm := String(mat.resource_name).to_lower()
-			if nm.begins_with("skin"):
-				skin_flat.append([m, si, mat])
-				continue
-			for k in kill:
-				if nm.contains(k):
-					targets.append([m, si])
-					break
-	# الجلد بيبقى لون مسطح من غير تكستشر — عشان العينين والحواجب المرسومة في التكستشر تختفي
-	for e in skin_flat:
-		var src := e[2] as StandardMaterial3D
-		var col := Color("#c99a72")
-		if src != null and src.albedo_color != Color.WHITE and src.albedo_color.a > 0.5:
-			col = src.albedo_color
-		var sm := StandardMaterial3D.new()
-		sm.albedo_color = col
-		sm.roughness = 0.88
-		sm.metallic = 0.0
-		sm.cull_mode = BaseMaterial3D.CULL_DISABLED
-		sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		(e[0] as MeshInstance3D).set_surface_override_material(int(e[1]), sm)
-		if targets.is_empty():
-			pass
-	for t in targets:
-		var col2 := Color("#c99a72")
-		var sm2 := StandardMaterial3D.new()
-		sm2.albedo_color = col2
-		sm2.roughness = 0.88
-		sm2.cull_mode = BaseMaterial3D.CULL_DISABLED
-		sm2.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		(t[0] as MeshInstance3D).set_surface_override_material(int(t[1]), sm2)
+			var skin := nm.begins_with("skin")
+			if not skin and is_head and head_diag > 0.01 and si != hat:
+				var sb := _surface_aabb(m.mesh, si)
+				skin = sb.size.length() < head_diag * 0.45
+			if skin:
+				var sm := StandardMaterial3D.new()
+				sm.albedo_color = SKIN_TONE
+				sm.roughness = 0.88
+				sm.metallic = 0.0
+				sm.cull_mode = BaseMaterial3D.CULL_DISABLED
+				sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				m.set_surface_override_material(si, sm)
+			elif hat >= 0 and si != hat:
+				# شعر تحت الكاسكيت → مخفي
+				var hm := StandardMaterial3D.new()
+				hm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				hm.albedo_color = Color(0, 0, 0, 0)
+				hm.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+				hm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				m.set_surface_override_material(si, hm)
+
+func _surface_aabb(mesh: Mesh, si: int) -> AABB:
+	var arr: Array = mesh.surface_get_arrays(si)
+	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	if v.size() == 0:
+		return AABB()
+	var lo := v[0]
+	var hi := v[0]
+	for p in v:
+		lo = lo.min(p)
+		hi = hi.max(p)
+	return AABB(lo, hi - lo)
 
 func _build_rigged(path: String, pos: Vector3, face_y: float, height: float, anim: String, tint: Color = Color.WHITE) -> Node3D:
 	var ps := load(path) as PackedScene
@@ -3403,11 +3508,19 @@ func _go_to(loc: String) -> void:
 	if controls_locked or loc == location:
 		return
 	controls_locked = true
+	_log("GO -> " + loc)
+	_wd("go:" + loc + ":fade")
+	if fade_lbl:
+		fade_lbl.text = "بيتحمّل…"
+		fade_lbl.visible = true
 	if sfx:
 		sfx.play_door()
 	var tw := create_tween()
 	tw.tween_property(fade_rect, "color:a", 1.0, 0.3)
 	await get_tree().create_timer(0.36).timeout
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_wd("go:" + loc + ":free")
 	if world:
 		world.queue_free()
 		world = null
@@ -3421,6 +3534,7 @@ func _go_to(loc: String) -> void:
 	mugger = null
 	refl_probe = null
 	ceil_mi = null
+	_wd("go:" + loc + ":build")
 	location = loc
 	npcs.clear()
 	daylight.visible = loc != "home" and loc != "shop"
@@ -3463,11 +3577,14 @@ func _go_to(loc: String) -> void:
 	player.rotation.y = yaw
 	ap_yaw_target = yaw
 	ap_pitch_target = pitch
+	_wd("go:" + loc + ":built")
 	if sfx:
 		sfx.set_street(loc == "street")
 	_setup_targets()
 	if loc == "street" and _is_night() and int(stats.get("night_day", 0)) != day:
 		_build_npc("karim", Vector3(9.6, 0.0, -1.9), 0.0)
+	if fade_lbl:
+		fade_lbl.visible = false
 	var tw2 := create_tween()
 	tw2.tween_property(fade_rect, "color:a", 0.0, 0.35)
 	controls_locked = false
@@ -7332,6 +7449,11 @@ func _build_hud() -> void:
 	fade_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(fade_rect)
+	fade_lbl = _label(root, "بيتحمّل…", font_b, 26, Color("#ffc940"), Vector2(0, 0), Vector2(600, 40), true, HORIZONTAL_ALIGNMENT_CENTER)
+	fade_lbl.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	fade_lbl.position = Vector2(-300, -20)
+	fade_lbl.size = Vector2(600, 40)
+	fade_lbl.visible = false
 
 func _id_daily_warning() -> void:
 	if int(stats.get("id_warned_day", -1)) == day:
