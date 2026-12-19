@@ -141,7 +141,7 @@ func _ready() -> void:
 # ============ لوج على الجهاز + watchdog ============
 # كل خطوة مهمة بتتكتب في user://perf.log أول ما تحصل. لو اللعبة علّقت،
 # آخر سطر في اللوج بيقول آخر خطوة وصلها الكود بالظبط.
-const APP_VER := "1.55"
+const APP_VER := "1.56"
 
 func _log(msg: String) -> void:
 	var line := "%s | %s" % [Time.get_datetime_string_from_system(false, true), msg]
@@ -2525,6 +2525,9 @@ func _build_home() -> void:
 # ============ نبات حقيقي ولمبة حقيقية ============
 # Fits any replacement sedan GLB to the street: scales by its longest horizontal
 # side, turns that side along the street, sits it on the ground and collides to match.
+	_merge_static(world, "home")
+	_collapse_all(world, "home")
+	_optimize_draw(world, "home")
 	if OS.has_environment("AUDIT"):
 		_audit_overlaps("home")
 
@@ -2564,6 +2567,289 @@ func _place_asset(model: PackedScene, pos: Vector3, dims_scale: Vector3, yaw_rad
 	asset.scale = dims_scale
 	asset.rotation.y = yaw_radians
 	world.add_child(asset)
+
+# ===== دمج الـstatic meshes: كل ميشين بنفس الماتيريال يبقوا ميش واحد =====
+func _mat_key(m: Material) -> String:
+	if m == null:
+		return "none"
+	if not (m is StandardMaterial3D):
+		return str(m.get_instance_id())
+	var sm: StandardMaterial3D = m
+	var tex_id := "0"
+	if sm.albedo_texture != null:
+		tex_id = str(sm.albedo_texture.get_instance_id())
+	return "%s|%s|%.2f|%.2f|%d|%d" % [
+		str(sm.albedo_color), tex_id, sm.roughness, sm.metallic,
+		sm.uv1_scale.x * 100.0, sm.shading_mode]
+
+func _merge_static(root: Node3D, tag := "") -> int:
+	if root == null:
+		return 0
+	var groups := {}
+	var cand: Array = []
+	var stack: Array = [root]
+	while stack.size() > 0:
+		var nn = stack.pop_back()
+		for c in nn.get_children():
+			if c is MeshInstance3D:
+				cand.append(c)
+			elif c is Node3D:
+				if c.has_meta("dynamic") or c.get_script() != null:
+					continue
+				stack.append(c)
+	for c in cand:
+		if c.mesh == null:
+			continue
+		if c.skin != null:
+			continue
+		if c.get_script() != null:
+			continue
+		var mat: Material = c.material_override
+		if mat == null and c.mesh.get_surface_count() > 0:
+			mat = c.mesh.surface_get_material(0)
+		if mat == null:
+			continue
+		if mat is StandardMaterial3D:
+			var sm: StandardMaterial3D = mat
+			# المتيريالات اللي بتتعدل بعد الإنشاء (شاشات/إضاءة/شفافية) مش بتندمج
+			if sm.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or sm.emission_enabled:
+				continue
+		if c.mesh.get_surface_count() != 1:
+			continue
+		var key := _mat_key(mat)
+		if not groups.has(key):
+			groups[key] = []
+		groups[key].append(c)
+	var before := 0
+	var after := 0
+	var flat: Array = []
+	var flat_before := 0
+	for key in groups:
+		var items: Array = groups[key]
+		before += items.size()
+		var m0: Material = items[0].material_override
+		if m0 == null:
+			m0 = items[0].mesh.surface_get_material(0)
+		var uses_vcol := m0 is StandardMaterial3D and (m0 as StandardMaterial3D).vertex_color_use_as_albedo
+		var is_flat := m0 is StandardMaterial3D and (m0 as StandardMaterial3D).albedo_texture == null and not uses_vcol
+		if uses_vcol:
+			after += items.size()
+			continue
+		if is_flat and items.size() >= 1:
+			for it in items:
+				flat.append(it)
+			flat_before += items.size()
+			continue
+		if items.size() < 2:
+			after += items.size()
+			continue
+		var mat: Material = items[0].material_override
+		if mat == null:
+			mat = items[0].mesh.surface_get_material(0)
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var ok := true
+		for mi in items:
+			st.append_from(mi.mesh, 0, mi.global_transform)
+		if not ok:
+			after += items.size()
+			continue
+		var mesh: ArrayMesh = st.commit()
+		if mesh == null:
+			after += items.size()
+			continue
+		mesh.surface_set_material(0, mat)
+		var node := MeshInstance3D.new()
+		node.mesh = mesh
+		node.material_override = mat
+		node.cast_shadow = items[0].cast_shadow
+		root.add_child(node)
+		for mi in items:
+			mi.queue_free()
+		after += 1
+	# دمج كل الألوان المسطحة في ميش واحد بألوان فيرتكس
+	if flat.size() >= 2:
+		var vm := _build_vcol_mesh(flat, root.global_transform.affine_inverse())
+		if vm != null:
+			var vn := MeshInstance3D.new()
+			vn.mesh = vm
+			vn.material_override = _vcol_mat()
+			vn.cast_shadow = flat[0].cast_shadow
+			root.add_child(vn)
+			for it in flat:
+				it.queue_free()
+			after += 1
+		else:
+			after += flat.size()
+	else:
+		after += flat.size()
+	if tag != "":
+		_log("MERGE %s: %d mesh -> %d (flat merged=%d)" % [tag, before, after, flat_before])
+	return before - after
+
+# ===== دمج أبناء أي Node3D (عربيات/مجسمات مركبة) في ميش واحد بألوان فيرتكس =====
+var _vcol_mat_cache: StandardMaterial3D = null
+func _vcol_mat() -> StandardMaterial3D:
+	if _vcol_mat_cache == null:
+		_vcol_mat_cache = StandardMaterial3D.new()
+		_vcol_mat_cache.vertex_color_use_as_albedo = true
+		_vcol_mat_cache.roughness = 0.82
+		_vcol_mat_cache.metallic = 0.0
+	return _vcol_mat_cache
+
+func _build_vcol_mesh(items: Array, inv: Transform3D) -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
+	for mi in items:
+		var arr: Array = mi.mesh.surface_get_arrays(0)
+		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var nrm: PackedVector3Array = arr[Mesh.ARRAY_NORMAL] if arr[Mesh.ARRAY_NORMAL] != null else PackedVector3Array()
+		var uv: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV] if arr[Mesh.ARRAY_TEX_UV] != null else PackedVector2Array()
+		var idc: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+		var xf: Transform3D = inv * mi.global_transform
+		var col := Color(1, 1, 1)
+		if mi.material_override is StandardMaterial3D:
+			col = (mi.material_override as StandardMaterial3D).albedo_color
+		var srccol: PackedColorArray = arr[Mesh.ARRAY_COLOR] if arr[Mesh.ARRAY_COLOR] != null else PackedColorArray()
+		var base := verts.size()
+		for i in v.size():
+			verts.append(xf * v[i])
+			norms.append((xf.basis * nrm[i]).normalized() if nrm.size() > i else Vector3.UP)
+			uvs.append(uv[i] if uv.size() > i else Vector2.ZERO)
+			cols.append(srccol[i] if srccol.size() > i else col)
+		if idc.size() > 0:
+			for i in idc:
+				idx.append(base + i)
+		else:
+			for i in v.size():
+				idx.append(base + i)
+	if verts.size() == 0:
+		return null
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_COLOR] = cols
+	arrays[Mesh.ARRAY_INDEX] = idx
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+func _collapse_node(node: Node3D, tag := "") -> int:
+	var items: Array = []
+	var stack: Array = [node]
+	while stack.size() > 0:
+		var n = stack.pop_back()
+		for c in n.get_children():
+			if c is MeshInstance3D and c.mesh != null:
+				if c.skin != null:
+					continue
+				if c.mesh.get_surface_count() != 1:
+					continue
+				var mat: Material = c.material_override
+				if mat is StandardMaterial3D:
+					var sm: StandardMaterial3D = mat
+					if sm.albedo_texture != null or sm.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or sm.emission_enabled:
+						continue
+				elif mat != null:
+					continue
+				items.append(c)
+			elif c is Node3D:
+				stack.append(c)
+	if items.size() < 2:
+		return 0
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
+	var inv: Transform3D = node.global_transform.affine_inverse()
+	for mi in items:
+		var arr: Array = mi.mesh.surface_get_arrays(0)
+		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var nrm: PackedVector3Array = arr[Mesh.ARRAY_NORMAL] if arr[Mesh.ARRAY_NORMAL] != null else PackedVector3Array()
+		var uv: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV] if arr[Mesh.ARRAY_TEX_UV] != null else PackedVector2Array()
+		var idc: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+		var xf: Transform3D = inv * mi.global_transform
+		var col := Color(1, 1, 1)
+		if mi.material_override is StandardMaterial3D:
+			col = (mi.material_override as StandardMaterial3D).albedo_color
+		var srccol: PackedColorArray = arr[Mesh.ARRAY_COLOR] if arr[Mesh.ARRAY_COLOR] != null else PackedColorArray()
+		var base := verts.size()
+		for i in v.size():
+			verts.append(xf * v[i])
+			norms.append((xf.basis * nrm[i]).normalized() if nrm.size() > i else Vector3.UP)
+			uvs.append(uv[i] if uv.size() > i else Vector2.ZERO)
+			cols.append(srccol[i] if srccol.size() > i else col)
+		if idc.size() > 0:
+			for i in idc:
+				idx.append(base + i)
+		else:
+			for i in v.size():
+				idx.append(base + i)
+	if verts.size() == 0:
+		return 0
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_COLOR] = cols
+	arrays[Mesh.ARRAY_INDEX] = idx
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var node_mi := MeshInstance3D.new()
+	node_mi.mesh = mesh
+	node_mi.material_override = _vcol_mat()
+	node.add_child(node_mi)
+	for mi in items:
+		mi.queue_free()
+	if tag != "":
+		_log("COLLAPSE %s %s: %d -> 1" % [tag, node.name, items.size()])
+	return items.size() - 1
+
+func _collapse_all(root: Node3D, tag := "") -> int:
+	var saved := 0
+	for c in root.get_children():
+		if c is Node3D and not (c is MeshInstance3D):
+			saved += _collapse_node(c, tag)
+	if tag != "":
+		_log("COLLAPSE %s total saved=%d" % [tag, saved])
+	return saved
+
+# ===== تحسينات الرسم: ظل على الحاجات الكبيرة بس + مدى رؤية للمباني البعيدة =====
+func _optimize_draw(root: Node3D, tag := "") -> void:
+	if root == null:
+		return
+	var opt := OS.get_environment("OPT")
+	var do_shadow := opt.findn("shadow") >= 0 or opt == ""
+	var do_range := opt.findn("range") >= 0 or opt == ""
+	var shadows_off := 0
+	var ranged := 0
+	for c in root.get_children():
+		if not (c is MeshInstance3D) or c.mesh == null:
+			continue
+		var ab: AABB = c.mesh.get_aabb()
+		var sz: Vector3 = ab.size
+		if do_shadow:
+			# الظل للمجسمات الكبيرة القريبة بس: كل ظل = باس رسم كامل زيادة
+			var near_origin: bool = c.global_transform.origin.length() < 25.0
+			if maxf(sz.x, maxf(sz.y, sz.z)) < 2.0 or not near_origin:
+				c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				shadows_off += 1
+		if do_range:
+			var gx: float = c.global_transform.origin.x
+			if absf(gx) > 45.0:
+				c.visibility_range_end = 55.0
+				c.visibility_range_end_margin = 6.0
+				c.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+				ranged += 1
+	if tag != "":
+		_log("OPT %s: shadows_off=%d ranged=%d" % [tag, shadows_off, ranged])
 
 func _asset_collision(pos: Vector3, size: Vector3) -> void:
 	var body := StaticBody3D.new()
@@ -3293,6 +3579,9 @@ func _build_street() -> void:
 
 # ============ امتداد الشارع: عمارات على الجانبين لمسافة السواقة ============
 # آخر الشارع: صف مباني قاطع + سور وشجر — عشان الشارع ميكملش في الفراغ
+	_merge_static(world, "street")
+	_collapse_all(world, "street")
+	_optimize_draw(world, "street")
 	if OS.has_environment("AUDIT"):
 		_audit_overlaps("street")
 
@@ -3656,6 +3945,7 @@ func _street_tree(pos: Vector3) -> void:
 
 func _car(pos: Vector3, color: Color, rot_y: float) -> Node3D:
 	var c := Node3D.new()
+	c.set_meta("dynamic", true)
 	c.position = pos
 	c.rotation.y = rot_y
 	world.add_child(c)
