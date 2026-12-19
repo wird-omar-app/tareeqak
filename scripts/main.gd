@@ -141,7 +141,7 @@ func _ready() -> void:
 # ============ لوج على الجهاز + watchdog ============
 # كل خطوة مهمة بتتكتب في user://perf.log أول ما تحصل. لو اللعبة علّقت،
 # آخر سطر في اللوج بيقول آخر خطوة وصلها الكود بالظبط.
-const APP_VER := "1.51"
+const APP_VER := "1.52"
 
 func _log(msg: String) -> void:
 	var line := "%s | %s" % [Time.get_datetime_string_from_system(false, true), msg]
@@ -163,6 +163,38 @@ func _wd(step: String) -> void:
 	_wd_last = step
 	_log("STEP " + step)
 
+# حدود الشاشة الآمنة (نوتش/حافة عرضية على أندرويد) بالوحدات الافتراضية
+func _safe_insets() -> Vector4:
+	var win := DisplayServer.window_get_size()
+	if win.x <= 0 or win.y <= 0:
+		return Vector4.ZERO
+	var safe := DisplayServer.get_display_safe_area()
+	if safe.size.x <= 0 or safe.size.y <= 0:
+		return Vector4.ZERO
+	var vp := get_viewport().get_visible_rect().size
+	var sc := vp.x / float(win.x)
+	var l := clampf(float(safe.position.x) * sc, 0.0, vp.x * 0.08)
+	var t := clampf(float(safe.position.y) * sc, 0.0, vp.y * 0.08)
+	var r := clampf(float(win.x - (safe.position.x + safe.size.x)) * sc, 0.0, vp.x * 0.08)
+	var b := clampf(float(win.y - (safe.position.y + safe.size.y)) * sc, 0.0, vp.y * 0.08)
+	return Vector4(l, t, r, b)
+
+func _apply_safe_area() -> void:
+	if hud_root == null:
+		return
+	var i := _safe_insets()
+	if i == Vector4.ZERO:
+		hud_root.offset_left = 0.0
+		hud_root.offset_top = 0.0
+		hud_root.offset_right = 0.0
+		hud_root.offset_bottom = 0.0
+		return
+	hud_root.offset_left = i.x
+	hud_root.offset_top = i.y
+	hud_root.offset_right = -i.z
+	hud_root.offset_bottom = -i.w
+	_log("SAFE INSET l=%.1f t=%.1f r=%.1f b=%.1f" % [i.x, i.y, i.z, i.w])
+
 func _on_viewport_resized() -> void:
 	var vp := get_viewport().get_visible_rect().size
 	_log("RESIZE win=%s vp=%s" % [DisplayServer.window_get_size(), vp])
@@ -174,6 +206,7 @@ func _on_viewport_resized() -> void:
 		w.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 		w.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
 	_layout_spec_cards()
+	_apply_safe_area()
 
 func _load_fonts() -> void:
 	font_r = load("res://assets/fonts/NotoSansArabic-Regular.ttf")
@@ -677,6 +710,10 @@ var spec_cards: Array = []
 var spec_head: Array = []
 var spec_foot: Label
 var fade_lbl: Label
+var fade_timer: Timer
+var hud_root: Control
+var fade_stuck_t := 0.0
+var _fade_tw: Tween = null
 
 func _build_start() -> void:
 	start_layer = CanvasLayer.new()
@@ -3512,6 +3549,46 @@ func _car(pos: Vector3, color: Color, rot_y: float) -> Node3D:
 			cyl(c, Vector3(x * 1.135, 0.015, z), 0.17, 0.030, Color("#969c9d")).rotation.z = PI * 0.5
 	return c
 
+# ===== التلاشي: مسار واحد مضمون — كل تويين على fade_rect بيمر من هنا =====
+func _fade(a: float, dur: float) -> void:
+	if fade_rect == null:
+		return
+	if _fade_tw != null and _fade_tw.is_valid():
+		_fade_tw.kill()
+	fade_rect.visible = true
+	if a <= 0.001:
+		# الرجوع للشفافية: تويين + تأكيد نهائي في الكولباك (صفر بالظبط + إخفاء)
+		_fade_tw = create_tween()
+		_fade_tw.tween_property(fade_rect, "color:a", 0.0, dur)
+		_fade_tw.tween_callback(func():
+			if fade_rect != null:
+				fade_rect.color.a = 0.0
+				fade_rect.visible = false)
+	else:
+		_fade_tw = create_tween()
+		_fade_tw.tween_property(fade_rect, "color:a", a, dur)
+
+func _fade_clear(reason: String) -> void:
+	if _fade_tw != null and _fade_tw.is_valid():
+		_fade_tw.kill()
+	if fade_rect != null:
+		fade_rect.color.a = 0.0
+		fade_rect.visible = false
+	if fade_lbl != null:
+		fade_lbl.visible = false
+	if fade_timer != null:
+		fade_timer.stop()
+	fade_stuck_t = 0.0
+	_log("FADE CLEAR (" + reason + ")")
+
+func _fade_timeout() -> void:
+	# ٣ ثواني ومفيش مشهد مبني: نشيل الطبقة ونكمّل، الشاشة عمرها ما تفضل مظلمة
+	_fade_clear("watchdog")
+	if controls_locked:
+		controls_locked = false
+	_show_toast("المشهد اتأخر شوية — كمّلنا.", 3.0)
+	_log("FADE WATCHDOG fired")
+
 func _go_to(loc: String) -> void:
 	if controls_locked or loc == location:
 		return
@@ -3523,8 +3600,9 @@ func _go_to(loc: String) -> void:
 		fade_lbl.visible = true
 	if sfx:
 		sfx.play_door()
-	var tw := create_tween()
-	tw.tween_property(fade_rect, "color:a", 1.0, 0.3)
+	_fade(1.0, 0.3)
+	if fade_timer != null:
+		fade_timer.start(3.0)
 	await get_tree().create_timer(0.36).timeout
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -3593,8 +3671,12 @@ func _go_to(loc: String) -> void:
 		_build_npc("karim", Vector3(9.6, 0.0, -1.9), 0.0)
 	if fade_lbl:
 		fade_lbl.visible = false
-	var tw2 := create_tween()
-	tw2.tween_property(fade_rect, "color:a", 0.0, 0.35)
+	if world == null or world.get_child_count() < 3:
+		_log("BUILD EMPTY: " + loc)
+		_show_toast("المشهد مبناش كامل — بنكمّل.", 3.0)
+	_fade(0.0, 0.4)
+	if fade_timer != null:
+		fade_timer.stop()
 	controls_locked = false
 	if loc == "home":
 		_show_toast("رجعت الشقة.", 2.2)
@@ -6827,6 +6909,13 @@ func _perf_tick(delta: float) -> void:
 	perf_frames = 0
 
 func _process(delta: float) -> void:
+	# حارس الطبقة الداكنة: لو الشاشة سايبة ألفا وأحنا مش في انتقال، نشيلها
+	if fade_rect != null and fade_rect.color.a > 0.02 and not controls_locked:
+		fade_stuck_t += delta
+		if fade_stuck_t > 1.2:
+			_fade_clear("stuck")
+	else:
+		fade_stuck_t = 0.0
 	_perf_tick(delta)
 	_npc_idle(delta)
 	_bus_tick(delta)
@@ -7042,8 +7131,16 @@ func _build_hud() -> void:
 	cs.shadow_size = 14
 	cs.shadow_offset = Vector2(0, 4)
 	card.add_theme_stylebox_override("panel", cs)
-	card.position = Vector2(20, 18)
-	card.size = Vector2(300, 200)
+	card.anchor_left = 0.0
+	card.anchor_right = 0.0
+	card.anchor_top = 0.0
+	card.anchor_bottom = 0.0
+	card.offset_left = 24
+	card.offset_right = 324
+	card.offset_top = 24
+	card.offset_bottom = 224
+	card.clip_contents = true
+	card.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(card)
 
@@ -7059,6 +7156,8 @@ func _build_hud() -> void:
 	ring.add_theme_stylebox_override("panel", rgs)
 	ring.position = Vector2(230, 8)
 	ring.size = Vector2(62, 62)
+	ring.clip_contents = true
+	ring.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(ring)
 	var av := TextureRect.new()
@@ -7067,6 +7166,8 @@ func _build_hud() -> void:
 	av.texture = load("res://assets/ui/player_portrait.png")
 	av.position = Vector2(4, 4)
 	av.size = Vector2(54, 54)
+	av.clip_contents = true
+	av.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	av.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ring.add_child(av)
 
@@ -7127,8 +7228,16 @@ func _build_hud() -> void:
 	# شريط المطلوب — بيبان بس لما يكون مطلوب
 	var wpanel := Panel.new()
 	wpanel.add_theme_stylebox_override("panel", _panel_style(Color(0.45, 0.10, 0.10, 0.72), 16, Color(1, 0.75, 0.75, 0.28)))
-	wpanel.position = Vector2(20, 226)
-	wpanel.size = Vector2(300, 36)
+	wpanel.anchor_left = 0.0
+	wpanel.anchor_right = 0.0
+	wpanel.anchor_top = 0.0
+	wpanel.anchor_bottom = 0.0
+	wpanel.offset_left = 24
+	wpanel.offset_right = 324
+	wpanel.offset_top = 232
+	wpanel.offset_bottom = 268
+	wpanel.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	wpanel.clip_contents = true
 	wpanel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	wpanel.visible = false
 	root.add_child(wpanel)
@@ -7138,9 +7247,16 @@ func _build_hud() -> void:
 	# هدفك — عربية، وكل جنيه بيفرّق
 	var gpanel := Panel.new()
 	gpanel.add_theme_stylebox_override("panel", _panel_style(Color(0.07, 0.13, 0.16, 0.80), 16, Color(1, 0.85, 0.55, 0.22)))
-	gpanel.position = Vector2(20, 274)
-	gpanel.size = Vector2(238, 70)
+	gpanel.anchor_left = 0.0
+	gpanel.anchor_right = 0.0
+	gpanel.anchor_top = 0.0
+	gpanel.anchor_bottom = 0.0
+	gpanel.offset_left = 24
+	gpanel.offset_right = 262
+	gpanel.offset_top = 280
+	gpanel.offset_bottom = 350
 	gpanel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gpanel.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	root.add_child(gpanel)
 	goal_panel = gpanel
 	goal_title = _label(gpanel, "", font_b, 15, Color("#f5d08a"), Vector2(10, 4), Vector2(218, 22))
@@ -7158,9 +7274,16 @@ func _build_hud() -> void:
 	# بطاقتك القومية — التاريخ والصلاحية
 	var ipanel := Panel.new()
 	ipanel.add_theme_stylebox_override("panel", _panel_style(Color(0.09, 0.11, 0.15, 0.78), 14, Color(0.7, 0.85, 1.0, 0.20)))
-	ipanel.position = Vector2(20, 372)
-	ipanel.size = Vector2(300, 34)
+	ipanel.anchor_left = 0.0
+	ipanel.anchor_right = 0.0
+	ipanel.anchor_top = 0.0
+	ipanel.anchor_bottom = 0.0
+	ipanel.offset_left = 24
+	ipanel.offset_right = 324
+	ipanel.offset_top = 378
+	ipanel.offset_bottom = 412
 	ipanel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ipanel.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	root.add_child(ipanel)
 	id_panel = ipanel
 	lbl_id = _label(ipanel, "", font_r, 14, Color("#d8e6f0"), Vector2(10, 6), Vector2(280, 24))
@@ -7174,8 +7297,9 @@ func _build_hud() -> void:
 	clock_panel.anchor_right = 1.0
 	clock_panel.offset_left = -318
 	clock_panel.offset_right = -24
-	clock_panel.offset_top = 20
-	clock_panel.offset_bottom = 100
+	clock_panel.offset_top = 24
+	clock_panel.offset_bottom = 104
+	clock_panel.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	clock_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(clock_panel)
 	lbl_clock = _label(clock_panel, "", font_b, 30, Color("#f6f0e4"), Vector2(12, 8), Vector2(270, 44))
@@ -7191,21 +7315,34 @@ func _build_hud() -> void:
 		["star", Color("#b06fe0")],
 		["quest", Color("#ffc940")],
 	]
-	var ay := 522.0
+	var n_act := acts.size()
+	# عمود أيقونات في VBoxContainer مثبت على (1,1) بهامش ٢٤px وبينمو لفوق
+	var act_col := VBoxContainer.new()
+	act_col.anchor_left = 1.0
+	act_col.anchor_right = 1.0
+	act_col.anchor_top = 1.0
+	act_col.anchor_bottom = 1.0
+	act_col.offset_left = -58
+	act_col.offset_right = -24
+	act_col.offset_top = -24
+	act_col.offset_bottom = -24
+	act_col.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	act_col.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	act_col.alignment = BoxContainer.ALIGNMENT_END
+	act_col.add_theme_constant_override("separation", 6)
+	act_col.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	act_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(act_col)
 	for a in acts:
 		var b := Panel.new()
 		var bs := _panel_style(Color(0.106, 0.165, 0.29, 0.92), 17, Color(1, 1, 1, 0.22))
 		bs.shadow_color = Color(0, 0, 0, 0.30)
 		bs.shadow_size = 8
 		b.add_theme_stylebox_override("panel", bs)
-		b.anchor_left = 1.0
-		b.anchor_right = 1.0
-		b.offset_left = -62
-		b.offset_right = -28
-		b.offset_top = ay
-		b.offset_bottom = ay + 34
+		b.custom_minimum_size = Vector2(34, 34)
+		b.layout_direction = Control.LAYOUT_DIRECTION_LTR
 		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		root.add_child(b)
+		act_col.add_child(b)
 		var ic2 := Control.new()
 		ic2.set_script(load("res://scripts/hud_icon.gd"))
 		ic2.position = Vector2(7, 7)
@@ -7213,7 +7350,6 @@ func _build_hud() -> void:
 		ic2.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(ic2)
 		ic2.setup(String(a[0]), a[1])
-		ay += 32.0
 
 	# شريط الرحلة (تحت، وسط)
 	journey_panel = Panel.new()
@@ -7224,8 +7360,9 @@ func _build_hud() -> void:
 	journey_panel.anchor_bottom = 1.0
 	journey_panel.offset_left = -300
 	journey_panel.offset_right = 300
-	journey_panel.offset_top = -66
-	journey_panel.offset_bottom = -12
+	journey_panel.offset_top = -78
+	journey_panel.offset_bottom = -24
+	journey_panel.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	journey_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(journey_panel)
 	_label(journey_panel, "رحلتك — أول خطواتك", font_b, 14, Color("#ffc940"), Vector2(8, 2), Vector2(584, 20), true, HORIZONTAL_ALIGNMENT_CENTER)
@@ -7236,10 +7373,11 @@ func _build_hud() -> void:
 	mission_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.106, 0.165, 0.29, 0.94), 16, Color(1, 0.79, 0.25, 0.30)))
 	mission_panel.anchor_left = 1.0
 	mission_panel.anchor_right = 1.0
-	mission_panel.offset_left = -246
-	mission_panel.offset_right = -12
-	mission_panel.offset_top = 344
-	mission_panel.offset_bottom = 512
+	mission_panel.offset_left = -258
+	mission_panel.offset_right = -24
+	mission_panel.offset_top = 206
+	mission_panel.offset_bottom = 374
+	mission_panel.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	mission_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(mission_panel)
 	_label(mission_panel, "⚠ المهمة الحالية", font_b, 17, Color("#ffc940"), Vector2(8, 8), Vector2(218, 24), false, HORIZONTAL_ALIGNMENT_RIGHT)
@@ -7261,8 +7399,8 @@ func _build_hud() -> void:
 	btn_gfx.anchor_right = 1.0
 	btn_gfx.offset_left = -262
 	btn_gfx.offset_right = -24
-	btn_gfx.offset_top = 96
-	btn_gfx.offset_bottom = 136
+	btn_gfx.offset_top = 112
+	btn_gfx.offset_bottom = 152
 	btn_gfx.pressed.connect(_toggle_gfx_panel)
 	root.add_child(btn_gfx)
 
@@ -7280,8 +7418,8 @@ func _build_hud() -> void:
 	btn_store.anchor_right = 1.0
 	btn_store.offset_left = -262
 	btn_store.offset_right = -24
-	btn_store.offset_top = 142
-	btn_store.offset_bottom = 182
+	btn_store.offset_top = 158
+	btn_store.offset_bottom = 198
 	btn_store.pressed.connect(_open_store)
 	root.add_child(btn_store)
 
@@ -7291,8 +7429,9 @@ func _build_hud() -> void:
 	gfx_panel.anchor_right = 1.0
 	gfx_panel.offset_left = -318
 	gfx_panel.offset_right = -24
-	gfx_panel.offset_top = 162
-	gfx_panel.offset_bottom = 340
+	gfx_panel.offset_top = 206
+	gfx_panel.offset_bottom = 384
+	gfx_panel.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	gfx_panel.visible = false
 	root.add_child(gfx_panel)
 	var gi := 0
@@ -7315,7 +7454,14 @@ func _build_hud() -> void:
 
 	# ===== عدّاد FPS + لوج أداء (طلب أومر ١٩ ديسمبر) — دوس عليه يختفي/يظهر =====
 	fps_panel = PanelContainer.new()
-	fps_panel.position = Vector2(792, 4)
+	fps_panel.anchor_left = 0.5
+	fps_panel.anchor_right = 0.5
+	fps_panel.anchor_top = 0.0
+	fps_panel.anchor_bottom = 0.0
+	fps_panel.offset_left = -160
+	fps_panel.offset_right = 160
+	fps_panel.offset_top = 24
+	fps_panel.offset_bottom = 50
 	fps_panel.custom_minimum_size = Vector2(168, 28)
 	fps_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	var psb := StyleBoxFlat.new()
@@ -7356,6 +7502,7 @@ func _build_hud() -> void:
 	tbg.offset_top = -250
 	tbg.offset_bottom = -198
 	tbg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tbg.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	tbg.modulate.a = 0.0
 	root.add_child(tbg)
 	lbl_toast = _label(tbg, "", font_m, 18, Color("#1d2a33"), Vector2(10, 0), Vector2(680, 52), true, HORIZONTAL_ALIGNMENT_CENTER)
@@ -7366,10 +7513,10 @@ func _build_hud() -> void:
 	joy_area.anchor_top = 1.0
 	joy_area.anchor_bottom = 1.0
 	joy_area.layout_direction = Control.LAYOUT_DIRECTION_LTR
-	joy_area.offset_left = 30
-	joy_area.offset_right = 330
+	joy_area.offset_left = 24
+	joy_area.offset_right = 324
 	joy_area.offset_top = -320
-	joy_area.offset_bottom = -40
+	joy_area.offset_bottom = -24
 	joy_area.mouse_filter = Control.MOUSE_FILTER_STOP
 	root.add_child(joy_area)
 	joy_area.gui_input.connect(_on_joy_input)
@@ -7395,8 +7542,8 @@ func _build_hud() -> void:
 	btn_interact.anchor_right = 1.0
 	btn_interact.anchor_top = 1.0
 	btn_interact.anchor_bottom = 1.0
-	btn_interact.offset_left = -140
-	btn_interact.offset_right = -24
+	btn_interact.offset_left = -232
+	btn_interact.offset_right = -116
 	btn_interact.offset_top = -170
 	btn_interact.offset_bottom = -54
 	btn_interact.pressed.connect(_interact)
@@ -7438,8 +7585,8 @@ func _build_hud() -> void:
 	drive_panel.anchor_right = 0.0
 	drive_panel.anchor_top = 1.0
 	drive_panel.anchor_bottom = 1.0
-	drive_panel.offset_left = 20
-	drive_panel.offset_right = 260
+	drive_panel.offset_left = 24
+	drive_panel.offset_right = 264
 	drive_panel.offset_top = -164
 	drive_panel.offset_bottom = -70
 	drive_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -7461,7 +7608,16 @@ func _build_hud() -> void:
 	fade_rect.color = Color(0, 0, 0, 0)
 	fade_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fade_rect.visible = false
 	root.add_child(fade_rect)
+	hud_root = root
+	fade_timer = Timer.new()
+	fade_timer.one_shot = true
+	fade_timer.wait_time = 3.0
+	fade_timer.process_mode = Node.PROCESS_MODE_ALWAYS
+	fade_timer.timeout.connect(_fade_timeout)
+	add_child(fade_timer)
+	_apply_safe_area()
 	fade_lbl = _label(root, "بيتحمّل…", font_b, 26, Color("#ffc940"), Vector2(0, 0), Vector2(600, 40), true, HORIZONTAL_ALIGNMENT_CENTER)
 	fade_lbl.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	fade_lbl.position = Vector2(-300, -20)
@@ -8046,8 +8202,9 @@ func _start_prison() -> void:
 func _serve_sentence() -> void:
 	var years := float(stats.get("sentence_years", 2.0))
 	controls_locked = true
-	var tw := create_tween()
-	tw.tween_property(fade_rect, "color:a", 1.0, 0.8)
+	_fade(1.0, 0.8)
+	if fade_timer != null:
+		fade_timer.start(3.0)
 	await get_tree().create_timer(1.1).timeout
 	var days_jailed := int(years * 365.0)
 	day += days_jailed
@@ -8075,10 +8232,11 @@ func _serve_sentence() -> void:
 	_save()
 	_show_toast("مرت " + (ar_num(str(int(years))) + " سنة" if years >= 1 else ar_num("شهر")) + " جوه.", 6.0)
 	await get_tree().create_timer(1.6).timeout
-	var tw2 := create_tween()
-	tw2.tween_property(fade_rect, "color:a", 0.0, 0.7)
+	_fade(0.0, 0.7)
 	await get_tree().create_timer(0.9).timeout
 	controls_locked = false
+	if fade_timer != null:
+		fade_timer.stop()
 	_go_to("home")
 	var losses := [
 		"الشغل: اترفدت وانت جوه. خلاص، هتدور من الأول.",
@@ -8150,8 +8308,9 @@ func _buy(item: String, price: int, energy_up: int, mood_up: int) -> void:
 
 func _do_sleep() -> void:
 	controls_locked = true
-	var tw := create_tween()
-	tw.tween_property(fade_rect, "color:a", 1.0, 0.45)
+	_fade(1.0, 0.45)
+	if fade_timer != null:
+		fade_timer.start(3.0)
 	await get_tree().create_timer(0.6).timeout
 	var slept := 8.0 * 60.0
 	clock_min += slept
@@ -8172,9 +8331,10 @@ func _do_sleep() -> void:
 	stats["mood"] = min(100.0, float(stats["mood"]) + 8.0)
 	await get_tree().create_timer(0.9).timeout
 	await get_tree().create_timer(0.35).timeout
-	var tw2 := create_tween()
-	tw2.tween_property(fade_rect, "color:a", 0.0, 0.5)
+	_fade(0.0, 0.5)
 	controls_locked = false
+	if fade_timer != null:
+		fade_timer.stop()
 	_save()
 	_show_toast("نمت ٨ ساعات. الطاقة زادت والوقت عدّى.", 3.5)
 
