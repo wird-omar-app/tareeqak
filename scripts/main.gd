@@ -141,7 +141,7 @@ func _ready() -> void:
 # ============ لوج على الجهاز + watchdog ============
 # كل خطوة مهمة بتتكتب في user://perf.log أول ما تحصل. لو اللعبة علّقت،
 # آخر سطر في اللوج بيقول آخر خطوة وصلها الكود بالظبط.
-const APP_VER := "1.56"
+const APP_VER := "1.57"
 
 func _log(msg: String) -> void:
 	var line := "%s | %s" % [Time.get_datetime_string_from_system(false, true), msg]
@@ -2578,9 +2578,12 @@ func _mat_key(m: Material) -> String:
 	var tex_id := "0"
 	if sm.albedo_texture != null:
 		tex_id = str(sm.albedo_texture.get_instance_id())
-	return "%s|%s|%.2f|%.2f|%d|%d" % [
-		str(sm.albedo_color), tex_id, sm.roughness, sm.metallic,
-		sm.uv1_scale.x * 100.0, sm.shading_mode]
+	# مهم: uv1_scale واللون مش جزء من المفتاح للماتيريالات المتكسترة —
+	# الـUV واللون بيتحسبوا في الفيرتكس وقت الدمج، والماتيريال الناتج بيستخدم vertex colors
+	if sm.albedo_texture != null:
+		return "T|%s|%.2f|%.2f|%d" % [tex_id, sm.roughness, sm.metallic, sm.shading_mode]
+	return "%s|%s|%.2f|%.2f|%d" % [
+		str(sm.albedo_color), tex_id, sm.roughness, sm.metallic, sm.shading_mode]
 
 func _merge_static(root: Node3D, tag := "") -> int:
 	if root == null:
@@ -2643,25 +2646,28 @@ func _merge_static(root: Node3D, tag := "") -> int:
 		if items.size() < 2:
 			after += items.size()
 			continue
-		var mat: Material = items[0].material_override
-		if mat == null:
-			mat = items[0].mesh.surface_get_material(0)
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var ok := true
-		for mi in items:
-			st.append_from(mi.mesh, 0, mi.global_transform)
-		if not ok:
-			after += items.size()
-			continue
-		var mesh: ArrayMesh = st.commit()
+		var base_mat: Material = items[0].material_override
+		if base_mat == null:
+			base_mat = items[0].mesh.surface_get_material(0)
+		var mesh: ArrayMesh = _build_vcol_mesh(items, root.global_transform.affine_inverse(), true)
 		if mesh == null:
 			after += items.size()
 			continue
-		mesh.surface_set_material(0, mat)
+		var mat2: Material = base_mat.duplicate()
+		if mat2 is StandardMaterial3D:
+			var sm3: StandardMaterial3D = mat2
+			sm3.uv1_scale = Vector3.ONE
+			sm3.uv1_offset = Vector3.ZERO
+			if sm3.albedo_texture != null:
+				# اللون بقى في الفيرتكس، فالماتيريال أبيض × التكستشر × لون الفيرتكس
+				sm3.vertex_color_use_as_albedo = true
+				# مهم: من غير كده ألوان الفيرتكس بتتحسب linear فتطلع أفتح من الأصل
+				sm3.vertex_color_is_srgb = true
+				sm3.albedo_color = Color(1, 1, 1)
+		mesh.surface_set_material(0, mat2)
 		var node := MeshInstance3D.new()
 		node.mesh = mesh
-		node.material_override = mat
+		node.material_override = mat2
 		node.cast_shadow = items[0].cast_shadow
 		root.add_child(node)
 		for mi in items:
@@ -2697,7 +2703,7 @@ func _vcol_mat() -> StandardMaterial3D:
 		_vcol_mat_cache.metallic = 0.0
 	return _vcol_mat_cache
 
-func _build_vcol_mesh(items: Array, inv: Transform3D) -> ArrayMesh:
+func _build_vcol_mesh(items: Array, inv: Transform3D, bake_uv := false) -> ArrayMesh:
 	var verts := PackedVector3Array()
 	var norms := PackedVector3Array()
 	var uvs := PackedVector2Array()
@@ -2714,11 +2720,21 @@ func _build_vcol_mesh(items: Array, inv: Transform3D) -> ArrayMesh:
 		if mi.material_override is StandardMaterial3D:
 			col = (mi.material_override as StandardMaterial3D).albedo_color
 		var srccol: PackedColorArray = arr[Mesh.ARRAY_COLOR] if arr[Mesh.ARRAY_COLOR] != null else PackedColorArray()
+		var usc := Vector3.ONE
+		var uoff := Vector3.ZERO
+		if bake_uv and mi.material_override is StandardMaterial3D:
+			var sm2: StandardMaterial3D = mi.material_override
+			usc = sm2.uv1_scale
+			uoff = sm2.uv1_offset
 		var base := verts.size()
 		for i in v.size():
 			verts.append(xf * v[i])
 			norms.append((xf.basis * nrm[i]).normalized() if nrm.size() > i else Vector3.UP)
-			uvs.append(uv[i] if uv.size() > i else Vector2.ZERO)
+			if bake_uv:
+				var u2: Vector2 = uv[i] if uv.size() > i else Vector2.ZERO
+				uvs.append(Vector2(u2.x * usc.x + uoff.x, u2.y * usc.y + uoff.y))
+			else:
+				uvs.append(uv[i] if uv.size() > i else Vector2.ZERO)
 			cols.append(srccol[i] if srccol.size() > i else col)
 		if idc.size() > 0:
 			for i in idc:
@@ -2816,7 +2832,13 @@ func _collapse_all(root: Node3D, tag := "") -> int:
 	var saved := 0
 	for c in root.get_children():
 		if c is Node3D and not (c is MeshInstance3D):
-			saved += _collapse_node(c, tag)
+			if c.get_script() != null:
+				# حاوية بسكربت (الترافيك): منلمسش الحاوية، بس كل عربية جواها لوحدها
+				for v in c.get_children():
+					if v is Node3D and not (v is MeshInstance3D):
+						saved += _collapse_node(v, tag)
+			else:
+				saved += _collapse_node(c, tag)
 	if tag != "":
 		_log("COLLAPSE %s total saved=%d" % [tag, saved])
 	return saved
@@ -2843,8 +2865,8 @@ func _optimize_draw(root: Node3D, tag := "") -> void:
 				shadows_off += 1
 		if do_range:
 			var gx: float = c.global_transform.origin.x
-			if absf(gx) > 45.0:
-				c.visibility_range_end = 55.0
+			if absf(gx) > 38.0:
+				c.visibility_range_end = 48.0
 				c.visibility_range_end_margin = 6.0
 				c.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 				ranged += 1

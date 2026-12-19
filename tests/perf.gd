@@ -21,6 +21,10 @@ func _process(delta: float) -> bool:
 		m._go_to("street")
 		st = 1
 	elif st == 1 and t > 5.0:
+		if OS.get_environment("NOSHADOW") != "":
+			if m.daylight != null:
+				m.daylight.shadow_enabled = false
+			m._apply_graphics_quality()
 		print("PERF street dc=%d objs=%d prim=%d" % [_dc(), int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)), int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))])
 		acc = 0
 		n = 0
