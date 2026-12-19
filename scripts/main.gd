@@ -9752,7 +9752,7 @@ func _hud_v2() -> void:
 	fi.setup("eat", Color("#f0a03c"))
 	var ft := _label(food_pill, "طعام", font_b, 14, Color("#dfe6f2"), Vector2(8, 6), Vector2(60, 20))
 	ft.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	hud_v2_food_lbl = _label(food_pill, "٠ / ١٠٠", font_b, 14, Color("#ffffff"), Vector2(64, 6), Vector2(96, 20), true, HORIZONTAL_ALIGNMENT_RIGHT)
+	hud_v2_food_lbl = _label(food_pill, "٠ / ١٠٠", font_b, 14, Color("#ffffff"), Vector2(52, 6), Vector2(66, 20), true, HORIZONTAL_ALIGNMENT_RIGHT)
 	hud_v2_food_bar = Control.new()
 	hud_v2_food_bar.set_script(load("res://scripts/hud_bar.gd"))
 	hud_v2_food_bar.position = Vector2(44, 30)
@@ -9777,7 +9777,7 @@ func _hud_v2() -> void:
 	ei.setup("energy", Color("#4aa8ff"))
 	var et := _label(en_pill, "طاقة", font_b, 14, Color("#dfe6f2"), Vector2(8, 6), Vector2(60, 20))
 	et.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	hud_v2_energy_lbl = _label(en_pill, "٠ / ١٠٠", font_b, 14, Color("#ffffff"), Vector2(64, 6), Vector2(96, 20), true, HORIZONTAL_ALIGNMENT_RIGHT)
+	hud_v2_energy_lbl = _label(en_pill, "٠ / ١٠٠", font_b, 14, Color("#ffffff"), Vector2(52, 6), Vector2(66, 20), true, HORIZONTAL_ALIGNMENT_RIGHT)
 	hud_v2_energy_bar = Control.new()
 	hud_v2_energy_bar.set_script(load("res://scripts/hud_bar.gd"))
 	hud_v2_energy_bar.position = Vector2(44, 30)
@@ -9788,7 +9788,7 @@ func _hud_v2() -> void:
 	hud_v2_energy_lbl.text_direction = Control.TEXT_DIRECTION_LTR
 
 	# زراير ➕
-	var plus_x := [108.0, 220.0, 394.0, 570.0]
+	var plus_x := [110.0, 222.0, 400.0, 576.0]
 	for px in plus_x:
 		var pb2 := Button.new()
 		var pbs2 := _panel_style(Color(0.16, 0.52, 0.24, 0.95), 17, Color(0.4, 0.9, 0.5, 0.45))
