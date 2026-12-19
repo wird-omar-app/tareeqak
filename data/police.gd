@@ -131,9 +131,12 @@ func resolve(choice: String, witness: bool) -> Dictionary:
 				return {"text": "الأوراق كلها معاك. العسكري مش مستني حد.", "fine": 0, "heat": 0.0, "arrest": false, "jail": 0, "pocket": 0, "wait": 0}
 			var fee := CALL_FEE * missing.size()
 			if cash_on_hand < fee:
+				var df := 0
+				for m3 in missing:
+					df += int(DOC_FINE[m3])
 				heat += 0.9
 				level = level_for(heat)
-				return {"text": "مفيش حد جاب الأوراق ومصاريف التوصيل مش معاك. العسكري كتب محضر.", "fine": 0, "heat": 0.9, "arrest": false, "jail": 0, "pocket": 0, "wait": 0}
+				return {"text": "مصاريف التوصيل مش معاك. العسكري كتب محضر.", "fine": df + REPORT_FEE, "heat": 0.9, "arrest": false, "jail": 0, "pocket": 0, "wait": 0}
 			return {"text": "اتصلت بالبيت. حد جه بالأوراق بعد ٤٠ دقيقة.", "fine": fee, "heat": 0.0, "arrest": false, "jail": 0, "pocket": 0, "wait": 40}
 		"no_docs":
 			var f2 := 0

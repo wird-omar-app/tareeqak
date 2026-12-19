@@ -4962,7 +4962,8 @@ func _police_refresh() -> void:
 			if total > 0:
 				txt += "  (غرامة %s ج.م)" % ar_num(str(total))
 		elif oid == "call_home":
-			txt += "  (مصاريف %s ج.م)" % ar_num(str(int(o["cost"])))
+			var ch_total: int = int(o["cost"]) + road_fine
+			txt += "  (مصاريف %s ج.م)" % ar_num(str(ch_total))
 		if not bool(o["ok"]):
 			txt += "  — مش متاح"
 		police_buttons[i].text = txt
@@ -4976,7 +4977,7 @@ func _police_choice(id: String) -> void:
 	var pocket: int = int(r["pocket"])
 	# مخالفات الطريق (رادار/إشارة) بتتحسب مع غرامة الأوراق لو اخترت توريهم
 	var road_fine := 0
-	if id == "show" or id == "no_docs":
+	if id == "show" or id == "no_docs" or id == "call_home":
 		if _radar_flag:
 			road_fine += 150
 		if _red_flag:
