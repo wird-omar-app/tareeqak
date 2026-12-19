@@ -1665,19 +1665,7 @@ func _home_details() -> void:
 	_det_box(st, Vector3(1.94, 0.05, 2.94), Vector3(0.26, 0.06, 0.44), Color("#3f4b58"))
 	# سجادة صغيرة عند الباب
 	_det_box(st, Vector3(1.8, 0.025, 2.35), Vector3(1.0, 0.02, 0.7), Color("#8a5a4a"))
-	# مروحة سقف
-	# مروحة سقف: عمود قصير + صرة + ٣ ريش مائلة
-	_det_box(st, Vector3(-0.4, 2.70, 0.6), Vector3(0.07, 0.18, 0.07), Color("#b9b3a6"))
-	_det_box(st, Vector3(-0.4, 2.58, 0.6), Vector3(0.20, 0.12, 0.20), Color("#8f8a7e"))
-	for fa in 3:
-		var ang := float(fa) * TAU / 3.0
-		_det_box(st, Vector3(-0.4 + cos(ang) * 0.34, 2.555, 0.6 + sin(ang) * 0.34), Vector3(0.56, 0.018, 0.13), Color("#e6e0d2"))
-	_det_box(st, Vector3(-0.4, 2.50, 0.6), Vector3(0.16, 0.05, 0.16), Color("#cfc9bb"))
-	_det_box(st, Vector3(-0.4, 2.44, 0.6), Vector3(0.10, 0.08, 0.10), Color("#fff0c8"))
-	# لمبة واحدة في السقف
-	_det_box(st, Vector3(0.6, 2.74, -0.4), Vector3(0.16, 0.04, 0.16), Color("#e8e2d4"))
-	_det_box(st, Vector3(0.6, 2.60, -0.4), Vector3(0.34, 0.18, 0.34), Color("#f4efe2"))
-	_det_box(st, Vector3(0.6, 2.50, -0.4), Vector3(0.12, 0.06, 0.12), Color("#fff2c8"))
+	# (مروحة السقف بقت في _ceiling_lamp بس — كان فيه اتنين فوق بعض)
 	# ريموت على الكنبة + كوبايات على الترابيزة
 	_det_box(st, Vector3(-1.85, 0.62, 2.42), Vector3(0.10, 0.05, 0.24), plastic)
 	_det_box(st, Vector3(-1.55, 0.40, 1.30), Vector3(0.10, 0.14, 0.10), Color("#e8e2d2"))
@@ -1757,6 +1745,130 @@ func _build_rigged(path: String, pos: Vector3, face_y: float, height: float, ani
 			ap.seek(randf() * 0.8, true)
 	return root
 
+# شاشة فيها كود (بدل لون مسطح) — بتتقرا كشاشة مبرمج من أي زاوية
+func _screen_tex() -> ImageTexture:
+	var w := 256
+	var h := 144
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	img.fill(Color("#0d1620"))
+	img.fill_rect(Rect2i(0, 0, 16, h), Color("#152230"))
+	img.fill_rect(Rect2i(0, 0, w, 10), Color("#1b2a38"))
+	var cols := [Color("#7fd3ff"), Color("#c9a2ff"), Color("#9be36b"), Color("#ffd479"), Color("#ff9b9b"), Color("#8fd0e8")]
+	var y := 18
+	var i := 0
+	while y < h - 8:
+		var indent := 22 + (i % 4) * 12
+		var seg := 34 + (i * 41) % 96
+		img.fill_rect(Rect2i(indent, y, seg, 5), cols[i % cols.size()])
+		if (i % 3) == 2:
+			img.fill_rect(Rect2i(indent + seg + 8, y, 26, 5), cols[(i + 3) % cols.size()])
+		y += 11
+		i += 1
+	return ImageTexture.create_from_image(img)
+
+# ستارة: ٧ شرائح رأسية بتدرج ظل بينها — مش لوح مسطح
+func _curtain(cx: float, cz: float, w: float, h: float, col: Color) -> void:
+	var n := 7
+	var sw := w / float(n)
+	var base := _texmat(_fabric_tex(col), Color("#ffffff"), 3.0, 0.98)
+	base.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	base.albedo_color = Color(1, 1, 1, 0.93)
+	base.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var shade := _mat(col.darkened(0.10))
+	for i in n:
+		var off := (float(i) - float(n - 1) * 0.5) * sw
+		var bulge := 0.030 if (i % 2) == 0 else -0.016
+		boxm(world, Vector3(cx + off, 1.62, cz + bulge), Vector3(sw * 0.94, h, 0.045), base, false)
+		boxm(world, Vector3(cx + off + sw * 0.47, 1.62, cz + bulge * 0.4), Vector3(0.012, h, 0.05), shade, false)
+	boxm(world, Vector3(cx, 2.40, cz + 0.01), Vector3(w + 0.04, 0.05, 0.07), _mat(col.darkened(0.35)), false)
+
+func _curtain_rod(x1: float, x2: float, z: float, y: float) -> void:
+	var rod := cyl(world, Vector3((x1 + x2) * 0.5, y, z), 0.022, abs(x2 - x1) + 0.18, Color("#9aa3a8"))
+	rod.rotation.z = PI * 0.5
+	for rx in [x1 - 0.06, x2 + 0.06]:
+		cyl(world, Vector3(rx, y, z), 0.055, 0.05, Color("#7d868b")).rotation.z = PI * 0.5
+	var n := 7
+	for i in n:
+		var rx2 := lerpf(x1 - 0.16, x2 + 0.16, float(i) / float(n - 1))
+		var ring := cyl(world, Vector3(rx2, y - 0.03, z + 0.02), 0.028, 0.016, Color("#b8c0c4"))
+		ring.rotation.x = PI * 0.5
+
+# ===== الشارع اللي برا الشباك: هندسة حقيقية (أسفلت، رصيف، عمارات، عربيات ماشية) =====
+func _build_home_exterior() -> void:
+	var y0 := -3.30
+	var plaster := _texmat(preload("res://assets/street/plaster.png"), Color("#e8decd"), 2.0, 0.9)
+	var brick := _texmat(preload("res://assets/street/brick.png"), Color("#c49a86"), 3.0, 0.9)
+	var asphalt := _texmat(preload("res://assets/street/stone.png"), Color("#3b3f42"), 12.0, 0.85)
+	var walk := _texmat(_tile_tex(Color("#c9c4b8"), Color("#a8a294")), Color("#ffffff"), 5.0, 0.75)
+	boxm(world, Vector3(0, y0 - 0.12, -9.6), Vector3(40, 0.24, 11.2), asphalt, false)
+	boxm(world, Vector3(0, y0 - 0.05, -3.95), Vector3(40, 0.12, 1.2), walk, false)
+	boxm(world, Vector3(0, y0 - 0.05, -15.6), Vector3(40, 0.12, 1.3), walk, false)
+	for lx in range(-18, 19, 3):
+		box(world, Vector3(lx, y0 + 0.01, -9.6), Vector3(1.4, 0.012, 0.14), Color("#e6e0c8"), false)
+	var facades := [[-9.6, 9.0, 7.6, brick], [-0.2, 8.4, 6.4, plaster], [9.2, 9.4, 8.4, brick]]
+	for f in facades:
+		var fx: float = f[0]
+		var fw: float = f[1]
+		var fh: float = f[2]
+		var fm: Material = f[3]
+		boxm(world, Vector3(fx, y0 + fh * 0.5, -18.4), Vector3(fw, fh, 3.6), fm)
+		box(world, Vector3(fx, y0 + 1.5, -16.5), Vector3(fw - 1.4, 2.6, 0.12), Color("#26313a"), false)
+		box(world, Vector3(fx, y0 + 3.0, -16.35), Vector3(fw - 0.7, 0.42, 0.34), Color("#8c2f2f"), false)
+		for row in 3:
+			for col in 3:
+				var wx := fx - fw * 0.30 + float(col) * fw * 0.30
+				var wy := y0 + 4.6 + float(row) * 2.5
+				box(world, Vector3(wx, wy, -16.56), Vector3(1.28, 1.46, 0.10), Color("#374a56"), false)
+				box(world, Vector3(wx, wy + 0.80, -16.54), Vector3(1.5, 0.12, 0.18), Color("#d2c9b6"), false)
+				box(world, Vector3(wx, wy - 0.80, -16.52), Vector3(1.5, 0.10, 0.28), Color("#b8ae9c"), false)
+				if row == 1:
+					box(world, Vector3(wx, wy - 1.02, -16.32), Vector3(1.5, 0.10, 0.7), Color("#b0a794"), false)
+					for bx in [-0.68, 0.68]:
+						box(world, Vector3(wx + bx, wy - 0.52, -16.06), Vector3(0.05, 0.96, 0.05), Color("#8d8478"), false)
+	# عمود نور في الرصيف
+	cyl(world, Vector3(-3.4, y0 + 2.4, -4.7), 0.09, 4.8, Color("#5d666c"))
+	box(world, Vector3(-3.4, y0 + 4.76, -5.2), Vector3(0.10, 0.10, 1.1), Color("#5d666c"), false)
+	box(world, Vector3(-3.4, y0 + 4.68, -5.7), Vector3(0.36, 0.16, 0.5), Color("#d8d2c2"), false)
+	var sl := OmniLight3D.new()
+	sl.position = Vector3(-3.4, y0 + 4.55, -5.7)
+	sl.light_color = Color("#ffe0a8")
+	sl.light_energy = 0.9
+	sl.omni_range = 9.0
+	sl.shadow_enabled = false
+	world.add_child(sl)
+	# عربيات واقفة على الرصيف
+	_car(Vector3(-4.8, y0, -5.9), Color("#8f2f2f"), PI * 0.5)
+	_car(Vector3(3.2, y0, -5.9), Color("#2f4f8f"), PI * 0.5)
+	# شجرة على الرصيف المقابل
+	cyl(world, Vector3(-1.0, y0 + 1.3, -15.0), 0.16, 2.6, Color("#6b4f34"))
+	for tp in [Vector3(-1.0, y0 + 3.0, -15.0), Vector3(-1.7, y0 + 2.5, -15.0), Vector3(-0.3, y0 + 2.6, -15.0)]:
+		var crown := MeshInstance3D.new()
+		var sm2 := SphereMesh.new()
+		sm2.radius = 1.0
+		sm2.height = 1.7
+		crown.mesh = sm2
+		crown.material_override = _mat(Color("#4d6b3f"))
+		crown.position = tp
+		world.add_child(crown)
+	# عربيات ماشية في الشارع
+	var m1 := _car(Vector3(-14.0, y0, -7.5), Color("#d8d2c2"), PI * 0.5)
+	if m1 != null:
+		var t1 := create_tween()
+		t1.set_loops()
+		t1.tween_property(m1, "position:x", 14.0, 12.0).from(-14.0)
+	var m2 := _car(Vector3(14.0, y0, -10.2), Color("#3a3f44"), -PI * 0.5)
+	if m2 != null:
+		var t2 := create_tween()
+		t2.set_loops()
+		t2.tween_property(m2, "position:x", -14.0, 14.0).from(14.0)
+	# شمس برا الشباك
+	var sun2 := DirectionalLight3D.new()
+	sun2.light_color = Color("#ffeacb")
+	sun2.light_energy = 0.8
+	sun2.rotation = Vector3(deg_to_rad(-40), deg_to_rad(26), 0)
+	sun2.shadow_enabled = false
+	world.add_child(sun2)
+
 func _build_home() -> void:
 	world = Node3D.new()
 	world.name = "Home"
@@ -1798,8 +1910,8 @@ func _build_home() -> void:
 	box(world, Vector3(-3.24, 0.95, 0.15), Vector3(0.08, 0.62, 1.10), Color("#1e2428"), false)
 	box(world, Vector3(-3.19, 0.95, 0.15), Vector3(0.02, 0.52, 1.00), Color("#22323a"), false, true)
 	# لوحة فنية بإطار خشب على الحيطة
-	boxm(world, Vector3(0.2, 2.25, -3.09), Vector3(1.34, 0.66, 0.05), _texmat(_wood_tex(Color("#6b4a2a"), 0.4), Color("#ffffff"), 3.0, 0.55), false)
-	boxm(world, Vector3(0.2, 2.25, -3.06), Vector3(1.14, 0.48, 0.02), _texmat(_art_tex(), Color("#ffffff"), 1.0, 0.55), false)
+	boxm(world, Vector3(-0.45, 2.25, -3.09), Vector3(1.34, 0.66, 0.05), _texmat(_wood_tex(Color("#6b4a2a"), 0.4), Color("#ffffff"), 3.0, 0.55), false)
+	boxm(world, Vector3(-0.45, 2.25, -3.06), Vector3(1.14, 0.48, 0.02), _texmat(_art_tex(), Color("#ffffff"), 1.0, 0.55), false)
 	# ساعة حيطة حقيقية: قرص + عقارب
 	var clk := MeshInstance3D.new()
 	var ccm := CylinderMesh.new()
@@ -1808,11 +1920,15 @@ func _build_home() -> void:
 	ccm.height = 0.05
 	clk.mesh = ccm
 	clk.material_override = _mat(Color("#f6f1e4"))
-	clk.position = Vector3(2.25, 2.02, -3.12)
+	clk.position = Vector3(0.62, 2.05, -3.12)
 	clk.rotation.x = PI * 0.5
 	world.add_child(clk)
-	box(world, Vector3(2.25, 2.09, -3.10), Vector3(0.02, 0.10, 0.01), Color("#2a3036"), false)
-	box(world, Vector3(2.31, 2.02, -3.10), Vector3(0.09, 0.02, 0.01), Color("#2a3036"), false)
+	box(world, Vector3(0.62, 2.12, -3.10), Vector3(0.02, 0.10, 0.01), Color("#2a3036"), false)
+	box(world, Vector3(0.68, 2.05, -3.10), Vector3(0.09, 0.02, 0.01), Color("#2a3036"), false)
+	for ti in 12:
+		var ta := float(ti) * TAU / 12.0
+		box(world, Vector3(0.62 + cos(ta) * 0.165, 2.05 + sin(ta) * 0.165, -3.095), Vector3(0.014, 0.030, 0.006), Color("#3a4046"), false)
+	cyl(world, Vector3(0.62, 2.05, -3.09), 0.016, 0.012, Color("#2a3036")).rotation.x = PI * 0.5
 	# مطبخ صغير: رفوف وحلة
 	box(world, Vector3(2.95, 1.55, -3.02), Vector3(1.5, 0.06, 0.34), Color("#c9b58a"), false)
 	for jx in [2.45, 3.35]:
@@ -1843,16 +1959,15 @@ func _build_home() -> void:
 	boxm(world, Vector3(0, H - 0.06, -D + 0.03), Vector3(W * 2, 0.08, 0.07), _mat(Color("#e8dfcd")), false)
 	boxm(world, Vector3(0, H - 0.06, D - 0.03), Vector3(W * 2, 0.08, 0.07), _mat(Color("#e8dfcd")), false)
 	# المنظر اللي برا الشباك + زجاج + شمس داخلة
-	var view := boxm(world, Vector3(-1.6, 1.6, -D - 0.45), Vector3(1.30, 1.44, 0.04), _texmat(_window_view_tex(), Color("#ffffff"), 1.0, 0.9), false)
-	var vm: StandardMaterial3D = view.material_override
-	vm.emission_enabled = true
-	vm.emission = Color("#cfe4f5")
-	vm.emission_energy_multiplier = 0.55
+	_build_home_exterior()
 	var glass := boxm(world, Vector3(-1.6, 1.6, -D - 0.10), Vector3(1.14, 1.30, 0.02), _texmat(preload("res://assets/street/glass.png"), Color(0.80, 0.90, 1.0, 0.28), 1.0, 0.04, 0.5), false)
 	var gm: StandardMaterial3D = glass.material_override
 	gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	gm.albedo_color.a = 0.30
-	gm.metallic_specular = 0.9
+	gm.albedo_color.a = 0.14
+	gm.metallic_specular = 0.95
+	gm.metallic = 0.35
+	gm.roughness = 0.06
+	gm.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var sun := OmniLight3D.new()
 	sun.position = Vector3(-1.6, 1.7, -D + 0.5)
 	sun.light_color = Color("#ffe7c4")
@@ -1866,10 +1981,10 @@ func _build_home() -> void:
 	var pm: StandardMaterial3D = patch.material_override
 	pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	pm.albedo_color.a = 0.5
-	# ستارة على جنب
-	boxm(world, Vector3(-2.32, 1.62, -D + 0.06), Vector3(0.34, 1.5, 0.05), _texmat(_fabric_tex(Color("#b9a27f")), Color("#ffffff"), 2.0, 0.95), false)
-	boxm(world, Vector3(-0.88, 1.62, -D + 0.06), Vector3(0.34, 1.5, 0.05), _texmat(_fabric_tex(Color("#b9a27f")), Color("#ffffff"), 2.0, 0.95), false)
-	boxm(world, Vector3(-1.6, 2.44, -D + 0.04), Vector3(1.9, 0.05, 0.05), _mat(Color("#5c6470")), false)
+	# ستارة قماش بثنيات + ماسورة معدنية وحلقات
+	_curtain(-2.32, -D + 0.14, 0.46, 1.52, Color("#d9c9a6"))
+	_curtain(-0.88, -D + 0.14, 0.46, 1.52, Color("#d9c9a6"))
+	_curtain_rod(-2.42, -0.78, -D + 0.10, 2.44)
 	# حلق الشباك + فواصل (بتدي شكل البقعة على الأرض)
 	box(world, Vector3(-1.6, 0.9, -D - 0.02), Vector3(1.24, 0.08, 0.16), Color("#efe6d6"), false)
 	box(world, Vector3(-1.6, 2.28, -D - 0.02), Vector3(1.24, 0.08, 0.16), Color("#efe6d6"), false)
@@ -1939,7 +2054,11 @@ func _build_home() -> void:
 	_bevel(box(world, Vector3(-2.9, 0.42, 0.15), Vector3(0.8, 0.5, 0.5), Color("#a9743f"), false), preload("res://assets/furniture/drawer.glb"))   # درج
 	# شاشة
 	box(world, Vector3(-3.1, 1.06, 0.32), Vector3(0.06, 0.49, 0.77), Color("#2c343c"), false)
-	box(world, Vector3(-3.06, 1.06, 0.32), Vector3(0.02, 0.42, 0.70), Color("#14343a"), false, true)
+	var scr1 := boxm(world, Vector3(-3.055, 1.06, 0.32), Vector3(0.02, 0.42, 0.70), _texmat(_screen_tex(), Color("#ffffff"), 1.0, 0.35), false)
+	var scr1m: StandardMaterial3D = scr1.material_override
+	scr1m.emission_enabled = true
+	scr1m.emission = Color("#8fd0e8")
+	scr1m.emission_energy_multiplier = 0.45
 	box(world, Vector3(-3.1, 0.79, 0.32), Vector3(0.16, 0.09, 0.16), Color("#39424a"), false)
 	# كيبورد وماوس وكورة
 	box(world, Vector3(-2.72, 0.78, 0.1), Vector3(0.34, 0.03, 0.46), Color("#39424a"), false)
@@ -2015,7 +2134,11 @@ func _build_home() -> void:
 	box(world, Vector3(-1.6, 2.4, -D + 0.16), Vector3(2.2, 0.05, 0.05), Color("#6a6258"), false)
 	_table_lamp(Vector3(-3.05, 0.52, -1.02), 1.04)
 	box(world, Vector3(-3.1, 1.04, -0.46), Vector3(0.05, 0.46, 0.68), Color("#2c343c"), false)
-	box(world, Vector3(-3.07, 1.04, -0.46), Vector3(0.02, 0.4, 0.62), Color("#2a1c46"), false, true)
+	var scr2 := boxm(world, Vector3(-3.065, 1.04, -0.46), Vector3(0.02, 0.4, 0.62), _texmat(_screen_tex(), Color("#ffffff"), 1.0, 0.35), false)
+	var scr2m: StandardMaterial3D = scr2.material_override
+	scr2m.emission_enabled = true
+	scr2m.emission = Color("#8fd0e8")
+	scr2m.emission_energy_multiplier = 0.40
 	box(world, Vector3(-3.1, 0.79, -0.46), Vector3(0.14, 0.085, 0.15), Color("#39424a"), false)
 
 	box(world, Vector3(-0.2, 0.34, 0.9), Vector3(0.9, 0.06, 0.6), Color("#8a5f38"))
@@ -3174,7 +3297,7 @@ func _street_tree(pos: Vector3) -> void:
 		crown.position = pos + offsets[i]
 		world.add_child(crown)
 
-func _car(pos: Vector3, color: Color, rot_y: float) -> void:
+func _car(pos: Vector3, color: Color, rot_y: float) -> Node3D:
 	var c := Node3D.new()
 	c.position = pos
 	c.rotation.y = rot_y
@@ -3190,6 +3313,7 @@ func _car(pos: Vector3, color: Color, rot_y: float) -> void:
 		for z in [-1.21, 1.21]:
 			cyl(c, Vector3(x, 0.015, z), 0.30, 0.22, Color("#24272a")).rotation.z = PI * 0.5
 			cyl(c, Vector3(x * 1.135, 0.015, z), 0.17, 0.030, Color("#969c9d")).rotation.z = PI * 0.5
+	return c
 
 func _go_to(loc: String) -> void:
 	if controls_locked or loc == location:
