@@ -140,12 +140,19 @@ func _compute_layout() -> void:
 		mission_pos = Vector2(14, 140)
 		mission_size = Vector2(vw - 28, 100)
 		var mp_y := 236.0
-		var prog_h := 300.0
+		# على الطولي الكارت على قد المحتوى — مش شاشة سودا فاضية
+		content_h = clampf(vh * 0.19, 430.0, 520.0)
 		main_pos = Vector2(14, mp_y)
-		main_size = Vector2(vw - 28, maxf(vh - mp_y - prog_h - 40.0, 900.0))
+		main_size = Vector2(vw - 28, content_h + 254.0)
+		var prog_h: float = clampf(vh * 0.2, 300.0, 380.0)
 		prog_pos = Vector2(14, main_pos.y + main_size.y + 14)
 		prog_size = Vector2(vw - 28, prog_h)
-		content_h = main_size.y - 254.0
+		# توسيط المجموعة في المساحة الفاضية
+		var bottom := prog_pos.y + prog_size.y
+		var shift := maxf(0.0, (vh - bottom) * 0.5 - 60.0)
+		mission_pos.y += shift
+		main_pos.y += shift
+		prog_pos.y += shift
 	else:
 		mission_pos = Vector2(14, 132)
 		mission_size = Vector2(252, 100)
@@ -542,10 +549,11 @@ func _page_explain(parent: Node) -> Control:
 	exbody.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ex.add_child(exbody)
 
+	var cv_h: float = minf(content_h, 420.0) if portrait else content_h
 	var cview := Panel.new()
 	cview.add_theme_stylebox_override("panel", _style(C_CODE_BG, 12, Color(1, 1, 1, 0.10), 1))
 	cview.position = Vector2(right_x, 0)
-	cview.size = Vector2(right_w, content_h)
+	cview.size = Vector2(right_w, cv_h)
 	cview.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	page.add_child(cview)
 	_lbl(cview, "app.py", font_m, 13, Color("#7f93a8"), Vector2(10, 6), Vector2(120, 18), false, HORIZONTAL_ALIGNMENT_LEFT)
@@ -561,7 +569,7 @@ func _page_explain(parent: Node) -> Control:
 	code_bb.add_theme_color_override("default_color", C_TXT)
 	code_bb.text_direction = Control.TEXT_DIRECTION_LTR
 	code_bb.position = Vector2(12, 30)
-	code_bb.size = Vector2(right_w - 24, content_h - 40)
+	code_bb.size = Vector2(right_w - 24, cv_h - 40)
 	code_bb.text = _bb_numbered(String(lesson.get("example", "")))
 	code_bb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cview.add_child(code_bb)
@@ -753,7 +761,7 @@ func _set_tab(i: int) -> void:
 	if out_strip != null and out_strip.get_parent() != null:
 		var st: Control = out_strip.get_parent() as Control
 		if st != null:
-			st.visible = (i == 1 or i == 2 or i == 4)
+			st.visible = (i != 3)
 	for k in tab_btns.size():
 		var b: Button = tab_btns[k]
 		if k == i:
