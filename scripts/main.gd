@@ -6634,6 +6634,8 @@ func _interact() -> void:
 			_buy("خضار وفاكهة", 30, 20, 5)
 		"civil_door":
 			_go_to("civil")
+		"civil_queue":
+			_civil_renew()
 		"civil_exit":
 			_go_to("street")
 		"civil_ask":
@@ -6699,6 +6701,22 @@ func _interact() -> void:
 		_:
 			if String(near_target["id"]).begins_with("co_"):
 				_arrive_company(String(near_target["id"]).substr(3))
+
+# الطابور: تجديد البطاقة القومية. الرسوم ٦٠ جنيه والساعة بتعدي وانت واقف.
+func _civil_renew() -> void:
+	var fee := 60
+	if _id_valid() and _id_days_left() > 10:
+		_show_toast("بطاقتك لسه سارية " + ar_num(str(_id_days_left())) + " يوم. مش محتاج تجديد دلوقتي.", 4.0)
+		return
+	if int(stats["money"]) < fee:
+		_show_toast("معاكش ٦٠ جنيه رسوم التجديد. الموظف: «روح هات الفلوس وتعالى.»", 4.0)
+		return
+	stats["money"] = int(stats["money"]) - fee
+	stats["id_start_day"] = day
+	stats["id_expiry"] = day + ID_VALID_DAYS
+	clock_min += 90.0
+	_show_toast("استنيت في الطابور ساعة ونص. البطاقة اتجددت " + ar_num(str(ID_VALID_DAYS)) + " يوم. دفعت ٦٠ جنيه.", 5.0)
+	_save()
 
 func _civil_skip_queue() -> void:
 	clock_min += 45.0
