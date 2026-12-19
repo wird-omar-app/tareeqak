@@ -7405,16 +7405,16 @@ func _open_work() -> void:
 	# رسالة المدير (شمال)
 	var mcard := Panel.new()
 	mcard.add_theme_stylebox_override("panel", _panel_style(Color("#12202e"), 18, Color(1, 1, 1, 0.14)))
-	mcard.position = Vector2(18, 110)
-	mcard.size = Vector2(300, 470)
+	mcard.position = Vector2(18, 224)
+	mcard.size = Vector2(300, 372)
 	root.add_child(mcard)
-	_label(mcard, "مدير الشركة", font_b, 19, Color("#8fd0c8"), Vector2(16, 12), Vector2(268, 26))
+	_label(mcard, "مدير الشركة", font_b, 18, Color("#8fd0c8"), Vector2(16, 10), Vector2(268, 24))
 	var portrait := Panel.new()
 	portrait.add_theme_stylebox_override("panel", _panel_style(Color("#e8e0d2"), 40, Color("#6fb3ad")))
-	portrait.position = Vector2(214, 46)
-	portrait.size = Vector2(70, 70)
+	portrait.position = Vector2(222, 40)
+	portrait.size = Vector2(60, 60)
 	mcard.add_child(portrait)
-	_label(portrait, "م", font_b, 30, Color("#3f5f6b"), Vector2(0, 0), Vector2(70, 70), true, HORIZONTAL_ALIGNMENT_CENTER)
+	_label(portrait, "م", font_b, 26, Color("#3f5f6b"), Vector2(0, 0), Vector2(60, 60), true, HORIZONTAL_ALIGNMENT_CENTER)
 	# كلام المدير: بنقسّمه سطور بإيدينا عشان يبان كامل جوه الكارت
 	var brief_txt := String(current_task["brief"])
 	var blines := []
@@ -7427,12 +7427,12 @@ func _open_work() -> void:
 			cur = wd if cur == "" else (cur + " " + wd)
 	if cur != "":
 		blines.append(cur)
-	var mtext := _label(mcard, "\n".join(blines), font_r, 15, Color("#dbe4f2"), Vector2(16, 126), Vector2(268, 280))
+	var mtext := _label(mcard, "\n".join(blines), font_r, 14, Color("#dbe4f2"), Vector2(16, 108), Vector2(268, 200))
 	mtext.autowrap_mode = TextServer.AUTOWRAP_OFF
 	mtext.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	mtext.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	mtext.add_theme_constant_override("line_spacing", 8)
-	_label(mcard, "بالتوفيق يا عمر!", font_b, 16, Color("#ffc940"), Vector2(16, 424), Vector2(268, 30))
+	_label(mcard, "بالتوفيق يا عمر!", font_b, 15, Color("#ffc940"), Vector2(16, 330), Vector2(268, 28))
 
 	# الكود في النص
 	var ccard := Panel.new()
