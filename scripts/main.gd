@@ -141,7 +141,9 @@ func _ready() -> void:
 # ============ لوج على الجهاز + watchdog ============
 # كل خطوة مهمة بتتكتب في user://perf.log أول ما تحصل. لو اللعبة علّقت،
 # آخر سطر في اللوج بيقول آخر خطوة وصلها الكود بالظبط.
-const APP_VER := "1.57"
+# مصدر واحد للنسخة: application/config/version في project.godot
+# (نفس اللي بيستخدمه الـexport في versionName) — ممنوع نسختين يتفرقوا
+var APP_VER: String = str(ProjectSettings.get_setting("application/config/version", "0.0"))
 
 func _log(msg: String) -> void:
 	var line := "%s | %s" % [Time.get_datetime_string_from_system(false, true), msg]

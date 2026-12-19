@@ -4,6 +4,7 @@ var t := 0.0
 var st := 0
 var tag := "r"
 var hud_root: Control = null
+var still_frames := 0
 
 func _initialize() -> void:
 	tag = OS.get_environment("TAG")
@@ -104,6 +105,20 @@ func _process(delta: float) -> bool:
 		m._go_to("street")
 		st = 2
 	elif st == 2 and t > 6.0:
+		if OS.get_environment("STILL") != "":
+			# كادر ساكن: نوقف الزمن والتويناين والحركة عشان المقارنة تقيس رندر مش حركة
+			Engine.time_scale = 0.0
+			for tw in get_processed_tweens():
+				tw.kill()
+			m.autopilot = false
+			m.set_process(false)
+			m.set_physics_process(false)
+			if m.traffic != null:
+				m.traffic.set_process(false)
+				m.traffic.set_physics_process(false)
+			still_frames = 0
+			st = 5
+			return false
 		_shot("street")
 		print("loc=", m.location, " sun_vis=", m.daylight.visible, " energy=", m.daylight.light_energy, " gfx=", m.graphics_quality, " clock=", m.clock_min)
 		_dump_hud()
@@ -115,6 +130,12 @@ func _process(delta: float) -> bool:
 			return false
 		print("DONE")
 		return true
+	elif st == 5:
+		still_frames += 1
+		if still_frames > 3:
+			_shot("street")
+			print("STILL DONE")
+			return true
 	elif st == 3 and t > 6.6:
 		_shot("nohud")
 		print("DONE")
