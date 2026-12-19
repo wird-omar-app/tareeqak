@@ -2767,7 +2767,11 @@ func _merge_static(root: Node3D, tag := "") -> int:
 				continue
 		if c.mesh.get_surface_count() != 1:
 			continue
-		var key := _mat_key(mat)
+		# تقسيم مكاني: بندمج في شرايح ٢٠م بدل ميش واحد للشارع كله،
+		# عشان المحرك يقدر يستبعد الشرايح البعيدة من باص الظل.
+		var gp: Vector3 = c.global_position
+		var bucket := "%d_%d" % [int(floor(gp.x / 20.0)), int(floor(gp.z / 20.0))]
+		var key := _mat_key(mat) + "|" + bucket
 		if not groups.has(key):
 			groups[key] = []
 		groups[key].append(c)
