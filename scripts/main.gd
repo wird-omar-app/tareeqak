@@ -9991,7 +9991,7 @@ func _hud_v2() -> void:
 		card.offset_left = 20
 		card.offset_top = 18
 		card.offset_right = 420
-		card.offset_bottom = 128
+		card.offset_bottom = 124
 		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var cs2 := _panel_style(Color(0.10, 0.14, 0.24, 0.92), 26, Color(1, 1, 1, 0.10))
 		cs2.shadow_color = Color(0, 0, 0, 0.35)
@@ -10034,13 +10034,13 @@ func _hud_v2() -> void:
 		# شريط التقدم + النص
 		hud_v2_pbar = Control.new()
 		hud_v2_pbar.set_script(load("res://scripts/hud_bar.gd"))
-		hud_v2_pbar.position = Vector2(108, 68)
-		hud_v2_pbar.size = Vector2(296, 14)
+		hud_v2_pbar.position = Vector2(108, 66)
+		hud_v2_pbar.size = Vector2(296, 16)
 		hud_v2_pbar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(hud_v2_pbar)
 		hud_v2_pbar.setup(Color("#57c15a"), Color("#8de08f"))
 		hud_v2_pbar.set_ratio(0.02)
-		var ptxt := _label(card, "0 / 100", font_b, 15, Color("#ffffff"), Vector2(108, 84), Vector2(296, 20), true, HORIZONTAL_ALIGNMENT_CENTER)
+		var ptxt := _label(card, "0 / 100", font_b, 13, Color("#ffffff"), Vector2(108, 64), Vector2(296, 18), true, HORIZONTAL_ALIGNMENT_CENTER)
 		ptxt.text_direction = Control.TEXT_DIRECTION_LTR
 		ptxt.name = "v2_ptxt"
 
@@ -10082,7 +10082,7 @@ func _hud_v2() -> void:
 		lbl_money.text_direction = Control.TEXT_DIRECTION_LTR
 		lbl_money.visible = true
 
-	lbl_money_v2 = _label(money_pill, "0", font_b, 20, Color("#ffffff"), Vector2(42, 12), Vector2(104, 38), true, HORIZONTAL_ALIGNMENT_CENTER)
+	lbl_money_v2 = _label(money_pill, "0", font_b, 17, Color("#ffffff"), Vector2(40, 12), Vector2(64, 38), true, HORIZONTAL_ALIGNMENT_CENTER)
 	lbl_money_v2.text_direction = Control.TEXT_DIRECTION_LTR
 	lbl_money_v2.text = ar_money(int(stats["money"])) if stats.has("money") else "0"
 
@@ -10106,7 +10106,7 @@ func _hud_v2() -> void:
 	var food_pill := Panel.new()
 	food_pill.add_theme_stylebox_override("panel", mps)
 	food_pill.position = Vector2(270, 8)
-	food_pill.size = Vector2(168, 62)
+	food_pill.size = Vector2(140, 62)
 	food_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(food_pill)
 	var fi := Control.new()
@@ -10116,13 +10116,13 @@ func _hud_v2() -> void:
 	fi.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	food_pill.add_child(fi)
 	fi.setup("eat", Color("#f0a03c"))
-	var ft := _label(food_pill, "طعام", font_b, 14, Color("#dfe6f2"), Vector2(8, 6), Vector2(60, 20))
+	var ft := _label(food_pill, "طعام", font_b, 12, Color("#dfe6f2"), Vector2(38, 5), Vector2(46, 18))
 	ft.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	hud_v2_food_lbl = _label(food_pill, "٠ / ١٠٠", font_b, 14, Color("#ffffff"), Vector2(52, 6), Vector2(66, 20), true, HORIZONTAL_ALIGNMENT_RIGHT)
+	hud_v2_food_lbl = _label(food_pill, "0 / 100", font_b, 12, Color("#ffffff"), Vector2(84, 5), Vector2(52, 18), true, HORIZONTAL_ALIGNMENT_RIGHT)
 	hud_v2_food_bar = Control.new()
 	hud_v2_food_bar.set_script(load("res://scripts/hud_bar.gd"))
-	hud_v2_food_bar.position = Vector2(44, 30)
-	hud_v2_food_bar.size = Vector2(104, 12)
+	hud_v2_food_bar.position = Vector2(38, 32)
+	hud_v2_food_bar.size = Vector2(98, 11)
 	hud_v2_food_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	food_pill.add_child(hud_v2_food_bar)
 	hud_v2_food_bar.setup(Color("#e8912f"), Color("#f6c27a"))
@@ -10130,8 +10130,8 @@ func _hud_v2() -> void:
 
 	var en_pill := Panel.new()
 	en_pill.add_theme_stylebox_override("panel", mps)
-	en_pill.position = Vector2(446, 8)
-	en_pill.size = Vector2(168, 62)
+	en_pill.position = Vector2(458, 8)
+	en_pill.size = Vector2(140, 62)
 	en_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(en_pill)
 	var ei := Control.new()
@@ -10141,20 +10141,20 @@ func _hud_v2() -> void:
 	ei.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	en_pill.add_child(ei)
 	ei.setup("energy", Color("#4aa8ff"))
-	var et := _label(en_pill, "طاقة", font_b, 14, Color("#dfe6f2"), Vector2(8, 6), Vector2(60, 20))
+	var et := _label(en_pill, "طاقة", font_b, 12, Color("#dfe6f2"), Vector2(38, 5), Vector2(46, 18))
 	et.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	hud_v2_energy_lbl = _label(en_pill, "٠ / ١٠٠", font_b, 14, Color("#ffffff"), Vector2(52, 6), Vector2(66, 20), true, HORIZONTAL_ALIGNMENT_RIGHT)
+	hud_v2_energy_lbl = _label(en_pill, "0 / 100", font_b, 12, Color("#ffffff"), Vector2(84, 5), Vector2(52, 18), true, HORIZONTAL_ALIGNMENT_RIGHT)
 	hud_v2_energy_bar = Control.new()
 	hud_v2_energy_bar.set_script(load("res://scripts/hud_bar.gd"))
-	hud_v2_energy_bar.position = Vector2(44, 30)
-	hud_v2_energy_bar.size = Vector2(104, 12)
+	hud_v2_energy_bar.position = Vector2(38, 32)
+	hud_v2_energy_bar.size = Vector2(98, 11)
 	hud_v2_energy_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	en_pill.add_child(hud_v2_energy_bar)
 	hud_v2_energy_bar.setup(Color("#3f8ee0"), Color("#7fc0ff"))
 	hud_v2_energy_lbl.text_direction = Control.TEXT_DIRECTION_LTR
 
 	# زراير ➕
-	var plus_x := [110.0, 222.0, 400.0, 576.0]
+	var plus_x := [110.0, 222.0, 414.0, 602.0]
 	for px in plus_x:
 		var pb2 := Button.new()
 		var pbs2 := _panel_style(Color(0.16, 0.52, 0.24, 0.95), 17, Color(0.4, 0.9, 0.5, 0.45))
@@ -10188,13 +10188,12 @@ func _hud_v2() -> void:
 		b.size = Vector2(58, 58)
 		row.add_child(b)
 		if String(spec[0]) == "gear":
-			for gi in 3:
-				var gb := ColorRect.new()
-				gb.color = Color(1, 1, 1, 0.92)
-				gb.position = Vector2(17, 18 + gi * 10)
-				gb.size = Vector2(28, 4)
-				gb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-				b.add_child(gb)
+			var gr := Control.new()
+			gr.set_script(load("res://scripts/hud_gear.gd"))
+			gr.position = Vector2(11, 11)
+			gr.size = Vector2(36, 36)
+			gr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			b.add_child(gr)
 		elif String(spec[0]) == "pause":
 			for pi in 2:
 				var pb := ColorRect.new()
