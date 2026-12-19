@@ -9,6 +9,7 @@ var minutes_per_second := 2.6
 
 var player: CharacterBody3D
 var cam: Camera3D
+var _cam_settle := 0.0
 var yaw := 0.0
 var pitch := -0.04
 var move_input := Vector2.ZERO
@@ -1665,14 +1666,18 @@ func _home_details() -> void:
 	# سجادة صغيرة عند الباب
 	_det_box(st, Vector3(1.8, 0.025, 2.35), Vector3(1.0, 0.02, 0.7), Color("#8a5a4a"))
 	# مروحة سقف
-	_det_box(st, Vector3(-0.4, 2.66, 0.6), Vector3(0.16, 0.10, 0.16), Color("#8f8a7e"))
-	_det_box(st, Vector3(-0.4, 2.58, 0.6), Vector3(0.24, 0.09, 0.24), Color("#cfc9bb"))
-	for fa in 4:
-		var ang := float(fa) * PI * 0.5
-		_det_box(st, Vector3(-0.4 + cos(ang) * 0.42, 2.58, 0.6 + sin(ang) * 0.42), Vector3(0.62, 0.02, 0.20), Color("#ded8c8"))
+	# مروحة سقف: عمود قصير + صرة + ٣ ريش مائلة
+	_det_box(st, Vector3(-0.4, 2.70, 0.6), Vector3(0.07, 0.18, 0.07), Color("#b9b3a6"))
+	_det_box(st, Vector3(-0.4, 2.58, 0.6), Vector3(0.20, 0.12, 0.20), Color("#8f8a7e"))
+	for fa in 3:
+		var ang := float(fa) * TAU / 3.0
+		_det_box(st, Vector3(-0.4 + cos(ang) * 0.34, 2.555, 0.6 + sin(ang) * 0.34), Vector3(0.56, 0.018, 0.13), Color("#e6e0d2"))
+	_det_box(st, Vector3(-0.4, 2.50, 0.6), Vector3(0.16, 0.05, 0.16), Color("#cfc9bb"))
+	_det_box(st, Vector3(-0.4, 2.44, 0.6), Vector3(0.10, 0.08, 0.10), Color("#fff0c8"))
 	# لمبة واحدة في السقف
-	_det_box(st, Vector3(0.6, 2.62, -0.4), Vector3(0.05, 0.30, 0.05), Color("#5a5a5a"))
-	_det_box(st, Vector3(0.6, 2.44, -0.4), Vector3(0.16, 0.14, 0.16), Color("#fff2c8"))
+	_det_box(st, Vector3(0.6, 2.74, -0.4), Vector3(0.16, 0.04, 0.16), Color("#e8e2d4"))
+	_det_box(st, Vector3(0.6, 2.60, -0.4), Vector3(0.34, 0.18, 0.34), Color("#f4efe2"))
+	_det_box(st, Vector3(0.6, 2.50, -0.4), Vector3(0.12, 0.06, 0.12), Color("#fff2c8"))
 	# ريموت على الكنبة + كوبايات على الترابيزة
 	_det_box(st, Vector3(-1.85, 0.62, 2.42), Vector3(0.10, 0.05, 0.24), plastic)
 	_det_box(st, Vector3(-1.55, 0.40, 1.30), Vector3(0.10, 0.14, 0.10), Color("#e8e2d2"))
@@ -1803,11 +1808,11 @@ func _build_home() -> void:
 	ccm.height = 0.05
 	clk.mesh = ccm
 	clk.material_override = _mat(Color("#f6f1e4"))
-	clk.position = Vector3(-1.35, 2.05, -3.12)
+	clk.position = Vector3(2.25, 2.02, -3.12)
 	clk.rotation.x = PI * 0.5
 	world.add_child(clk)
-	box(world, Vector3(-1.35, 2.12, -3.10), Vector3(0.02, 0.10, 0.01), Color("#2a3036"), false)
-	box(world, Vector3(-1.29, 2.05, -3.10), Vector3(0.09, 0.02, 0.01), Color("#2a3036"), false)
+	box(world, Vector3(2.25, 2.09, -3.10), Vector3(0.02, 0.10, 0.01), Color("#2a3036"), false)
+	box(world, Vector3(2.31, 2.02, -3.10), Vector3(0.09, 0.02, 0.01), Color("#2a3036"), false)
 	# مطبخ صغير: رفوف وحلة
 	box(world, Vector3(2.95, 1.55, -3.02), Vector3(1.5, 0.06, 0.34), Color("#c9b58a"), false)
 	for jx in [2.45, 3.35]:
@@ -1888,7 +1893,14 @@ func _build_home() -> void:
 	boxm(world, Vector3(bx - 0.10, 1.35, -2.30), Vector3(0.05, 0.05, 0.9), _mat(Color("#b8c4c8")), false)
 	boxm(world, Vector3(bx - 0.12, 1.15, -2.05), Vector3(0.04, 0.45, 0.5), _texmat(_fabric_tex(Color("#e8e2d6")), Color("#ffffff"), 2.0, 0.95), false)
 	box(world, Vector3(bx, 2.4, -1.0), Vector3(0.16, 0.8, 0.6), Color("#e7eef0"), false)
-	boxm(world, Vector3(2.3, H / 2, bz), Vector3(2.3, H, 0.16), bath_m)
+	# الحيطة: بلاط تحت + دهان فوق (مش بلوك أبيض مسطح)
+	boxm(world, Vector3(2.3, 0.70, bz), Vector3(2.3, 1.40, 0.16), bath_m)
+	boxm(world, Vector3(2.3, 2.10, bz), Vector3(2.3, 1.40, 0.16), _texmat(preload("res://assets/street/plaster.png"), Color("#f2f6f7"), 1.2, 0.95))
+	boxm(world, Vector3(2.3, 1.41, bz - 0.02), Vector3(2.34, 0.06, 0.10), _mat(Color("#9fb3bd")), false)
+	# رف صغير ومنشفة على الحيطة
+	boxm(world, Vector3(1.72, 1.55, bz - 0.12), Vector3(0.50, 0.04, 0.22), _mat(Color("#c8b48a")), false)
+	boxm(world, Vector3(1.60, 1.66, bz - 0.12), Vector3(0.10, 0.18, 0.10), _mat(Color("#e8e2d2")), false)
+	boxm(world, Vector3(1.88, 1.64, bz - 0.12), Vector3(0.08, 0.14, 0.08), _mat(Color("#8fb0c0")), false)
 	# مراية وحاملة فوطة على حيطة الحمام
 	boxm(world, Vector3(2.62, 1.55, bz + 0.10), Vector3(0.72, 0.90, 0.04), _mat(Color("#8fb0c0")), false)
 	boxm(world, Vector3(2.62, 1.55, bz + 0.13), Vector3(0.64, 0.82, 0.02), _texmat(preload("res://assets/street/glass.png"), Color(0.75, 0.85, 0.92), 1.0, 0.05, 0.85), false)
@@ -1964,6 +1976,11 @@ func _build_home() -> void:
 	boxm(world, Vector3(W - 0.70, 1.05, 0.26), Vector3(0.05, 0.30, 0.05), _mat(Color("#d8c48a")), false)
 	boxm(world, Vector3(W - 0.70, 1.05, 0.68), Vector3(0.05, 0.30, 0.05), _mat(Color("#d8c48a")), false)
 	boxm(world, Vector3(W - 0.35, 2.14, 0.55), Vector3(0.70, 0.09, 2.0), _mat(Color("#6d5334")), false)
+	# تفاصيل الضلف: إطار داخلي + مقبض لكل ضلفة
+	for dz in [-0.20, 0.72]:
+		boxm(world, Vector3(W - 0.705, 1.62, dz), Vector3(0.02, 0.86, 0.66), _mat(Color("#7a5c3c")), false)
+		boxm(world, Vector3(W - 0.715, 1.62, dz), Vector3(0.01, 0.74, 0.54), _mat(Color("#6b4f32")), false)
+		boxm(world, Vector3(W - 0.72, 0.70, dz), Vector3(0.02, 0.60, 0.66), _mat(Color("#7a5c3c")), false)
 
 	# ===== الباب: تحت يمين، بيفتح لجوه =====
 	var door_ang := 0.9
@@ -6385,6 +6402,7 @@ func _physics_process(delta: float) -> void:
 	_police_update(delta)
 	_mug_update(delta)
 	_world_safety(delta)
+	_camera_safety()
 	if map_view:
 		player.position = Vector3(0.0, 6.4, 0.4)
 	# الوقت
@@ -6620,6 +6638,29 @@ func _label(parent: Control, txt: String, f: Font, size: int, col: Color, pos: V
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(l)
 	return l
+
+# الكاميرا ما تدخلش جوه أي مجسم: لو مكانها جوه حاجة، نرفعها لحد ما تبقى بره
+var _cam_probe: SphereShape3D
+func _camera_safety() -> void:
+	if cam == null or player == null or map_view:
+		return
+	if _cam_probe == null:
+		_cam_probe = SphereShape3D.new()
+		_cam_probe.radius = 0.14
+	var base_y := 0.56
+	if sitting:
+		base_y = 0.30
+	var space := get_world_3d().direct_space_state
+	var params := PhysicsShapeQueryParameters3D.new()
+	params.shape = _cam_probe
+	params.exclude = [player.get_rid()]
+	var y := base_y
+	for i in 8:
+		params.transform = Transform3D(Basis(), player.global_position + Vector3(0, y, 0))
+		if space.intersect_shape(params, 1).is_empty():
+			break
+		y += 0.12
+	cam.position.y = lerpf(cam.position.y, y, 0.35)
 
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
