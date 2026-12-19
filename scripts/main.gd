@@ -1039,6 +1039,7 @@ func _check_interview_no_show() -> void:
 		_show_toast("فات ميعاد المقابلة — الشركة لغت الطلب. تقدر تقدم تاني بعد أسبوع.", 5.0)
 
 func _arrive_company(cid: String) -> void:
+	_iv_company = cid
 	var cname := ""
 	for c in COMPANIES:
 		if String(c["id"]) == cid:
@@ -1138,7 +1139,16 @@ func _start_interview() -> void:
 	var spec := String(stats.get("spec", "data"))
 	var all: Array = Array(QBANK.BANK.get(spec, QBANK.BANK["data"])).duplicate()
 	var rng := RandomNumberGenerator.new()
-	rng.randomize()
+	# كل شركة ليها بذرة ثابتة: نفس الشركة بتسأل نفس الأسئلة، وشركتين مختلفتين بيسألوا مختلف
+	var cidx := 0
+	for i in COMPANIES.size():
+		if String(COMPANIES[i]["id"]) == _iv_company:
+			cidx = i
+			break
+	if _iv_company != "":
+		rng.seed = hash(_iv_company)
+	else:
+		rng.randomize()
 	var studied := bool(stats.get("studied_notes", false))
 	var pool: Array = []
 	if studied:
@@ -1146,7 +1156,12 @@ func _start_interview() -> void:
 	else:
 		pool = all.duplicate()
 	pool.shuffle()
-	iv_qs = pool.slice(0, mini(5, pool.size()))
+	# ٣ من بنك التخصص + ٢ بتخص الشركة نفسها
+	var spec_part: Array = pool.slice(0, mini(3, pool.size()))
+	var comp_part: Array = []
+	if _iv_company != "":
+		comp_part = Array(QBANK.company_questions(cidx, 2))
+	iv_qs = spec_part + comp_part
 	iv_i = 0
 	iv_correct = 0
 	iv_stage = Control.new()
@@ -5441,6 +5456,7 @@ func _police_close() -> void:
 # ============ البقالة ============
 var spent_today := 0
 var salary_day := 0
+var _iv_company := ""
 
 # ============ القهوة ============
 # ============ الجامع ============
