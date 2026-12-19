@@ -1,0 +1,12 @@
+# Godot import cache / editor state (regenerated on open)
+.godot/
+*.translation
+export_presets.cfg
+export_credentials.cfg
+# build output
+/build/
+*.apk
+*.aab
+# OS noise
+.DS_Store
+Thumbs.db

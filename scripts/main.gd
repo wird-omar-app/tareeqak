@@ -1,0 +1,6984 @@
+extends Node3D
+# «حياة مبرمج» — الشقة والشارع: منظور أول، مشي باللمس، وقت، مهمة، محرر كود، حفظ.
+
+var clock_min: float = 8.0 * 60.0      # دقايق اليوم
+var day: int = 1
+var day_names := ["السبت", "الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة"]
+var stats := {"id_expiry": 0, "id_no": "", "health": 84, "energy": 62, "mood": 70, "money": 2500, "has_car": false, "license": false, "car_license": false, "insurance": false, "car_name": "", "installment": 0, "installment_left": 0}
+var minutes_per_second := 2.6
+
+var player: CharacterBody3D
+var cam: Camera3D
+var yaw := 0.0
+var pitch := -0.04
+var move_input := Vector2.ZERO
+var controls_locked := false
+
+const PyRunner = preload("res://systems/py_runner.gd")
+const SaveSystem = preload("res://systems/save_system.gd")
+const Tasks = preload("res://data/tasks.gd")
+
+var xp := 0
+var task_index := 0
+var work_layer: CanvasLayer
+var editor: TextEdit
+var out_label: Label
+var run_ok := false
+var current_task: Dictionary = {}
+
+var font_r: Font
+var font_b: Font
+var font_m: Font
+
+var lbl_clock: Label
+var lbl_date: Label
+var lbl_name: Label
+var lbl_level: Label
+var lbl_wanted: Label
+var sitting := false
+var id_panel: Panel
+var lbl_id: Label
+var journey_panel: Panel
+var lbl_journey: Label
+var mission_panel: Panel
+var lbl_mission: Label
+var goal_panel: Panel
+var goal_title: Label
+var goal_sub: Label
+var goal_bar: Control
+var lbl_money: Label
+var bars := {}
+var lbl_prompt: Label
+var lbl_toast: Label
+var fade_rect: ColorRect
+var btn_interact: Button
+var joy_base: Panel
+var joy_knob: Panel
+
+var world: Node3D
+var location := "home"
+var daylight: DirectionalLight3D
+var sky_mat: ProceduralSkyMaterial
+var _sun_slot: int = -999
+var env_ref: Environment
+var graphics_quality: int = 1   # 0 منخفض · 1 متوسط · 2 عالي
+var gfx_panel: Panel
+var start_layer: CanvasLayer
+var refl_probe: ReflectionProbe
+var vehicle: VehicleBody3D
+var driving := false
+var car_fuel := 1.0
+var car_pos := Vector3(6.50, 0.34, 1.35)
+var drive_panel: Panel
+var lbl_speed: Label
+var fuel_bar: Control
+var start_root: Control
+var gfx_buttons := {}
+var btn_gfx: Button
+var targets := []
+var near_target: Dictionary = {}
+
+var map_view := false
+var map_cam: Camera3D = null
+var ceil_mi: MeshInstance3D = null
+var joy_touch := -1
+var joy_origin := Vector2.ZERO
+var look_touch := -1
+var look_last := Vector2.ZERO
+var joy_area: Control
+
+var autopilot := false
+var ap_t := 0.0
+var ap_i := 0
+var ap_yaw_target := 0.0
+var ap_walk_to = null
+var ap_stop := 0.75
+var ap_pitch_target := -0.04
+var ap_steps := []
+
+func _ready() -> void:
+	if "--autopilot" in OS.get_cmdline_user_args():
+		autopilot = true
+	_load_fonts()
+	_load()
+	_init_id()
+	_build_sky()
+	_build_home()
+	_build_player()
+	_build_hud()
+	sfx = load("res://scripts/sfx.gd").new()
+	sfx.name = "Sfx"
+	add_child(sfx)
+	sfx.setup()
+	_build_start()
+	_apply_graphics_quality()
+	if autopilot or "--no-splash" in OS.get_cmdline_user_args():
+		_dismiss_start(true)
+	_setup_targets()
+	if autopilot:
+		_setup_autopilot()
+
+func _load_fonts() -> void:
+	font_r = load("res://assets/fonts/NotoSansArabic-Regular.ttf")
+	font_b = load("res://assets/fonts/NotoSansArabic-Bold.ttf")
+	font_m = load("res://assets/fonts/NotoSansArabic-Medium.ttf")
+
+func ar_num(s: String) -> String:
+	var out := ""
+	for i in s.length():
+		var ch := s[i]
+		match ch:
+			"0": out += "٠"
+			"1": out += "١"
+			"2": out += "٢"
+			"3": out += "٣"
+			"4": out += "٤"
+			"5": out += "٥"
+			"6": out += "٦"
+			"7": out += "٧"
+			"8": out += "٨"
+			"9": out += "٩"
+			_: out += ch
+	return out
+
+var _tex_cache := {}
+
+func _grain(freq := 0.45, lo := 0.88) -> NoiseTexture2D:
+	var key := "%s_%s" % [freq, lo]
+	if _tex_cache.has(key):
+		return _tex_cache[key]
+	var n := FastNoiseLite.new()
+	n.frequency = freq
+	n.fractal_octaves = 4
+	var t := NoiseTexture2D.new()
+	t.width = 512
+	t.height = 512
+	t.seamless = true
+	t.noise = n
+	var g := Gradient.new()
+	g.set_color(0, Color(lo, lo, lo))
+	g.set_color(1, Color(1, 1, 1))
+	t.color_ramp = g
+	_tex_cache[key] = t
+	return t
+
+func _mat(c: Color, glow := false, kind := "") -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.roughness = 0.78
+	m.metallic = 0.0
+	if glow:
+		m.emission_enabled = true
+		m.emission = c
+		m.emission_energy_multiplier = 0.32
+		m.roughness = 0.42
+		return m
+	match kind:
+		"metal":
+			m.metallic = 0.9
+			m.roughness = 0.26
+			m.metallic_specular = 0.65
+			return m
+		"chrome":
+			m.metallic = 1.0
+			m.roughness = 0.12
+			m.metallic_specular = 0.8
+			return m
+		"glass":
+			m.roughness = 0.05
+			m.metallic = 0.25
+			m.metallic_specular = 0.95
+			return m
+		"plastic":
+			m.roughness = 0.34
+			m.metallic_specular = 0.55
+			return m
+		"ceramic":
+			m.roughness = 0.16
+			m.metallic_specular = 0.7
+			return m
+		"fabric":
+			m.roughness = 0.96
+			m.metallic_specular = 0.1
+			return m
+	# خشب: تعريق طولي + لمعة خفيفة
+	var warm := c.r - c.b
+	if c.r > 0.28 and warm > 0.12:
+		m.albedo_texture = _grain(0.9, 0.72)
+		m.uv1_scale = Vector3(14, 2.5, 14)
+		m.roughness = 0.46
+		m.metallic_specular = 0.5
+	else:
+		m.albedo_texture = _grain(0.35, 0.9)
+		m.uv1_scale = Vector3(6, 6, 6)
+		m.roughness = 0.8
+	return m
+
+func box(parent: Node3D, pos: Vector3, size: Vector3, color: Color, collide := true, glow := false, rot := Vector3.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	mi.material_override = _mat(color, glow)
+	mi.position = pos
+	mi.rotation = rot
+	parent.add_child(mi)
+	if collide:
+		var sb := StaticBody3D.new()
+		sb.position = pos
+		sb.rotation = rot
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = size
+		cs.shape = bs
+		sb.add_child(cs)
+		parent.add_child(sb)
+	return mi
+
+func cyl(parent: Node3D, pos: Vector3, radius: float, height: float, color: Color, glow := false) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = radius
+	cm.bottom_radius = radius
+	cm.height = height
+	mi.mesh = cm
+	mi.material_override = _mat(color, glow)
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
+
+
+# ============ تكستشرات مولّدة ============
+var _mtex := {}
+
+func _img(w: int, h: int) -> Image:
+	return Image.create(w, h, false, Image.FORMAT_RGB8)
+
+func _wood_tex(base: Color, dark: float) -> ImageTexture:
+	var key := "wood%s%s" % [base.to_html(), dark]
+	if _mtex.has(key):
+		return _mtex[key]
+	var w := 256
+	var h := 256
+	var img := _img(w, h)
+	var plank_h := 26
+	for y in h:
+		var row := int(y / plank_h)
+		var tone := 1.0 + (float((row * 37) % 11) / 11.0 - 0.5) * dark
+		for x in w:
+			var n := sin(float(x) * 0.7 + float(row) * 3.1) * 0.5 + sin(float(x) * 0.13 + float(row)) * 0.5
+			var streak := 1.0 + n * 0.05 * dark
+			var edge := 1.0
+			if y % plank_h == 0:
+				edge = 0.9
+			var c := Color(base.r * tone * streak * edge, base.g * tone * streak * edge, base.b * tone * streak * edge)
+			img.set_pixel(x, y, c)
+	# فواصل الألواح الرأسية
+	for row in range(0, h / plank_h):
+		var off := int((row * 73) % w)
+		for y in range(row * plank_h, (row + 1) * plank_h):
+			img.set_pixel(off, y, base.darkened(0.18))
+	var t := ImageTexture.create_from_image(img)
+	_mtex[key] = t
+	return t
+
+func _fabric_tex(base: Color) -> ImageTexture:
+	var key := "fab%s" % base.to_html()
+	if _mtex.has(key):
+		return _mtex[key]
+	var w := 128
+	var img := _img(w, w)
+	for y in w:
+		for x in w:
+			var weave := 1.0 + (0.06 if (x + y) % 4 == 0 else 0.0) + (0.04 if x % 4 == 0 else 0.0)
+			var n := 1.0 + (float((x * 7 + y * 13) % 9) / 9.0 - 0.5) * 0.07
+			var c := Color(base.r * weave * n, base.g * weave * n, base.b * weave * n)
+			img.set_pixel(x, y, c)
+	var t := ImageTexture.create_from_image(img)
+	_mtex[key] = t
+	return t
+
+func _tile_tex(base: Color, grout: Color) -> ImageTexture:
+	var key := "tile%s" % base.to_html()
+	if _mtex.has(key):
+		return _mtex[key]
+	var w := 128
+	var img := _img(w, w)
+	for y in w:
+		for x in w:
+			var c := base
+			if x % 32 < 2 or y % 32 < 2:
+				c = grout
+			img.set_pixel(x, y, c)
+	var t := ImageTexture.create_from_image(img)
+	_mtex[key] = t
+	return t
+
+func _texmat(tex: Texture2D, c: Color, scale := 1.0, rough := 0.75, metal := 0.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.albedo_texture = tex
+	m.uv1_scale = Vector3(scale, scale, scale)
+	m.roughness = rough
+	m.metallic = metal
+	if metal > 0.0:
+		m.metallic_specular = 0.7
+	return m
+
+func boxm(parent: Node3D, pos: Vector3, size: Vector3, mat: Material, collide := true) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	mi.material_override = mat
+	mi.position = pos
+	parent.add_child(mi)
+	if collide:
+		var sb := StaticBody3D.new()
+		sb.position = pos
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = size
+		cs.shape = bs
+		sb.add_child(cs)
+		parent.add_child(sb)
+	return mi
+
+
+# ============ إضاءة مخبوزة (تدرّجات مرسومة، بدون حساب على الجهاز) ============
+func _radial_tex(inner: Color, outer: Color) -> ImageTexture:
+	var key := "rad%s%s" % [inner.to_html(), outer.to_html()]
+	if _mtex.has(key):
+		return _mtex[key]
+	var n := 64
+	var img := _img(n, n)
+	for y in n:
+		for x in n:
+			var d := Vector2(x - n / 2.0, y - n / 2.0).length() / (n / 2.0)
+			var t: float = clamp(d, 0.0, 1.0)
+			t = t * t
+			img.set_pixel(x, y, inner.lerp(outer, t))
+	var tx := ImageTexture.create_from_image(img)
+	_mtex[key] = tx
+	return tx
+
+func _striped_tex(inner: Color, outer: Color, stripes: int) -> ImageTexture:
+	var key := "stripe%s%d" % [inner.to_html(), stripes]
+	if _mtex.has(key):
+		return _mtex[key]
+	var n := 96
+	var img := _img(n, n)
+	for y in n:
+		for x in n:
+			var d := Vector2(x - n / 2.0, y - n / 2.0).length() / (n / 2.0)
+			var t: float = clamp(d, 0.0, 1.0)
+			var c := inner.lerp(outer, t * t)
+			var band := int(float(x) / n * stripes)
+			if x % int(n / stripes) < 3:
+				c = c.lerp(outer, 0.65)
+			img.set_pixel(x, y, c)
+	var tx := ImageTexture.create_from_image(img)
+	_mtex[key] = tx
+	return tx
+
+func _bake(p: Vector3, size: Vector2, tex: Texture2D, alpha: float, face := "up", tint := Color(1, 1, 1)) -> void:
+	var mi := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = size
+	mi.mesh = q
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = tex
+	m.albedo_color = Color(tint.r, tint.g, tint.b, alpha)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mi.material_override = m
+	mi.position = p
+	match face:
+		"up":
+			mi.rotation_degrees = Vector3(-90, 0, 0)
+		"left":
+			mi.rotation_degrees = Vector3(0, 90, 0)
+		"right":
+			mi.rotation_degrees = Vector3(0, -90, 0)
+		"front":
+			mi.rotation_degrees = Vector3(0, 0, 0)
+	world.add_child(mi)
+
+func _build_sky() -> void:
+	var env := Environment.new()
+	# سما حقيقية بتدرّج، والضوء المحيط جاي منها
+	sky_mat = ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color("#4d82b8")
+	sky_mat.sky_horizon_color = Color("#cfe0ea")
+	sky_mat.sky_curve = 0.12
+	sky_mat.sky_energy_multiplier = 1.0
+	sky_mat.ground_bottom_color = Color("#7c8288")
+	sky_mat.ground_horizon_color = Color("#b3b9be")
+	sky_mat.sun_angle_max = 5.0
+	sky_mat.sun_curve = 0.06
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	sky.radiance_size = Sky.RADIANCE_SIZE_64
+	# السما بتتحدّث بالتدريج مش كل فريم: نفس الشكل بتكلفة أقل
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_BG
+	env.ambient_light_color = Color("#e9e3d8")
+	env.ambient_light_sky_contribution = 0.34
+	env.ambient_light_energy = 0.42
+	# ضباب بلون الأرضية عشان الأفق ميبقاش خط فاصل
+	env.fog_enabled = true
+	env.fog_light_color = Color("#b6a996")
+	env.fog_density = 0.0052
+	env.fog_sky_affect = 0.0
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_white = 1.0
+	env.tonemap_exposure = 0.74
+	# SSAO مش شغال في رندر Compatibility (اتجرب: مفيش تعتيم بيطلع، تكلفة بس)
+	env.ssao_enabled = false
+	# بلوم خفيف جدًا
+	env.glow_enabled = true
+	env.glow_intensity = 0.3
+	env.glow_strength = 0.9
+	env.glow_bloom = 0.03
+	env.glow_hdr_threshold = 1.05
+	# تصحيح ألوان بسيط
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.05
+	env.adjustment_contrast = 1.02
+	env.adjustment_brightness = 1.0
+	env_ref = env
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+
+	var sun := DirectionalLight3D.new()
+	sun.position = Vector3(9, 6.5, 0)
+	sun.rotation_degrees = Vector3(-42, 70, 0)
+	sun.light_color = Color("#fff2e2")
+	sun.light_energy = 1.15
+	sun.light_angular_distance = 0.5
+	sun.shadow_enabled = true
+	sun.shadow_bias = 0.035
+	sun.shadow_normal_bias = 1.2
+	sun.shadow_blur = 1.6
+	sun.shadow_opacity = 0.9
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_max_distance = 28.0
+	sun.directional_shadow_split_1 = 0.08
+	sun.directional_shadow_split_2 = 0.2
+	sun.directional_shadow_split_3 = 0.5
+	add_child(sun)
+	daylight = sun
+	daylight.visible = location != "home"
+	_apply_time_of_day(true)
+
+func _apply_time_of_day(force := false) -> void:
+	if daylight == null or sky_mat == null:
+		return
+	var slot := int(clock_min / 5.0)
+	if not force and slot == _sun_slot:
+		return
+	_sun_slot = slot
+	var h := clock_min / 60.0
+	# ٦ص الشمس بتطلع، ١٢ضهر، ٦م بتغرب
+	var t: float = clamp((h - 6.0) / 12.0, 0.0, 1.0)
+	var elev: float = lerp(3.0, 78.0, sin(t * PI))
+	var azim: float = lerp(78.0, 282.0, t)
+	daylight.rotation_degrees = Vector3(-elev, azim, 0)
+	var e01: float = clamp(elev / 55.0, 0.0, 1.0)
+	var warm := Color("#ffb06a")
+	var noon := Color("#fff9f0")
+	var dusk := Color("#ff9050")
+	if h < 6.0 or h > 19.5:
+		# ليل: قمر بارد وخفيف
+		daylight.light_color = Color("#9fb6d8")
+		daylight.light_energy = 0.18
+		sky_mat.sky_top_color = Color("#111c2e")
+		sky_mat.sky_horizon_color = Color("#2b3a4d")
+		sky_mat.ground_horizon_color = Color("#3a4149")
+		sky_mat.ground_bottom_color = Color("#20262d")
+		sky_mat.sky_energy_multiplier = 0.35
+		env_ref.fog_light_color = Color("#2a2f38")
+	else:
+		var base_c := warm.lerp(noon, e01)
+		if t > 0.78:
+			base_c = base_c.lerp(dusk, (t - 0.78) / 0.22)
+		daylight.light_color = base_c
+		daylight.light_energy = lerp(0.7, 1.3, e01)
+		var top := Color("#3f74ac").lerp(Color("#5d8fc4"), e01)
+		var hor := Color("#e9c8a4").lerp(Color("#d3e2ec"), e01)
+		if t > 0.8:
+			top = top.lerp(Color("#7a6f9e"), (t - 0.8) / 0.2)
+			hor = hor.lerp(Color("#f0a86a"), (t - 0.8) / 0.2)
+		sky_mat.sky_top_color = top
+		sky_mat.sky_horizon_color = hor
+		sky_mat.ground_horizon_color = hor.lerp(Color("#9aa0a5"), 0.5)
+		sky_mat.ground_bottom_color = Color("#7c8288")
+		sky_mat.sky_energy_multiplier = 1.0
+		env_ref.fog_light_color = hor.lerp(Color("#b6a996"), 0.65)
+
+const SPECS := [
+	{"id": "data", "name": "تحليل البيانات", "sal": 9000, "tools": "Excel · Jupyter", "tasks": "تقارير وتنظيف داتا", "col": "#4f8fe8"},
+	{"id": "front", "name": "ويب — واجهات", "sal": 8000, "tools": "VS Code · متصفح", "tasks": "صفحات وتصميم", "col": "#4fc47a"},
+	{"id": "back", "name": "ويب — خلفية", "sal": 10000, "tools": "terminal · VS Code", "tasks": "APIs وقواعد بيانات", "col": "#3fa9a0"},
+	{"id": "mobile", "name": "تطبيقات موبايل", "sal": 11000, "tools": "Android Studio", "tasks": "شاشات وبناء APK", "col": "#e8ac5c"},
+	{"id": "ai", "name": "الذكاء الاصطناعي", "sal": 14000, "tools": "Python · نوتبوك", "tasks": "تدريب موديلات", "col": "#b06fe0"},
+	{"id": "sec", "name": "الأمن السيبراني", "sal": 12000, "tools": "terminal", "tasks": "فحص وتأمين", "col": "#e26060"},
+	{"id": "games", "name": "تطوير الألعاب", "sal": 9500, "tools": "Godot", "tasks": "ميكانيكس وبناء", "col": "#ffc940"},
+	{"id": "ux", "name": "تصميم UI/UX", "sal": 8500, "tools": "Figma", "tasks": "واجهات وتجربة", "col": "#e88fb0"},
+	{"id": "auto", "name": "الأتمتة", "sal": 6500, "tools": "سكربتات", "tasks": "بوتات وسكربتات", "col": "#9aa8b8"},
+	{"id": "db", "name": "قواعد البيانات", "sal": 11500, "tools": "SQL", "tasks": "جداول وأداء", "col": "#6f9fd8"},
+]
+
+var spec_grid: Control
+var id_stage: Control
+
+func _build_start() -> void:
+	start_layer = CanvasLayer.new()
+	start_layer.layer = 5
+	add_child(start_layer)
+	start_root = Control.new()
+	start_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	start_root.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	start_layer.add_child(start_root)
+
+	var bg := ColorRect.new()
+	bg.color = Color("#12203a")
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	start_root.add_child(bg)
+
+	var band := ColorRect.new()
+	band.color = Color("#1b2a4a")
+	band.anchor_right = 1.0
+	band.offset_bottom = 112
+	start_root.add_child(band)
+
+	var t1 := _label(start_root, "حياة مبرمج", font_b, 40, Color("#ffc940"), Vector2(0, 14), Vector2(1280, 48), true, HORIZONTAL_ALIGNMENT_CENTER)
+	_label(start_root, "اختار تخصصك — ده اللي هيحدد شغلك وشركاتك", font_r, 19, Color("#dbe4f2"), Vector2(0, 64), Vector2(1280, 30), true, HORIZONTAL_ALIGNMENT_CENTER)
+
+	spec_grid = Control.new()
+	spec_grid.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	spec_grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	start_root.add_child(spec_grid)
+
+	var cw := 236.0
+	var ch := 208.0
+	for i in SPECS.size():
+		var sp: Dictionary = SPECS[i]
+		var col_i := 4 - (i % 5)
+		var row_i := i / 5
+		var card := Button.new()
+		card.add_theme_stylebox_override("normal", _panel_style(Color("#1b2a4a"), 16, Color(1, 1, 1, 0.18)))
+		card.add_theme_stylebox_override("hover", _panel_style(Color("#263c66"), 16, Color("#ffc940")))
+		card.add_theme_stylebox_override("pressed", _panel_style(Color("#31507f"), 16, Color("#ffc940")))
+		card.position = Vector2(30 + col_i * (cw + 12), 128 + row_i * (ch + 14))
+		card.size = Vector2(cw, ch)
+		var sid := String(sp["id"])
+		card.pressed.connect(func(): _pick_spec(sid))
+		spec_grid.add_child(card)
+
+		var dot := Panel.new()
+		var ds := _panel_style(Color(String(sp["col"])), 22, Color(1, 1, 1, 0.35))
+		dot.add_theme_stylebox_override("panel", ds)
+		dot.position = Vector2(cw - 54, 12)
+		dot.size = Vector2(42, 42)
+		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(dot)
+		_label(dot, ar_num(str(i + 1)), font_b, 20, Color("#12203a"), Vector2(0, 0), Vector2(42, 42), false, HORIZONTAL_ALIGNMENT_CENTER)
+
+		_label(card, String(sp["name"]), font_b, 19, Color("#f6f0e4"), Vector2(8, 60), Vector2(cw - 16, 28), true, HORIZONTAL_ALIGNMENT_RIGHT)
+		_label(card, ar_num(str(int(sp["sal"]))) + " ج/شهر", font_b, 17, Color("#ffc940"), Vector2(8, 92), Vector2(cw - 16, 24), true, HORIZONTAL_ALIGNMENT_RIGHT)
+		_label(card, String(sp["tasks"]), font_r, 14, Color("#c9d4e6"), Vector2(8, 122), Vector2(cw - 16, 22), true, HORIZONTAL_ALIGNMENT_RIGHT)
+		_label(card, String(sp["tools"]), font_r, 13, Color("#8fa2bd"), Vector2(8, 148), Vector2(cw - 16, 22), true, HORIZONTAL_ALIGNMENT_RIGHT)
+		_label(card, "المهام: " + String(sp["tasks"]), font_r, 1, Color(0, 0, 0, 0), Vector2(0, 0), Vector2(1, 1), true, HORIZONTAL_ALIGNMENT_RIGHT)
+
+	_label(start_root, "التخصص بيحدد مهامك وشركاتك — بس تقدر تتعلم تخصص تاني بعدين", font_r, 15, Color("#8fa2bd"), Vector2(0, 660), Vector2(1280, 24), true, HORIZONTAL_ALIGNMENT_CENTER)
+
+func _pick_spec(id: String) -> void:
+	for sp in SPECS:
+		if String(sp["id"]) == id:
+			stats["spec"] = id
+			stats["spec_name"] = String(sp["name"])
+			stats["spec_salary"] = int(sp["sal"])
+			break
+	_show_id_card()
+
+func _show_id_card() -> void:
+	_ensure_start_root()
+	if spec_grid != null:
+		spec_grid.visible = false
+	if id_stage != null:
+		id_stage.queue_free()
+	id_stage = Control.new()
+	id_stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	start_root.add_child(id_stage)
+	var dim := ColorRect.new()
+	dim.color = Color(0.04, 0.07, 0.11, 0.72)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	id_stage.add_child(dim)
+	var card := Panel.new()
+	var cs2 := _panel_style(Color("#f2ecdd"), 18, Color("#c9b98a"))
+	cs2.shadow_color = Color(0, 0, 0, 0.45)
+	cs2.shadow_size = 18
+	card.add_theme_stylebox_override("panel", cs2)
+	card.anchor_left = 0.5
+	card.anchor_right = 0.5
+	card.anchor_top = 0.5
+	card.anchor_bottom = 0.5
+	card.offset_left = -290
+	card.offset_right = 290
+	card.offset_top = -150
+	card.offset_bottom = 150
+	id_stage.add_child(card)
+	_label(card, "جمهورية مصر العربية", font_b, 20, Color("#2b4a63"), Vector2(16, 14), Vector2(548, 26), true, HORIZONTAL_ALIGNMENT_CENTER)
+	_label(card, "بطاقة تحقيق شخصية", font_r, 15, Color("#5d6b78"), Vector2(16, 40), Vector2(548, 22), true, HORIZONTAL_ALIGNMENT_CENTER)
+	var sep := ColorRect.new()
+	sep.color = Color("#c9b98a")
+	sep.position = Vector2(20, 68)
+	sep.size = Vector2(540, 2)
+	card.add_child(sep)
+	_label(card, "الاسم: عمر هاني", font_b, 19, Color("#1e2a36"), Vector2(20, 80), Vector2(540, 26), true, HORIZONTAL_ALIGNMENT_RIGHT)
+	_label(card, "الرقم القومي: " + ar_num(str(stats.get("id_no", ""))), font_r, 17, Color("#1e2a36"), Vector2(20, 110), Vector2(540, 24), true, HORIZONTAL_ALIGNMENT_RIGHT)
+	_label(card, "تاريخ الميلاد: ١٩٨٧/١١/٠٤", font_r, 16, Color("#1e2a36"), Vector2(20, 138), Vector2(540, 24), true, HORIZONTAL_ALIGNMENT_RIGHT)
+	_label(card, "تاريخ الانتهاء: بعد " + ar_num(str(_id_days_left())) + " يوم", font_r, 16, Color("#8a3a30"), Vector2(20, 166), Vector2(540, 24), true, HORIZONTAL_ALIGNMENT_RIGHT)
+	_label(card, "التخصص: " + String(stats.get("spec_name", "")), font_b, 16, Color("#2b4a63"), Vector2(20, 194), Vector2(540, 24), true, HORIZONTAL_ALIGNMENT_RIGHT)
+	var b := Button.new()
+	b.text = "خد البطاقة وكمّل"
+	b.add_theme_font_override("font", font_b)
+	b.add_theme_font_size_override("font_size", 20)
+	b.add_theme_color_override("font_color", Color("#12203a"))
+	b.add_theme_stylebox_override("normal", _panel_style(Color("#ffc940"), 12))
+	b.add_theme_stylebox_override("hover", _panel_style(Color("#ffd76b"), 12))
+	b.add_theme_stylebox_override("pressed", _panel_style(Color("#e0ac2c"), 12))
+	b.anchor_left = 0.5
+	b.anchor_right = 0.5
+	b.anchor_top = 0.5
+	b.anchor_bottom = 0.5
+	b.offset_left = -130
+	b.offset_right = 130
+	b.offset_top = 172
+	b.offset_bottom = 220
+	id_stage.add_child(b)
+	b.pressed.connect(func(): _dismiss_start())
+
+const COMPANIES := [
+	{"id": "technova", "en": "TechNova", "name": "تك نوفا", "field": "تطوير برمجيات", "sal": 9000, "exp": 0, "hard": "متوسط", "col": "#2f6fe4", "specs": ["data", "front", "back", "mobile", "ai", "sec", "games", "ux", "auto", "db"]},
+	{"id": "nails", "en": "NileSoft", "name": "نايل سوفت", "field": "ويب وتطبيقات", "sal": 8500, "exp": 0, "hard": "سهل", "col": "#3fa9a0", "specs": ["data", "front", "back", "mobile", "sec", "games", "ux", "auto", "db"]},
+	{"id": "delta", "en": "DeltaTech", "name": "دلتا تيك", "field": "تحليل بيانات", "sal": 12000, "exp": 1, "hard": "صعب", "col": "#4fc47a", "specs": ["data", "front", "back", "ai", "sec", "games", "auto", "db"]},
+	{"id": "smart", "en": "SmartSystems", "name": "سمارت سيستمز", "field": "أمن سيبراني", "sal": 12500, "exp": 1, "hard": "صعب", "col": "#e26060", "specs": ["data", "back", "mobile", "ai", "sec", "ux", "auto", "db"]},
+	{"id": "studio9", "en": "Studio9", "name": "استوديو ٩", "field": "ألعاب", "sal": 9500, "exp": 0, "hard": "متوسط", "col": "#ffc940", "specs": ["front", "back", "mobile", "ai", "sec", "games", "ux", "auto"]},
+	{"id": "cairo", "en": "CairoDigital", "name": "كايرو ديجيتال", "field": "تصميم وواجهات", "sal": 7500, "exp": 0, "hard": "سهل", "col": "#e88fb0", "specs": ["data", "front", "mobile", "ai", "games", "ux", "db"]},
+]
+
+const COMPANY_SITES := {
+	"technova": Vector3(3.50, 1.1, -3.90),
+	"nails": Vector3(64.0, 1.1, -3.90),
+	"delta": Vector3(73.5, 1.1, -3.90),
+	"smart": Vector3(83.0, 1.1, -3.90),
+	"studio9": Vector3(92.5, 1.1, -3.90),
+	"cairo": Vector3(102.0, 1.1, -3.90),
+}
+
+const SKILLS := {
+	"data": ["Excel", "SQL", "Python", "pandas", "تحليل إحصائي", "عرض تقارير"],
+	"front": ["HTML", "CSS", "JavaScript", "responsive", "Git", "أداء الصفحة"],
+	"back": ["Python", "APIs", "SQL", "Git", "أمان أساسي", "Docker"],
+	"mobile": ["Kotlin", "Android", "واجهات", "تخزين محلي", "Git", "اختبار"],
+	"ai": ["Python", "numpy", "تدريب موديلات", "تنظيف داتا", "تقييم", "Git"],
+	"sec": ["شبكات", "Linux", "تحليل ثغرات", "تشفير", "تسجيل وتحليل", "Git"],
+	"games": ["Godot", "GDScript", "فيزياء", "تحسين أداء", "تصميم مستويات", "Git"],
+	"ux": ["Figma", "wireframe", "اختبار مستخدمين", "design system", "ألوان وخطوط", "بروتوتايب"],
+	"auto": ["Python", "bash", "جداول", "معالجة أخطاء", "Git", "توثيق"],
+	"db": ["SQL", "فهارس", "normalization", "backup", "أداء", "Git"],
+}
+
+var cv_skills: Array = []
+var cv_lang := 0
+var cv_bio := 0
+var cv_quality_lbl: Label
+var cv_stage: Control
+
+func _cv_quality() -> int:
+	var q := 25
+	q += cv_skills.size() * 8
+	q += cv_lang * 7
+	q += cv_bio * 7
+	q += mini(int(stats.get("experience", 0)) * 10, 20)
+	return clampi(q, 0, 100)
+
+func _show_cv_screen() -> void:
+	_ensure_start_root()
+	if id_stage != null:
+		id_stage.queue_free()
+		id_stage = null
+	cv_stage = Control.new()
+	cv_stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	start_root.add_child(cv_stage)
+	var dim := ColorRect.new()
+	dim.color = Color("#12203a")
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	cv_stage.add_child(dim)
+	_label(cv_stage, "السيرة الذاتية", font_b, 34, Color("#ffc940"), Vector2(0, 18), Vector2(1280, 40), true, HORIZONTAL_ALIGNMENT_CENTER)
+	_label(cv_stage, "املأ الخانات — كل خانة بتنزّل جودة السيرة", font_r, 16, Color("#9fb4d8"), Vector2(0, 58), Vector2(1280, 24), true, HORIZONTAL_ALIGNMENT_CENTER)
+
+	var card := Panel.new()
+	card.add_theme_stylebox_override("panel", _panel_style(Color("#1b2a4a"), 18, Color(1, 1, 1, 0.16)))
+	card.position = Vector2(40, 96)
+	card.size = Vector2(760, 540)
+	cv_stage.add_child(card)
+
+	var y := 16.0
+	for row in [["الاسم", "عمر هاني"], ["الرقم القومي", ar_num(str(stats.get("id_no", "")))], ["التخصص", String(stats.get("spec_name", ""))], ["الخبرة", ar_num(str(int(stats.get("experience", 0)))) + " سنة"]]:
+		_label(card, String(row[0]), font_r, 15, Color("#8fa2bd"), Vector2(20, y), Vector2(150, 26), true, HORIZONTAL_ALIGNMENT_RIGHT)
+		_label(card, String(row[1]), font_b, 17, Color("#e8eef8"), Vector2(180, y), Vector2(540, 26), true, HORIZONTAL_ALIGNMENT_RIGHT)
+		y += 34.0
+
+	y += 10.0
+	_label(card, "المهارات (اختار ٤ على الأقل)", font_b, 17, Color("#ffc940"), Vector2(20, y), Vector2(720, 26), true, HORIZONTAL_ALIGNMENT_RIGHT)
+	y += 32.0
+	var skills: Array = SKILLS.get(String(stats.get("spec", "data")), SKILLS["data"])
+	var sx := 20.0
+	var sy := y
+	for i in skills.size():
+		var sk := String(skills[i])
+		var b := Button.new()
+		b.text = sk
+		b.add_theme_font_override("font", font_r)
+		b.add_theme_font_size_override("font_size", 15)
+		b.add_theme_color_override("font_color", Color("#dbe4f2"))
+		b.add_theme_stylebox_override("normal", _panel_style(Color("#22345a"), 10, Color(1, 1, 1, 0.18)))
+		b.add_theme_stylebox_override("hover", _panel_style(Color("#2b4470"), 10, Color("#ffc940")))
+		b.add_theme_stylebox_override("pressed", _panel_style(Color("#3d7be0"), 10, Color("#ffc940")))
+		b.position = Vector2(sx, sy)
+		b.size = Vector2(168, 34)
+		b.pressed.connect(func(): _toggle_skill(sk, b))
+		card.add_child(b)
+		sx += 176.0
+		if sx > 700:
+			sx = 20.0
+			sy += 42.0
+	y = sy + 52.0
+
+	_label(card, "اللغات", font_b, 17, Color("#ffc940"), Vector2(20, y), Vector2(720, 26), true, HORIZONTAL_ALIGNMENT_RIGHT)
+	y += 30.0
+	var lx := 20.0
+	for i in 3:
+		var lv: String = ["عربي فقط", "عربي + إنجليزي متوسط", "عربي + إنجليزي جيد"][i]
+		var b2 := Button.new()
+		b2.text = String(lv)
+		b2.add_theme_font_override("font", font_r)
+		b2.add_theme_font_size_override("font_size", 15)
+		b2.add_theme_color_override("font_color", Color("#dbe4f2"))
+		b2.add_theme_stylebox_override("normal", _panel_style(Color("#22345a"), 10, Color(1, 1, 1, 0.18)))
+		b2.add_theme_stylebox_override("pressed", _panel_style(Color("#3d7be0"), 10, Color("#ffc940")))
+		b2.position = Vector2(lx, y)
+		b2.size = Vector2(220, 34)
+		var li := i
+		b2.pressed.connect(func(): _set_cv_lang(li))
+		card.add_child(b2)
+		lx += 236.0
+	y += 48.0
+
+	_label(card, "نبذة قصيرة", font_b, 17, Color("#ffc940"), Vector2(20, y), Vector2(720, 26), true, HORIZONTAL_ALIGNMENT_RIGHT)
+	y += 30.0
+	var bios := ["مبتدئ متحمس وعايز أتعلم", "اتعلمت بنفسي وعملت مشاريع صغيرة", "خبرة عملية في مشاريع جامعية"]
+	var bx := 20.0
+	for i in bios.size():
+		var b3 := Button.new()
+		b3.text = String(bios[i])
+		b3.add_theme_font_override("font", font_r)
+		b3.add_theme_font_size_override("font_size", 14)
+		b3.add_theme_color_override("font_color", Color("#dbe4f2"))
+		b3.add_theme_stylebox_override("normal", _panel_style(Color("#22345a"), 10, Color(1, 1, 1, 0.18)))
+		b3.add_theme_stylebox_override("pressed", _panel_style(Color("#3d7be0"), 10, Color("#ffc940")))
+		b3.position = Vector2(bx, y)
+		b3.size = Vector2(230, 38)
+		var bi := i
+		b3.pressed.connect(func(): _set_cv_bio(bi))
+		card.add_child(b3)
+		bx += 242.0
+
+	# جودة السيرة + زرار التقديم
+	var qp := Panel.new()
+	qp.add_theme_stylebox_override("panel", _panel_style(Color("#1b2a4a"), 18, Color("#ffc940")))
+	qp.position = Vector2(824, 96)
+	qp.size = Vector2(416, 200)
+	cv_stage.add_child(qp)
+	_label(qp, "جودة السيرة", font_b, 20, Color("#ffc940"), Vector2(12, 14), Vector2(392, 28), true, HORIZONTAL_ALIGNMENT_CENTER)
+	cv_quality_lbl = _label(qp, ar_num(str(_cv_quality())), font_b, 62, Color("#4fc47a"), Vector2(12, 46), Vector2(392, 78), false, HORIZONTAL_ALIGNMENT_CENTER)
+	_label(qp, "من ١٠٠", font_r, 15, Color("#9fb4d8"), Vector2(12, 122), Vector2(392, 24), true, HORIZONTAL_ALIGNMENT_CENTER)
+	_label(qp, "كل خانة فاضية بتنزّل الرقم", font_r, 14, Color("#8fa2bd"), Vector2(12, 150), Vector2(392, 24), true, HORIZONTAL_ALIGNMENT_CENTER)
+
+	var go2 := Button.new()
+	go2.text = "قدّم على الشركات"
+	go2.add_theme_font_override("font", font_b)
+	go2.add_theme_font_size_override("font_size", 22)
+	go2.add_theme_color_override("font_color", Color("#12203a"))
+	go2.add_theme_stylebox_override("normal", _panel_style(Color("#ffc940"), 14))
+	go2.add_theme_stylebox_override("hover", _panel_style(Color("#ffd76b"), 14))
+	go2.add_theme_stylebox_override("pressed", _panel_style(Color("#e0ac2c"), 14))
+	go2.position = Vector2(824, 316)
+	go2.size = Vector2(416, 54)
+	go2.pressed.connect(_show_companies)
+	cv_stage.add_child(go2)
+
+func _toggle_skill(sk: String, b: Button) -> void:
+	if cv_skills.has(sk):
+		cv_skills.erase(sk)
+		b.modulate = Color(1, 1, 1)
+	else:
+		if cv_skills.size() >= 4:
+			cv_skills.pop_front()
+		cv_skills.append(sk)
+		b.modulate = Color(0.65, 0.9, 1.0)
+	if cv_quality_lbl != null:
+		cv_quality_lbl.text = ar_num(str(_cv_quality()))
+
+func _set_cv_lang(i: int) -> void:
+	cv_lang = i + 1
+	if cv_quality_lbl != null:
+		cv_quality_lbl.text = ar_num(str(_cv_quality()))
+
+func _set_cv_bio(i: int) -> void:
+	cv_bio = i + 1
+	if cv_quality_lbl != null:
+		cv_quality_lbl.text = ar_num(str(_cv_quality()))
+
+var companies_stage: Control
+
+func _show_companies() -> void:
+	_ensure_start_root()
+	if cv_stage != null:
+		cv_stage.queue_free()
+		cv_stage = null
+	stats["cv_quality"] = _cv_quality()
+	companies_stage = Control.new()
+	companies_stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	start_root.add_child(companies_stage)
+	var dim := ColorRect.new()
+	dim.color = Color("#12203a")
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	companies_stage.add_child(dim)
+	_label(companies_stage, "الشركات", font_b, 32, Color("#ffc940"), Vector2(0, 14), Vector2(1280, 38), true, HORIZONTAL_ALIGNMENT_CENTER)
+	_label(companies_stage, "جودة سيرتك: " + ar_num(str(int(stats.get("cv_quality", 0)))) + " من ١٠٠ — لازم تخصص مناسب", font_r, 15, Color("#9fb4d8"), Vector2(0, 52), Vector2(1280, 22), true, HORIZONTAL_ALIGNMENT_CENTER)
+	var y2 := 88.0
+	var my_spec := String(stats.get("spec", ""))
+	for c in COMPANIES:
+		var comp: Dictionary = c
+		var match_spec: bool = Array(comp["specs"]).has(my_spec)
+		var row := Panel.new()
+		row.add_theme_stylebox_override("panel", _panel_style(Color("#1b2a4a"), 14, Color(1, 1, 1, 0.16)))
+		row.position = Vector2(60, y2)
+		row.size = Vector2(1160, 76)
+		companies_stage.add_child(row)
+		var dot := Panel.new()
+		dot.add_theme_stylebox_override("panel", _panel_style(Color(String(comp["col"])), 8, Color(1, 1, 1, 0.3)))
+		dot.position = Vector2(16, 18)
+		dot.size = Vector2(8, 40)
+		row.add_child(dot)
+		_label(row, String(comp["name"]), font_b, 22, Color("#f6f0e4"), Vector2(40, 8), Vector2(240, 30), true, HORIZONTAL_ALIGNMENT_RIGHT)
+		_label(row, String(comp["field"]), font_r, 15, Color("#9fb4d8"), Vector2(40, 40), Vector2(240, 24), true, HORIZONTAL_ALIGNMENT_RIGHT)
+		_label(row, "الراتب " + ar_num(str(int(comp["sal"]))) + " ج", font_b, 18, Color("#ffc940"), Vector2(300, 10), Vector2(220, 26), true, HORIZONTAL_ALIGNMENT_RIGHT)
+		var exp_txt := ("مفيش شرط خبرة" if int(comp["exp"]) <= 0 else "خبرة " + ar_num(str(int(comp["exp"]))) + " سنة")
+		_label(row, exp_txt + " · " + String(comp["hard"]), font_r, 14, Color("#c9d4e6"), Vector2(300, 40), Vector2(240, 22), true, HORIZONTAL_ALIGNMENT_RIGHT)
+		var b4 := Button.new()
+		b4.text = "قدّم" if match_spec else "تخصص تاني"
+		b4.disabled = not match_spec
+		b4.add_theme_font_override("font", font_b)
+		b4.add_theme_font_size_override("font_size", 18)
+		b4.add_theme_color_override("font_color", Color("#12203a"))
+		b4.add_theme_stylebox_override("normal", _panel_style(Color("#ffc940") if match_spec else Color("#41506b"), 12))
+		b4.add_theme_stylebox_override("hover", _panel_style(Color("#ffd76b"), 12))
+		b4.add_theme_stylebox_override("pressed", _panel_style(Color("#e0ac2c"), 12))
+		b4.add_theme_stylebox_override("disabled", _panel_style(Color("#33405a"), 12, Color("#5b6b8a")))
+		b4.add_theme_color_override("font_disabled_color", Color("#d6dfef"))
+		b4.position = Vector2(1000, 16)
+		b4.size = Vector2(140, 44)
+		var cid := String(comp["id"])
+		b4.pressed.connect(func(): _apply_company(cid))
+		row.add_child(b4)
+		y2 += 86.0
+
+func _apply_company(cid: String) -> void:
+	var comp: Dictionary = {}
+	for c in COMPANIES:
+		if String(c["id"]) == cid:
+			comp = c
+			break
+	if comp.is_empty():
+		return
+	var q := int(stats.get("cv_quality", 0))
+	var exp_need := int(comp["exp"])
+	var my_exp := int(stats.get("experience", 0))
+	var reason := ""
+	if q < 60:
+		reason = "الـCV ناقص — محتاجين مهارات ولغات أكتر"
+	elif exp_need > my_exp:
+		reason = "محتاجين خبرة " + ar_num(str(exp_need)) + " سنة"
+	if reason != "":
+		_show_result(false, String(comp["name"]), reason, 0)
+		return
+	# مقابلة بعد ٩٠ دقيقة من ساعة اللعبة (موعد حقيقي على الساعة)
+	var when: float = _now_abs() + 90.0
+	stats["interview_company"] = cid
+	stats["interview_at"] = when
+	stats["interview_company_name"] = String(comp["name"])
+	_show_result(true, String(comp["name"]), "مقابلتك في " + _clock_text(when) + " — روح المبنى في الميعاد", 0)
+
+func _now_abs() -> float:
+	return float(day) * 1440.0 + clock_min
+
+func _interview_when_text() -> String:
+	var at := float(stats.get("interview_at", -1.0))
+	if at < 0.0:
+		return ""
+	var mins := int(round(at)) % 1440
+	return _clock_text(float(mins))
+
+# "" مفيش ميعاد | "early" بدري | "ontime" في الميعاد | "late" متأخر | "cancel" اتلغت
+func _interview_state(cid: String) -> String:
+	if String(stats.get("interview_company", "")) != cid:
+		return ""
+	var at := float(stats.get("interview_at", -1.0))
+	if at < 0.0:
+		return ""
+	var d := _now_abs() - at
+	if d < -5.0:
+		return "early"
+	if d <= 5.0:
+		return "ontime"
+	if d <= 20.0:
+		return "late"
+	return "cancel"
+
+func _ban_company(cid: String) -> void:
+	stats["rejected_" + cid] = day + 7
+	stats["interview_at"] = -1.0
+
+func _check_interview_no_show() -> void:
+	var at := float(stats.get("interview_at", -1.0))
+	if at < 0.0:
+		return
+	if _now_abs() - at > 20.0:
+		var cid := String(stats.get("interview_company", ""))
+		_ban_company(cid)
+		_show_toast("فات ميعاد المقابلة — الشركة لغت الطلب. تقدر تقدم تاني بعد أسبوع.", 5.0)
+
+func _arrive_company(cid: String) -> void:
+	var cname := ""
+	for c in COMPANIES:
+		if String(c["id"]) == cid:
+			cname = String(c["name"])
+			break
+	if int(stats.get("rejected_" + cid, 0)) > day:
+		_show_toast(cname + ": مش بيقبلوا طلباتك دلوقتي — ارجع بعد " + ar_num(str(int(stats.get("rejected_" + cid, 0)) - day)) + " يوم.", 4.0)
+		return
+	match _interview_state(cid):
+		"early":
+			_show_toast("لسه بدري على المقابلة. الميعاد " + _interview_when_text() + " — استنى بره شوية.", 4.0)
+		"ontime":
+			stats["interview_late"] = false
+			stats["interview_early"] = _now_abs() <= float(stats.get("interview_at", 0.0)) - 5.0
+			_start_interview()
+		"late":
+			stats["interview_late"] = true
+			stats["interview_early"] = false
+			_start_interview()
+		"cancel":
+			_ban_company(cid)
+			_show_toast("فات الميعاد بأكتر من ٢٠ دقيقة — " + cname + " لغوا المقابلة. مش هتقدر تقدم لهم أسبوع.", 5.0)
+		_:
+			_show_toast("مفيش ميعاد مقابلة هنا. قدّم من شاشة الشركات الأول.", 3.5)
+
+const QBANK := preload("res://scripts/qbank.gd")
+
+var iv_stage: Control
+var iv_qs: Array = []
+var iv_i := 0
+var iv_correct := 0
+var iv_secs := 30
+var iv_timer: Timer
+var iv_time_lbl: Label
+var iv_ring_num: Label
+var iv_ring_lbl: Label
+var iv_bar: ColorRect
+var iv_answered := false
+
+func _manager_say(host: Control, who: String, role: String, lines: Array, on_done: Callable) -> void:
+	var box := Panel.new()
+	box.add_theme_stylebox_override("panel", _panel_style(Color("#1b2a4a"), 16, Color("#ffc940")))
+	box.position = Vector2(120, 486)
+	box.size = Vector2(1040, 168)
+	host.add_child(box)
+	var av := Panel.new()
+	av.add_theme_stylebox_override("panel", _panel_style(Color("#243a63"), 44, Color("#ffc940")))
+	av.position = Vector2(930, 20)
+	av.size = Vector2(88, 88)
+	box.add_child(av)
+	var ini := _label(av, who.substr(0, 1), font_b, 34, Color("#ffc940"), Vector2(0, 20), Vector2(88, 48), true, HORIZONTAL_ALIGNMENT_CENTER)
+	ini.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_label(box, who, font_b, 20, Color("#ffc940"), Vector2(660, 20), Vector2(250, 26), true, HORIZONTAL_ALIGNMENT_RIGHT)
+	_label(box, role, font_r, 14, Color("#9fb4d8"), Vector2(660, 48), Vector2(250, 20), true, HORIZONTAL_ALIGNMENT_RIGHT)
+	var txt := _label(box, String(lines[0]), font_r, 18, Color("#f6f0e4"), Vector2(36, 96), Vector2(966, 56), true, HORIZONTAL_ALIGNMENT_RIGHT)
+	txt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	txt.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	var st := {"i": 0}
+	var btn := Button.new()
+	btn.text = "التالي ▸" if lines.size() > 1 else "تمام"
+	btn.add_theme_font_override("font", font_b)
+	btn.add_theme_font_size_override("font_size", 17)
+	btn.add_theme_color_override("font_color", Color("#12203a"))
+	btn.add_theme_stylebox_override("normal", _panel_style(Color("#ffc940"), 10))
+	btn.position = Vector2(36, 118)
+	btn.size = Vector2(150, 40)
+	box.add_child(btn)
+	btn.pressed.connect(func():
+		st["i"] = int(st["i"]) + 1
+		var i2 := int(st["i"])
+		if i2 < lines.size():
+			txt.text = String(lines[i2])
+			btn.text = "التالي ▸" if i2 < lines.size() - 1 else "تمام"
+		else:
+			box.queue_free()
+			if on_done.is_valid():
+				on_done.call())
+	if ini != null:
+		ini.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+func _ensure_start_root() -> void:
+	if start_root != null and is_instance_valid(start_root):
+		return
+	var lay := CanvasLayer.new()
+	lay.layer = 4
+	add_child(lay)
+	start_root = Control.new()
+	start_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	start_root.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	lay.add_child(start_root)
+
+func _start_interview() -> void:
+	_ensure_start_root()
+	if companies_stage != null:
+		companies_stage.queue_free()
+		companies_stage = null
+	var spec := String(stats.get("spec", "data"))
+	var all: Array = Array(QBANK.BANK.get(spec, QBANK.BANK["data"])).duplicate()
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var studied := bool(stats.get("studied_notes", false))
+	var pool: Array = []
+	if studied:
+		pool = all.slice(0, 10)
+	else:
+		pool = all.duplicate()
+	pool.shuffle()
+	iv_qs = pool.slice(0, mini(5, pool.size()))
+	iv_i = 0
+	iv_correct = 0
+	iv_stage = Control.new()
+	iv_stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	start_root.add_child(iv_stage)
+	var dim := ColorRect.new()
+	dim.color = Color("#12203a")
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	iv_stage.add_child(dim)
+	_label(iv_stage, "مقابلة — " + String(stats.get("interview_company_name", "")), font_b, 28, Color("#ffc940"), Vector2(0, 20), Vector2(1280, 36), true, HORIZONTAL_ALIGNMENT_CENTER)
+	iv_time_lbl = _label(iv_stage, "", font_b, 20, Color("#e8eef8"), Vector2(0, 60), Vector2(1280, 26), true, HORIZONTAL_ALIGNMENT_CENTER)
+	iv_timer = Timer.new()
+	iv_timer.wait_time = 1.0
+	iv_timer.timeout.connect(_iv_tick)
+	iv_stage.add_child(iv_timer)
+	_manager_say(iv_stage, "م. هشام", "مدير " + String(stats.get("interview_company_name", "")), [
+		"أهلاً بيك. أنا مسؤول التوظيف هنا، وهسألك خمس أسئلة على تخصصك.",
+		"كل سؤال ٣٠ ثانية و٣ اختيارات. لو جاوبت الخمسة صح، الشغل ليك وراتبك أعلى ١٠٪.",
+	], func():
+		iv_timer.start()
+		_iv_show())
+
+func _iv_tick() -> void:
+	if iv_answered:
+		return
+	iv_secs -= 1
+	var left := maxi(iv_secs, 0)
+	if iv_ring_num != null:
+		iv_ring_num.text = ar_num(str(left))
+		var col := Color("#4fc47a") if left > 15 else (Color("#ffc940") if left > 7 else Color("#e26060"))
+		iv_ring_num.add_theme_color_override("font_color", col)
+		if iv_bar != null:
+			iv_bar.color = col
+			iv_bar.size = Vector2(96.0 * clampf(float(left) / 30.0, 0.0, 1.0), 6)
+	if iv_time_lbl != null:
+		iv_time_lbl.text = ""
+	if iv_secs <= 0:
+		_iv_answer(-1)
+
+func _iv_show() -> void:
+	for ch in iv_stage.get_children():
+		if ch is Panel or ch is Button:
+			ch.queue_free()
+	iv_answered = false
+	iv_secs = 30
+	if iv_i >= iv_qs.size():
+		_iv_finish()
+		return
+	if iv_time_lbl != null:
+		iv_time_lbl.text = ""
+	var q: Array = iv_qs[iv_i]
+	# صندوق كلام المدير فوق السؤال
+	var talk := Control.new()
+	talk.position = Vector2(140, 96)
+	talk.size = Vector2(1000, 104)
+	iv_stage.add_child(talk)
+	var av := Panel.new()
+	av.add_theme_stylebox_override("panel", _panel_style(Color("#1b2a4a"), 34, Color("#ffc940")))
+	av.position = Vector2(910, 14)
+	av.size = Vector2(68, 68)
+	talk.add_child(av)
+	var iv_av_lbl := _label(av, "ه", font_b, 28, Color("#ffc940"), Vector2(0, 16), Vector2(68, 36), true, HORIZONTAL_ALIGNMENT_CENTER)
+	iv_av_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_label(talk, "م. هشام · مسؤول التوظيف", font_b, 15, Color("#ffc940"), Vector2(560, 14), Vector2(330, 20), true, HORIZONTAL_ALIGNMENT_RIGHT)
+	var bubble := Panel.new()
+	bubble.add_theme_stylebox_override("panel", _panel_style(Color("#2b4470"), 12, Color(1, 1, 1, 0.14)))
+	bubble.position = Vector2(360, 38)
+	bubble.size = Vector2(516, 54)
+	talk.add_child(bubble)
+	_label(bubble, "سؤال " + ar_num(str(iv_i + 1)) + " من " + ar_num(str(iv_qs.size())) + " — خد وقتك.", font_r, 17, Color("#f6f0e4"), Vector2(14, 14), Vector2(488, 26), true, HORIZONTAL_ALIGNMENT_RIGHT)
+
+	var card := Panel.new()
+	card.add_theme_stylebox_override("panel", _panel_style(Color("#1b2a4a"), 18, Color(1, 1, 1, 0.18)))
+	card.position = Vector2(140, 214)
+	card.size = Vector2(1000, 462)
+	iv_stage.add_child(card)
+	_label(card, String(q[0]), font_b, 23, Color("#f6f0e4"), Vector2(140, 22), Vector2(830, 66), true, HORIZONTAL_ALIGNMENT_RIGHT)
+	# عدّاد دائري
+	var ring := Panel.new()
+	ring.add_theme_stylebox_override("panel", _panel_style(Color("#22345a"), 44, Color("#4fc47a")))
+	ring.position = Vector2(34, 16)
+	ring.size = Vector2(96, 96)
+	card.add_child(ring)
+	iv_ring_num = _label(ring, "٣٠", font_b, 30, Color("#4fc47a"), Vector2(0, 14), Vector2(96, 40), true, HORIZONTAL_ALIGNMENT_CENTER)
+	iv_ring_lbl = _label(ring, "ثانية", font_r, 12, Color("#9fb4d8"), Vector2(0, 56), Vector2(96, 16), true, HORIZONTAL_ALIGNMENT_CENTER)
+	var bar_bg := ColorRect.new()
+	bar_bg.color = Color(1, 1, 1, 0.16)
+	bar_bg.position = Vector2(34, 118)
+	bar_bg.size = Vector2(96, 6)
+	card.add_child(bar_bg)
+	iv_bar = ColorRect.new()
+	iv_bar.color = Color("#4fc47a")
+	iv_bar.position = Vector2(34, 118)
+	iv_bar.size = Vector2(96, 6)
+	card.add_child(iv_bar)
+	var opts: Array = q[1]
+	var oy := 138.0
+	for i in opts.size():
+		var b := Button.new()
+		b.text = String(opts[i])
+		b.add_theme_font_override("font", font_r)
+		b.add_theme_font_size_override("font_size", 19)
+		b.add_theme_color_override("font_color", Color("#dbe4f2"))
+		b.add_theme_stylebox_override("normal", _panel_style(Color("#22345a"), 12, Color(1, 1, 1, 0.2)))
+		b.add_theme_stylebox_override("hover", _panel_style(Color("#2b4470"), 12, Color("#ffc940")))
+		b.add_theme_stylebox_override("pressed", _panel_style(Color("#3d7be0"), 12, Color("#ffc940")))
+		b.position = Vector2(40, oy)
+		b.size = Vector2(920, 88)
+		var idx := i
+		b.pressed.connect(func(): _iv_answer(idx))
+		card.add_child(b)
+		oy += 98.0
+
+func _iv_answer(pick: int) -> void:
+	if iv_answered:
+		return
+	iv_answered = true
+	var q: Array = iv_qs[iv_i]
+	var right := int(q[2])
+	if pick == right:
+		iv_correct += 1
+		_show_toast("إجابة صح ✓", 1.6)
+	else:
+		_show_toast("غلط — الموضوع: " + String(q[0]).substr(0, 24), 2.2)
+	iv_i += 1
+	await get_tree().create_timer(0.9).timeout
+	_iv_show()
+
+func _iv_finish() -> void:
+	if iv_timer != null:
+		iv_timer.stop()
+	var cid := String(stats.get("interview_company", ""))
+	var cname := String(stats.get("interview_company_name", ""))
+	if iv_correct >= 5:
+		stats["job_company"] = cid
+		stats["job_company_name"] = cname
+		var comp: Dictionary = {}
+		for c in COMPANIES:
+			if String(c["id"]) == cid:
+				comp = c
+				break
+		var mult := 1.1
+		var bonus_txt := "٥ من ٥ — راتبك "
+		if bool(stats.get("interview_early", false)):
+			mult = 1.2
+			bonus_txt = "٥ من ٥ وجيت بدري — راتبك "
+		elif bool(stats.get("interview_late", false)):
+			mult = 1.0
+			bonus_txt = "٥ من ٥ بس اتأخرت — راتبك "
+		var sal := int(round(float(int(comp.get("sal", 9000))) * mult))
+		stats["salary"] = sal
+		stats["interview_at"] = -1.0
+		_show_final("✓ اتقبلت", cname, bonus_txt + ar_num(str(sal)) + " ج في الشهر", true)
+	else:
+		stats["rejected_" + cid] = day + 7
+		stats["interview_at"] = -1.0
+		var topic := String(stats.get("spec_name", "المجال"))
+		if iv_stage != null:
+			_manager_say(iv_stage, "م. هشام", "مدير " + cname, [
+				"شكرًا لوقتك. إجاباتك مش كفاية في " + topic + " — محتاجين مستوى أعلى شوية.",
+			], func():
+				_show_final("✗ اترفضت", cname, "جبت " + ar_num(str(iv_correct)) + " من ٥ — محتاجين حد أقوى في المجال ده. قدم على شركة تانية.", false))
+		else:
+			_show_final("✗ اترفضت", cname, "جبت " + ar_num(str(iv_correct)) + " من ٥ — محتاجين حد أقوى في المجال ده. قدم على شركة تانية.", false)
+
+var sfx_player: AudioStreamPlayer
+
+func _play_sfx(sfx: String) -> void:
+	if sfx_player == null:
+		sfx_player = AudioStreamPlayer.new()
+		sfx_player.volume_db = -4.0
+		add_child(sfx_player)
+	var path := "res://assets/sfx/" + sfx + ".wav"
+	if ResourceLoader.exists(path):
+		sfx_player.stream = load(path)
+		sfx_player.play()
+
+func _show_final(title: String, company: String, msg: String, ok: bool) -> void:
+	_ensure_start_root()
+	if iv_stage != null:
+		iv_stage.queue_free()
+		iv_stage = null
+	var res := Control.new()
+	res.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	start_root.add_child(res)
+	var dim := ColorRect.new()
+	dim.color = Color(0.04, 0.07, 0.11, 0.86)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	res.add_child(dim)
+
+	var card := Panel.new()
+	card.add_theme_stylebox_override("panel", _panel_style(Color("#1f7a45") if ok else Color("#7a2f2f"), 22, Color("#5fe08c") if ok else Color("#e26060")))
+	card.anchor_left = 0.5
+	card.anchor_right = 0.5
+	card.anchor_top = 0.5
+	card.anchor_bottom = 0.5
+	card.offset_left = -280
+	card.offset_right = 280
+	card.offset_top = -182
+	card.offset_bottom = 182
+	res.add_child(card)
+	card.pivot_offset = Vector2(280, 182)
+	card.scale = Vector2(0.82, 0.82)
+	var tw := create_tween()
+	tw.tween_property(card, "scale", Vector2.ONE, 0.38).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+	var badge := Panel.new()
+	badge.add_theme_stylebox_override("panel", _panel_style(Color("#5fe08c") if ok else Color("#e26060"), 54))
+	badge.position = Vector2(226, 16)
+	badge.size = Vector2(108, 108)
+	card.add_child(badge)
+	_label(badge, "✓" if ok else "✗", font_b, 58, Color("#123a24") if ok else Color("#3a1212"), Vector2(0, 22), Vector2(108, 66), true, HORIZONTAL_ALIGNMENT_CENTER)
+
+	_label(card, ("اتقبلت في " + company) if ok else ("مقبولتش في " + company), font_b, 27, Color("#ffffff"), Vector2(20, 130), Vector2(520, 36), true, HORIZONTAL_ALIGNMENT_CENTER)
+	_label(card, msg, font_r, 19, Color("#eafaf0") if ok else Color("#f3dede"), Vector2(20, 168), Vector2(520, 26), true, HORIZONTAL_ALIGNMENT_CENTER)
+
+	if ok:
+		var sal := int(stats.get("salary", 0))
+		var pill_txt: Array[String] = ["الراتب " + ar_num(str(sal)) + " ج", "+١٠٪ خبرة"]
+		var pill_col: Array[Color] = [Color("#ffc940"), Color("#a9ffcb")]
+		var pill_x: Array[float] = [36.0, 296.0]
+		for i in 2:
+			var p := Panel.new()
+			p.add_theme_stylebox_override("panel", _panel_style(Color("#0d2a19") if ok else Color("#3d1414"), 12, pill_col[i]))
+			p.position = Vector2(pill_x[i], 204)
+			p.size = Vector2(228, 52)
+			card.add_child(p)
+			_label(p, pill_txt[i], font_b, 18, pill_col[i], Vector2(8, 14), Vector2(212, 26), true, HORIZONTAL_ALIGNMENT_CENTER)
+	else:
+		_label(card, "تقدر تقدم على شركة تانية، أو تذاكر ملاحظاتك وترجع بعد أسبوع", font_r, 15, Color("#f3dede"), Vector2(20, 210), Vector2(520, 40), true, HORIZONTAL_ALIGNMENT_CENTER)
+
+	var b := Button.new()
+	b.text = "ابدأ اللعبة" if ok else "رجوع"
+	b.add_theme_font_override("font", font_b)
+	b.add_theme_font_size_override("font_size", 22)
+	b.add_theme_color_override("font_color", Color("#12203a"))
+	b.add_theme_stylebox_override("normal", _panel_style(Color("#ffc940"), 14))
+	b.add_theme_stylebox_override("hover", _panel_style(Color("#ffd76b"), 14))
+	b.position = Vector2(170, 278)
+	b.size = Vector2(240, 54)
+	b.pressed.connect(func():
+		res.queue_free()
+		if ok:
+			_dismiss_start()
+		else:
+			_show_companies())
+	card.add_child(b)
+
+	if ok:
+		_play_sfx("success")
+		_confetti(res)
+
+func _confetti(host: Control) -> void:
+	var cols := [Color("#ffc940"), Color("#5fe08c"), Color("#6fb3ff"), Color("#ffffff"), Color("#ff9d5c")]
+	for i in 26:
+		var bit := ColorRect.new()
+		bit.color = cols[i % cols.size()]
+		bit.size = Vector2(10, 14)
+		bit.position = Vector2(640 - 280 + randf_range(20, 540), 160 + randf_range(-30, 20))
+		host.add_child(bit)
+		var tw := create_tween()
+		tw.tween_property(bit, "position", bit.position + Vector2(randf_range(-180, 180), randf_range(180, 320)), 1.1).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(bit, "modulate:a", 0.0, 1.1)
+		tw.tween_callback(bit.queue_free)
+
+func _clock_text(mins: float) -> String:
+	var total := int(mins) % 1440
+	var hh := total / 60
+	var mm := total % 60
+	return ar_num("%02d" % hh) + ":" + ar_num("%02d" % mm)
+
+func _show_result(ok: bool, company: String, msg: String, reward: int) -> void:
+	_ensure_start_root()
+	var res := Control.new()
+	res.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	start_root.add_child(res)
+	var dim := ColorRect.new()
+	dim.color = Color(0.04, 0.07, 0.11, 0.75)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	res.add_child(dim)
+	var card := Panel.new()
+	card.add_theme_stylebox_override("panel", _panel_style(Color("#1f7a45") if ok else Color("#7a2f2f"), 18, Color("#4fc47a") if ok else Color("#e26060")))
+	card.anchor_left = 0.5
+	card.anchor_right = 0.5
+	card.anchor_top = 0.5
+	card.anchor_bottom = 0.5
+	card.offset_left = -280
+	card.offset_right = 280
+	card.offset_top = -110
+	card.offset_bottom = 110
+	res.add_child(card)
+	_label(card, "✓ اتقبلت في المقابلة" if ok else "✗ اترفضت", font_b, 26, Color("#ffffff"), Vector2(16, 18), Vector2(528, 34), true, HORIZONTAL_ALIGNMENT_CENTER)
+	_label(card, company, font_b, 22, Color("#ffe9a8"), Vector2(16, 56), Vector2(528, 30), true, HORIZONTAL_ALIGNMENT_CENTER)
+	_label(card, msg, font_r, 16, Color("#eaf3ee"), Vector2(16, 92), Vector2(528, 40), true, HORIZONTAL_ALIGNMENT_CENTER)
+	var b5 := Button.new()
+	b5.text = "متابعة"
+	b5.add_theme_font_override("font", font_b)
+	b5.add_theme_font_size_override("font_size", 20)
+	b5.add_theme_color_override("font_color", Color("#12203a"))
+	b5.add_theme_stylebox_override("normal", _panel_style(Color("#ffffff"), 12))
+	b5.anchor_left = 0.5
+	b5.anchor_right = 0.5
+	b5.anchor_top = 0.5
+	b5.anchor_bottom = 0.5
+	b5.offset_left = -110
+	b5.offset_right = 110
+	b5.offset_top = 140
+	b5.offset_bottom = 186
+	b5.pressed.connect(func():
+		res.queue_free()
+		if ok:
+			_start_interview())
+	res.add_child(b5)
+
+func _dismiss_start(instant := false) -> void:
+	if start_root == null:
+		return
+	var r := start_root
+	start_root = null
+	if instant:
+		r.queue_free()
+		return
+	var tw := create_tween()
+	tw.tween_property(r, "modulate:a", 0.0, 0.35)
+	tw.tween_callback(r.queue_free)
+	_show_toast("هدفك: تجمع ٨٥ ألف وتشتري عربية. الشغل النضيف ٤٧٣ في اليوم، والشنطة بتجيب أسرع بس المطلوب بيزيد.", 7.5)
+
+func _apply_graphics_quality() -> void:
+	if env_ref == null or daylight == null or sky_mat == null:
+		return
+	match graphics_quality:
+		2:
+			env_ref.background_mode = Environment.BG_SKY
+			env_ref.ambient_light_source = Environment.AMBIENT_SOURCE_BG
+			env_ref.glow_enabled = true
+			env_ref.glow_bloom = 0.03
+			sky_mat.sky_energy_multiplier = 1.0
+			sky_mat.sun_angle_max = 5.0
+			daylight.light_angular_distance = 0.5
+			daylight.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+			daylight.shadow_blur = 1.6
+			daylight.directional_shadow_max_distance = 28.0
+		1:
+			env_ref.background_mode = Environment.BG_SKY
+			env_ref.ambient_light_source = Environment.AMBIENT_SOURCE_BG
+			env_ref.glow_enabled = false
+			sky_mat.sky_energy_multiplier = 0.92
+			sky_mat.sun_angle_max = 3.0
+			daylight.light_angular_distance = 0.35
+			daylight.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+			daylight.shadow_blur = 0.8
+			daylight.directional_shadow_max_distance = 24.0
+		_:
+			env_ref.background_mode = Environment.BG_COLOR
+			env_ref.background_color = Color("#a9c6da")
+			env_ref.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+			env_ref.ambient_light_color = Color("#d9d2c4")
+			env_ref.ambient_light_energy = 0.32
+			env_ref.glow_enabled = false
+			sky_mat.sky_energy_multiplier = 1.0
+			daylight.light_angular_distance = 0.0
+			daylight.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+			daylight.shadow_blur = 0.0
+			daylight.directional_shadow_max_distance = 20.0
+	if refl_probe:
+		refl_probe.visible = graphics_quality == 2
+	for lvl in gfx_buttons.keys():
+		var b: Button = gfx_buttons[lvl]
+		var on: bool = int(lvl) == graphics_quality
+		b.add_theme_stylebox_override("normal", _panel_style(Color(0.75, 0.9, 0.87, 0.95) if on else Color(1, 1, 1, 0.14), 12))
+		b.add_theme_color_override("font_color", Color("#12222c") if on else Color("#f2ece0"))
+
+func _toggle_gfx_panel() -> void:
+	if gfx_panel:
+		gfx_panel.visible = not gfx_panel.visible
+
+func _set_graphics(lvl: int) -> void:
+	graphics_quality = clampi(lvl, 0, 2)
+	_apply_graphics_quality()
+	_save()
+	_show_toast("الجرافيك: " + ["منخفض", "متوسط", "عالي"][graphics_quality])
+
+# ============ تفاصيل الشقة ============
+func _home_details() -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var wood := Color("#8d6a44")
+	var plastic := Color("#3a3f44")
+	var cloth := Color("#c8b8a0")
+	# شبشب عند الباب
+	_det_box(st, Vector3(1.62, 0.05, 2.98), Vector3(0.26, 0.06, 0.44), Color("#4a5a6a"))
+	_det_box(st, Vector3(1.94, 0.05, 2.94), Vector3(0.26, 0.06, 0.44), Color("#3f4b58"))
+	# سجادة صغيرة عند الباب
+	_det_box(st, Vector3(1.8, 0.025, 2.35), Vector3(1.0, 0.02, 0.7), Color("#8a5a4a"))
+	# مروحة سقف
+	_det_box(st, Vector3(-0.4, 2.62, 0.6), Vector3(0.44, 0.05, 0.44), Color("#d8d2c4"))
+	_det_box(st, Vector3(-0.4, 2.56, 0.6), Vector3(0.12, 0.12, 0.12), Color("#8f8a7e"))
+	# لمبة واحدة في السقف
+	_det_box(st, Vector3(0.6, 2.62, -0.4), Vector3(0.05, 0.30, 0.05), Color("#5a5a5a"))
+	_det_box(st, Vector3(0.6, 2.44, -0.4), Vector3(0.16, 0.14, 0.16), Color("#fff2c8"))
+	# ريموت على الكنبة + كوبايات على الترابيزة
+	_det_box(st, Vector3(-1.85, 0.62, 2.42), Vector3(0.10, 0.05, 0.24), plastic)
+	_det_box(st, Vector3(-1.55, 0.40, 1.30), Vector3(0.10, 0.14, 0.10), Color("#e8e2d2"))
+	_det_box(st, Vector3(-1.18, 0.40, 1.44), Vector3(0.09, 0.11, 0.09), Color("#cfd8dc"))
+	# شاحن وسلك على الحيطة
+	_det_box(st, Vector3(-3.05, 0.55, 1.35), Vector3(0.10, 0.10, 0.10), Color("#e8e8e8"))
+	_det_box(st, Vector3(-2.6, 0.12, 1.35), Vector3(1.0, 0.02, 0.03), Color("#2a2a2c"))
+	# هدوم على حبل قدام الشباك
+	_det_box(st, Vector3(-1.6, 2.05, -2.9), Vector3(1.3, 0.02, 0.02), Color("#b8b0a0"))
+	_det_box(st, Vector3(-1.9, 1.86, -2.9), Vector3(0.34, 0.40, 0.03), cloth)
+	_det_box(st, Vector3(-1.45, 1.90, -2.9), Vector3(0.28, 0.32, 0.03), Color("#8fa6b8"))
+	# أطباق وحلة على الرف
+	_det_box(st, Vector3(3.05, 1.62, -2.98), Vector3(0.24, 0.03, 0.24), Color("#e8e2d2"))
+	_det_box(st, Vector3(2.62, 1.60, -2.98), Vector3(0.16, 0.05, 0.16), Color("#cfd8dc"))
+	# بلاط المطبخ مختلف
+	_det_box(st, Vector3(2.4, 0.03, -2.0), Vector3(1.6, 0.02, 1.6), Color("#cfc6b0"))
+	# كرسي مش عدل عند المكتب + شنطة
+	_det_box(st, Vector3(-2.95, 0.30, 1.05), Vector3(0.46, 0.06, 0.46), Color("#5c6470"))
+	_det_box(st, Vector3(-2.95, 0.62, 1.26), Vector3(0.46, 0.50, 0.06), Color("#5c6470"))
+	_det_box(st, Vector3(-3.1, 0.05, 1.6), Vector3(0.34, 0.44, 0.24), Color("#4a3a2a"))
+	# ورق وكتب على المكتب
+	_det_box(st, Vector3(-2.6, 0.79, 0.2), Vector3(0.42, 0.03, 0.30), Color("#f2eee2"))
+	_det_box(st, Vector3(-2.75, 0.83, 0.15), Vector3(0.30, 0.05, 0.22), Color("#8a5a4a"))
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = _detail_mat()
+	world.add_child(mi)
+
+# ============ شخصيات rigged جاهزة ============
+func _build_rigged(path: String, pos: Vector3, face_y: float, height: float, anim: String, tint: Color = Color.WHITE) -> Node3D:
+	var ps := load(path) as PackedScene
+	if ps == null:
+		return null
+	var root := ps.instantiate() as Node3D
+	if root == null:
+		return null
+	# قياس الطول الحقيقي وتظبيطه
+	var lo := Vector3(999, 999, 999)
+	var hi := Vector3(-999, -999, -999)
+	var first := true
+	for mi in root.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		var bb: AABB = m.global_transform * m.get_aabb()
+		lo = bb.position if first else lo.min(bb.position)
+		hi = (bb.position + bb.size) if first else hi.max(bb.position + bb.size)
+		first = false
+	var h := hi.y - lo.y
+	var k := height / h if h > 0.05 else 1.0
+	root.scale = Vector3(k, k, k)
+	root.position = pos + Vector3(0, -lo.y * k, 0)
+	root.rotation.y = face_y
+	world.add_child(root)
+	if tint != Color.WHITE:
+		for mi3 in root.find_children("*", "MeshInstance3D", true, false):
+			var m3 := mi3 as MeshInstance3D
+			if m3.mesh == null:
+				continue
+			for si in m3.mesh.get_surface_count():
+				var base := m3.mesh.surface_get_material(si) as StandardMaterial3D
+				if base == null:
+					continue
+				var d := base.duplicate() as StandardMaterial3D
+				d.albedo_color = Color(base.albedo_color.r * tint.r, base.albedo_color.g * tint.g, base.albedo_color.b * tint.b, base.albedo_color.a)
+				m3.set_surface_override_material(si, d)
+	var ap := root.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if ap != null:
+		var names := ap.get_animation_list()
+		var pick := ""
+		for n in names:
+			if String(n).to_lower() == anim.to_lower():
+				pick = n
+				break
+		if pick == "" and names.size() > 0:
+			pick = names[0]
+		if pick != "":
+			ap.play(pick)
+			ap.seek(randf() * 0.8, true)
+	return root
+
+func _build_home() -> void:
+	world = Node3D.new()
+	world.name = "Home"
+	add_child(world)
+	var lamp := OmniLight3D.new()
+	lamp.position = Vector3(-0.2, 2.5, 0.4)
+	lamp.light_color = Color("#ffdfb8")
+	lamp.light_energy = 0.6
+	lamp.omni_range = 8.0
+	lamp.shadow_enabled = false
+	lamp.light_specular = 0.04
+	world.add_child(lamp)
+
+	var W := 3.5
+	var D := 3.2
+	var H := 2.8
+
+	# أرضية + سقف
+	boxm(world, Vector3(0, -0.1, 0), Vector3(W * 2, 0.2, D * 2), _texmat(_wood_tex(Color("#6b4a30"), 0.3), Color("#ffffff"), 6.0, 0.65))
+	ceil_mi = box(world, Vector3(0, H + 0.05, 0), Vector3(W * 2, 0.1, D * 2), Color("#faf6ee"), false)
+	var mom_rig := _build_rigged("res://assets/people/woman_casual.glb", Vector3(2.2, 0.0, 0.9), 0.35, 1.62, "Idle")
+	if mom_rig == null:
+		_build_npc("mom", Vector3(2.2, 0.0, 0.9), 0.35)
+	_home_details()
+	# فرش الشقة: كنبة وسجادة وتليفزيون وترابيزة وساعة حيطة
+	boxm(world, Vector3(-0.6, 0.012, 1.1), Vector3(3.0, 0.02, 2.0), _texmat(_wood_tex(Color("#7a3f3f"), 0.2), Color("#ffffff"), 4.0, 0.8))
+	box(world, Vector3(-1.5, 0.42, 2.55), Vector3(2.0, 0.34, 0.80), Color("#4d5b63"))
+	box(world, Vector3(-1.5, 0.66, 2.90), Vector3(2.0, 0.62, 0.18), Color("#3f4c54"))
+	for sx in [-2.42, -0.58]:
+		box(world, Vector3(sx, 0.60, 2.55), Vector3(0.18, 0.30, 0.78), Color("#3f4c54"), false)
+	box(world, Vector3(-1.5, 0.10, 2.55), Vector3(1.9, 0.10, 0.70), Color("#2f3940"), false)
+	# ترابيزة قدام الكنبة
+	box(world, Vector3(-1.3, 0.34, 1.35), Vector3(1.1, 0.06, 0.6), Color("#9c6a3d"))
+	for lx in [-1.78, -0.82]:
+		for lz in [1.10, 1.60]:
+			box(world, Vector3(lx, 0.17, lz), Vector3(0.06, 0.34, 0.06), Color("#7d5530"), false)
+	# تليفزيون على الحيطة الشمال + دولاب صغير تحته
+	box(world, Vector3(-3.28, 0.50, 0.15), Vector3(0.34, 0.60, 1.30), Color("#8a6a4a"))
+	box(world, Vector3(-3.24, 0.95, 0.15), Vector3(0.08, 0.62, 1.10), Color("#1e2428"), false)
+	box(world, Vector3(-3.19, 0.95, 0.15), Vector3(0.02, 0.52, 1.00), Color("#22323a"), false, true)
+	# ساعة حيطة
+	box(world, Vector3(0.2, 2.25, -3.08), Vector3(1.30, 0.62, 0.06), Color("#8a6a3a"), false)
+	box(world, Vector3(0.2, 2.25, -3.04), Vector3(1.18, 0.50, 0.04), Color("#1d3a2a"), false)
+	box(world, Vector3(0.2, 2.25, -3.02), Vector3(1.00, 0.10, 0.02), Color("#d8b868"), false)
+	box(world, Vector3(0.2, 2.13, -3.02), Vector3(0.80, 0.06, 0.02), Color("#d8b868"), false)
+	box(world, Vector3(-1.35, 2.05, -3.08), Vector3(0.42, 0.42, 0.05), Color("#f3ecdd"), false)
+	box(world, Vector3(-1.35, 2.05, -3.05), Vector3(0.32, 0.32, 0.02), Color("#2a3036"), false)
+	# مطبخ صغير: رفوف وحلة
+	box(world, Vector3(2.95, 1.55, -3.02), Vector3(1.5, 0.06, 0.34), Color("#c9b58a"), false)
+	for jx in [2.45, 3.35]:
+		box(world, Vector3(jx, 1.70, -3.02), Vector3(0.22, 0.24, 0.22), Color("#b8c2c6"), false)
+	box(world, Vector3(2.35, 1.72, -3.02), Vector3(0.26, 0.20, 0.24), Color("#9aa6ab"), false)
+
+	# الحيطة الشمال (يسار): السرير والمكتب عليها
+	box(world, Vector3(-W - 0.1, H / 2, 0), Vector3(0.2, H, D * 2), Color("#f2ece0"))
+	# الحيطة اليمين (فيها الحمام)
+	box(world, Vector3(W + 0.1, H / 2, 0), Vector3(0.2, H, D * 2), Color("#f2ece0"))
+	# الحيطة القدام (فيها الباب يمين)
+	box(world, Vector3(-1.05, H / 2, D + 0.1), Vector3(4.9, H, 0.2), Color("#f2ece0"))
+	box(world, Vector3(3.0, H / 2, D + 0.1), Vector3(1.0, H, 0.2), Color("#f2ece0"))
+	box(world, Vector3(1.95, 2.45, D + 0.1), Vector3(1.1, 0.7, 0.2), Color("#f2ece0"), false)
+	# الحيطة العلوية: شباك في النص
+	box(world, Vector3(-2.83, H / 2, -D - 0.1), Vector3(1.35, H, 0.2), Color("#f2ece0"))
+	box(world, Vector3(1.23, H / 2, -D - 0.1), Vector3(4.55, H, 0.2), Color("#f2ece0"))
+	box(world, Vector3(-1.6, 0.42, -D - 0.1), Vector3(1.1, 0.84, 0.2), Color("#f2ece0"))
+	box(world, Vector3(-1.6, 2.53, -D - 0.1), Vector3(1.1, 0.54, 0.2), Color("#f2ece0"))
+	# حلق الشباك + فواصل (بتدي شكل البقعة على الأرض)
+	box(world, Vector3(-1.6, 0.9, -D - 0.02), Vector3(1.24, 0.08, 0.16), Color("#efe6d6"), false)
+	box(world, Vector3(-1.6, 2.28, -D - 0.02), Vector3(1.24, 0.08, 0.16), Color("#efe6d6"), false)
+	box(world, Vector3(-2.2, 1.6, -D - 0.04), Vector3(0.07, 1.4, 0.1), Color("#efe6d6"), false)
+	box(world, Vector3(-1.0, 1.6, -D - 0.04), Vector3(0.07, 1.4, 0.1), Color("#efe6d6"), false)
+	box(world, Vector3(-1.6, 1.6, -D - 0.04), Vector3(1.1, 0.06, 0.1), Color("#efe6d6"), false)
+	box(world, Vector3(-1.6, 1.6, -D - 0.04), Vector3(1.1, 0.06, 0.1), Color("#efe6d6"), false)
+
+	# ===== الحمام: يمين فوق، مقفول بباب =====
+	var bz := -0.7      # حيطة الحمام الأفقية
+	var bx := 1.1       # حيطة الحمام الرأسية
+	# أرضية بلاط أزرق
+	boxm(world, Vector3(2.3, 0.02, -1.95), Vector3(2.3, 0.03, 2.4), _texmat(_tile_tex(Color("#b6d4e2"), Color("#8fb3c6")), Color("#ffffff"), 3.0, 0.4), false)
+	for i in 5:
+		box(world, Vector3(1.25 + i * 0.52, 0.032, -1.95), Vector3(0.02, 0.03, 2.4), Color("#8fb3c6"), false)
+	for j in 5:
+		box(world, Vector3(2.3, 0.032, -3.05 + j * 0.53), Vector3(2.3, 0.03, 0.02), Color("#8fb3c6"), false)
+	# حوائط الحمام (فيها فتحة باب في الحيطة الرأسية)
+	box(world, Vector3(bx, H / 2, -2.35), Vector3(0.16, H, 1.7), Color("#e7eef0"))
+	box(world, Vector3(bx, 2.4, -1.0), Vector3(0.16, 0.8, 0.6), Color("#e7eef0"), false)
+	box(world, Vector3(2.3, H / 2, bz), Vector3(2.3, H, 0.16), Color("#e7eef0"))
+	# باب الحمام (مفتوح للجوه)
+	box(world, Vector3(bx, 1.0, -1.12), Vector3(0.07, 2.0, 0.8), Color("#a9743f"), false)
+	box(world, Vector3(bx - 0.06, 1.0, -0.82), Vector3(0.05, 0.05, 0.05), Color("#d8c48a"), false)
+	# تواليت
+	box(world, Vector3(1.85, 0.2, -2.85), Vector3(0.5, 0.4, 0.62), Color("#f4f6f6"))
+	box(world, Vector3(1.85, 0.5, -2.62), Vector3(0.44, 0.2, 0.34), Color("#eef1f1"), false)
+	box(world, Vector3(1.85, 0.72, -3.05), Vector3(0.46, 0.44, 0.2), Color("#f4f6f6"), false)
+	# حوض
+	box(world, Vector3(3.05, 0.55, -2.85), Vector3(0.7, 0.3, 0.55), Color("#f0f3f3"))
+	cyl(world, Vector3(3.05, 0.72, -2.85), 0.22, 0.06, Color("#dde6e8"))
+	cyl(world, Vector3(3.05, 0.62, -2.85), 0.06, 0.2, Color("#e8eef0"), false)
+	box(world, Vector3(3.35, 1.35, -2.95), Vector3(0.3, 0.5, 0.06), Color("#cfe2e8"), false)
+	# دش
+	box(world, Vector3(2.95, 0.06, -1.25), Vector3(1.0, 0.06, 1.0), Color("#cfe0e8"), false)
+	cyl(world, Vector3(3.35, 1.9, -1.25), 0.03, 1.2, Color("#c3ccd0"), false)
+	cyl(world, Vector3(3.3, 2.5, -1.25), 0.16, 0.06, Color("#d8e2e6"), false)
+	# لمبة الحمام
+	cyl(world, Vector3(2.3, 2.62, -1.95), 0.12, 0.08, Color("#f2f6f8"), true)
+
+	# Imported bed follows the original footprint; keep the gameplay collision simple.
+	_place_asset(preload("res://assets/tripo/bed.glb"), Vector3(-2.41, 0.0, -2.15), Vector3(1.62, 1.55, 2.05), PI * 0.5)
+	_asset_collision(Vector3(-2.41, 0.22, -2.15), Vector3(2.02, 0.44, 1.46))
+	_asset_collision(Vector3(-3.36, 0.48, -2.15), Vector3(0.14, 0.96, 1.44))
+	# كومودينو عند راس السرير
+	box(world, Vector3(-3.05, 0.26, -0.95), Vector3(0.55, 0.52, 0.55), Color("#9c6a44"))
+
+	# ===== المكتب والكمبيوتر: على الحيطة الشمال تحت السرير =====
+	_bevel(boxm(world, Vector3(-2.95, 0.72, 0.15), Vector3(0.95, 0.07, 2.0), _texmat(_wood_tex(Color("#7d5533"), 0.4), Color("#ffffff"), 4.0, 0.55)), preload("res://assets/furniture/desktop.glb"))
+	_bevel(box(world, Vector3(-3.32, 0.36, 0.15), Vector3(0.09, 0.72, 1.9), Color("#9c6a3d"), false), preload("res://assets/furniture/desk_leg.glb"))
+	_bevel(box(world, Vector3(-2.58, 0.36, 0.15), Vector3(0.09, 0.72, 1.9), Color("#9c6a3d"), false), preload("res://assets/furniture/desk_leg.glb"))
+	_bevel(box(world, Vector3(-2.9, 0.42, 0.15), Vector3(0.8, 0.5, 0.5), Color("#a9743f"), false), preload("res://assets/furniture/drawer.glb"))   # درج
+	# شاشة
+	box(world, Vector3(-3.1, 1.06, 0.32), Vector3(0.06, 0.49, 0.77), Color("#2c343c"), false)
+	box(world, Vector3(-3.06, 1.06, 0.32), Vector3(0.02, 0.42, 0.70), Color("#14343a"), false, true)
+	box(world, Vector3(-3.1, 0.79, 0.32), Vector3(0.16, 0.09, 0.16), Color("#39424a"), false)
+	# كيبورد وماوس وكورة
+	box(world, Vector3(-2.72, 0.78, 0.1), Vector3(0.34, 0.03, 0.46), Color("#39424a"), false)
+	box(world, Vector3(-2.62, 0.78, 0.62), Vector3(0.16, 0.03, 0.2), Color("#d9d2c6"), false)
+	var ball := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.09
+	sm.height = 0.18
+	ball.mesh = sm
+	ball.material_override = _mat(Color("#d06a3f"))
+	ball.position = Vector3(-2.85, 0.81, 1.05)
+	world.add_child(ball)
+	# نبات على طرف المكتب
+	_plant(Vector3(-3.06, 0.755, 0.99), 0.62)
+	# كرسي مكتب
+	_bevel(box(world, Vector3(-2.1, 0.42, 0.15), Vector3(0.5, 0.09, 0.5), Color("#3f4a52"), false), preload("res://assets/furniture/chair_seat.glb"))
+	_bevel(box(world, Vector3(-1.86, 0.72, 0.15), Vector3(0.09, 0.6, 0.5), Color("#3f4a52"), false), preload("res://assets/furniture/chair_back.glb"))
+	box(world, Vector3(-2.1, 0.2, 0.15), Vector3(0.09, 0.4, 0.09), Color("#4a4f52"), false)
+	cyl(world, Vector3(-2.1, 0.05, 0.15), 0.26, 0.05, Color("#4a4f52"), false)
+
+	# ===== الكنبة: تحت في النص، رمادي بمسندين أزرق =====
+	_bevel(boxm(world, Vector3(0.0, 0.22, 2.1), Vector3(2.4, 0.44, 0.9), _texmat(_fabric_tex(Color("#9aa0a4")), Color("#ffffff"), 2.0, 0.95)), preload("res://assets/furniture/sofa_base.glb"))
+	_bevel(box(world, Vector3(0.0, 0.52, 2.4), Vector3(2.4, 0.6, 0.3), Color("#8f9599")), preload("res://assets/furniture/sofa_back.glb"))
+	_bevel(box(world, Vector3(-1.1, 0.5, 2.05), Vector3(0.22, 0.5, 0.85), Color("#8f9599"), false), preload("res://assets/furniture/sofa_arm.glb"))
+	_bevel(box(world, Vector3(1.1, 0.5, 2.05), Vector3(0.22, 0.5, 0.85), Color("#8f9599"), false), preload("res://assets/furniture/sofa_arm.glb"))
+	_bevel(box(world, Vector3(-0.55, 0.5, 1.95), Vector3(0.5, 0.14, 0.5), Color("#3f6ea8"), false), preload("res://assets/furniture/sofa_cushion.glb"))
+	_bevel(box(world, Vector3(0.55, 0.5, 1.95), Vector3(0.5, 0.14, 0.5), Color("#3f6ea8"), false), preload("res://assets/furniture/sofa_cushion.glb"))
+
+	# ===== الباب: تحت يمين، بيفتح لجوه =====
+	var door_ang := 0.9
+	var door_w := 1.08
+	var hinge := Vector3(1.42, 1.05, D - 0.05)
+	box(world, hinge + Vector3(door_w * 0.5 * cos(door_ang), 0, -door_w * 0.5 * sin(door_ang)), Vector3(door_w, 2.1, 0.07), Color("#a9743f"), false, false, Vector3(0, door_ang, 0))
+	box(world, hinge + Vector3(door_w * 0.88 * cos(door_ang), 0.05, -door_w * 0.88 * sin(door_ang)), Vector3(0.07, 0.07, 0.07), Color("#d8c48a"), false)
+
+	# Stair landing beyond the open apartment door. The transition stays at the threshold.
+	box(world, Vector3(1.95, -0.075, D + 0.51), Vector3(1.24, 0.15, 1.30), Color("#716f67"))
+	box(world, Vector3(1.95, 1.24, D + 1.08), Vector3(1.42, 2.48, 0.14), Color("#777165"))
+	box(world, Vector3(1.36, 1.24, D + 0.57), Vector3(0.13, 2.48, 1.02), Color("#877e6e"), false)
+	box(world, Vector3(2.53, 1.24, D + 0.57), Vector3(0.13, 2.48, 1.02), Color("#877e6e"), false)
+	box(world, Vector3(1.95, 2.47, D + 0.55), Vector3(1.35, 0.10, 1.18), Color("#91897b"), false)
+	for x in [1.40, 2.50]:
+		box(world, Vector3(x, 1.04, D + 0.025), Vector3(0.075, 2.08, 0.16), Color("#684d37"), false)
+	box(world, Vector3(1.95, 2.08, D + 0.025), Vector3(1.18, 0.09, 0.16), Color("#684d37"), false)
+
+	# ===== تفاصيل =====
+	# سجادة وسط الأوضة
+	box(world, Vector3(-0.2, 0.012, 0.9), Vector3(2.2, 0.02, 1.6), Color("#b8614f"), false)
+	box(world, Vector3(-0.2, 0.022, 0.9), Vector3(1.7, 0.02, 1.15), Color("#d9a05b"), false)
+	_picture_frame(Vector3(-W + 0.03, 1.97, 0.21), Vector2(1.62, 0.94), 1.0)
+	_picture_frame(Vector3(W - 0.03, 1.78, 0.65), Vector2(1.16, 0.68), -1.0)
+	# لمبة السقف
+	_ceiling_lamp(Vector3(-0.2, 2.72, 0.4))
+
+	# ===== تفاصيل الغرفة =====
+	var curtain_mat := _texmat(_fabric_tex(Color("#8d9aa8")), Color("#ffffff"), 3.0, 0.95)
+	boxm(world, Vector3(-2.35, 1.62, -D + 0.16), Vector3(0.36, 1.5, 0.06), curtain_mat, false)
+	boxm(world, Vector3(-0.85, 1.62, -D + 0.16), Vector3(0.36, 1.5, 0.06), curtain_mat, false)
+	box(world, Vector3(-1.6, 2.4, -D + 0.16), Vector3(2.2, 0.05, 0.05), Color("#6a6258"), false)
+	_table_lamp(Vector3(-3.05, 0.52, -1.02), 1.04)
+	box(world, Vector3(-3.1, 1.04, -0.46), Vector3(0.05, 0.46, 0.68), Color("#2c343c"), false)
+	box(world, Vector3(-3.07, 1.04, -0.46), Vector3(0.02, 0.4, 0.62), Color("#2a1c46"), false, true)
+	box(world, Vector3(-3.1, 0.79, -0.46), Vector3(0.14, 0.085, 0.15), Color("#39424a"), false)
+
+	box(world, Vector3(-0.2, 0.34, 0.9), Vector3(0.9, 0.06, 0.6), Color("#8a5f38"))
+	box(world, Vector3(-0.55, 0.16, 0.72), Vector3(0.06, 0.32, 0.06), Color("#6f4a2c"), false)
+	box(world, Vector3(0.15, 0.16, 0.72), Vector3(0.06, 0.32, 0.06), Color("#6f4a2c"), false)
+	box(world, Vector3(-0.55, 0.16, 1.08), Vector3(0.06, 0.32, 0.06), Color("#6f4a2c"), false)
+	box(world, Vector3(0.15, 0.16, 1.08), Vector3(0.06, 0.32, 0.06), Color("#6f4a2c"), false)
+	_plant(Vector3(-0.42, 0.37, 0.82), 0.5)
+
+	_plant(Vector3(-3.05, 0, 2.6), 1.0)
+
+	# ===== إضاءة مخبوزة (تدرّجات على السطح، مش LightmapGI) =====
+	# بقعة الشمس من الشباك على الأرضية بفواصل زي الشباك
+	_bake(Vector3(-0.93, 0.01, -2.06), Vector2(1.65, 2.2), _striped_tex(Color(1.0, 0.94, 0.82, 0.55), Color(0.0, 0.0, 0.0, 1.0), 4), 0.42, "up")
+	# دفء حوالين لمبة السقف
+	_bake(Vector3(-0.2, 0.023, 0.4), Vector2(3.6, 3.6), _radial_tex(Color(1.0, 0.85, 0.62, 0.5), Color(0.0, 0.0, 0.0, 1.0)), 0.32, "up")
+	# النور البنفسجي من الشاشة على سطح المكتب
+	_bake(Vector3(-2.95, 0.756, -0.41), Vector2(0.91, 0.84), _radial_tex(Color(0.55, 0.3, 0.95, 0.55), Color(0.0, 0.0, 0.0, 1.0)), 0.3, "up")
+	# والنور البنفسجي على الحيطة اللي ورا المكتب
+	_bake(Vector3(-3.494, 1.16, -0.46), Vector2(1.64, 1.35), _radial_tex(Color(0.5, 0.28, 0.9, 0.5), Color(0.0, 0.0, 0.0, 1.0)), 0.26, "left")
+	# تعتيم بسيط تحت السرير والكنبة
+	
+
+	# AO مخبوز: تعتيم عند زوايا الحيطة/الأرض وتحت الأثاث
+	_contact(Vector3(0, 0.014, -D + 0.22), Vector2(W * 2, 0.42))
+	_contact(Vector3(0, 0.014, D - 0.22), Vector2(W * 2, 0.42))
+	_contact(Vector3(-W + 0.22, 0.014, 0), Vector2(0.42, D * 2))
+	_contact(Vector3(W - 0.22, 0.014, 0), Vector2(0.42, D * 2))
+	_contact(Vector3(-2.4, 0.016, -2.15), Vector2(2.2, 1.7))
+	_contact(Vector3(-2.95, 0.016, 0.15), Vector2(1.15, 2.2))
+	_contact(Vector3(0.0, 0.016, 2.1), Vector2(2.6, 1.1))
+
+
+# ============ نبات حقيقي ولمبة حقيقية ============
+# Fits any replacement sedan GLB to the street: scales by its longest horizontal
+# side, turns that side along the street, sits it on the ground and collides to match.
+func _place_car(model: PackedScene, pos: Vector3, target_length: float) -> void:
+	var asset := model.instantiate() as Node3D
+	world.add_child(asset)
+	var bounds := AABB()
+	var first := true
+	for child in asset.find_children("*", "MeshInstance3D", true, false):
+		var mi := child as MeshInstance3D
+		var box: AABB = mi.transform * mi.get_aabb()
+		var parent := mi.get_parent()
+		while parent != null and parent != asset:
+			if parent is Node3D:
+				box = (parent as Node3D).transform * box
+			parent = parent.get_parent()
+		bounds = box if first else bounds.merge(box)
+		first = false
+	if first:
+		push_warning("car model has no mesh")
+		return
+	var long_side: float = maxf(bounds.size.x, bounds.size.z)
+	if long_side <= 0.0:
+		return
+	var yaw: float = 0.0 if bounds.size.x >= bounds.size.z else PI * 0.5
+	var s: float = target_length / long_side
+	var placed: AABB = Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * s), Vector3.ZERO) * bounds
+	var center := placed.get_center()
+	asset.scale = Vector3.ONE * s
+	asset.rotation.y = yaw
+	asset.position = Vector3(pos.x - center.x, pos.y - placed.position.y, pos.z - center.z)
+	_asset_collision(Vector3(pos.x, pos.y + placed.size.y * 0.5, pos.z), placed.size)
+
+func _place_asset(model: PackedScene, pos: Vector3, dims_scale: Vector3, yaw_radians: float) -> void:
+	var asset := model.instantiate() as Node3D
+	asset.position = pos
+	asset.scale = dims_scale
+	asset.rotation.y = yaw_radians
+	world.add_child(asset)
+
+func _asset_collision(pos: Vector3, size: Vector3) -> void:
+	var body := StaticBody3D.new()
+	body.position = pos
+	var shape := BoxShape3D.new()
+	shape.size = size
+	var collider := CollisionShape3D.new()
+	collider.shape = shape
+	body.add_child(collider)
+	world.add_child(body)
+
+func _bevel(target: MeshInstance3D, model: PackedScene) -> void:
+	var node := model.instantiate()
+	var mesh_node := node as MeshInstance3D
+	if not mesh_node:
+		var meshes := node.find_children("*", "MeshInstance3D", true, false)
+		if not meshes.is_empty():
+			mesh_node = meshes[0] as MeshInstance3D
+	if mesh_node and mesh_node.mesh:
+		target.mesh = mesh_node.mesh
+	node.free()
+
+func _picture_frame(pos: Vector3, dims: Vector2, side: float) -> void:
+	box(world, pos, Vector3(0.045, dims.y, dims.x), Color("#39434a"), false)
+	box(world, pos + Vector3(0.027 * side, 0, 0), Vector3(0.014, dims.y - 0.06, dims.x - 0.06), Color("#d3c6ae"), false)
+	var print_mesh := QuadMesh.new()
+	print_mesh.size = dims - Vector2(0.17, 0.13)
+	var art := MeshInstance3D.new()
+	art.mesh = print_mesh
+	var paper := StandardMaterial3D.new()
+	paper.albedo_color = Color("#17352a")
+	paper.roughness = 1.0
+	paper.metallic_specular = 0.0
+	art.material_override = paper
+	art.rotation.y = side * PI / 2.0
+	art.position = pos + Vector3(0.036 * side, 0, 0)
+	world.add_child(art)
+	# خطوط ذهبية: آية قرآنية بإطار
+	var gold := Color("#d8b868")
+	var n_lines := 3
+	for li in n_lines:
+		var ly: float = pos.y + dims.y * 0.5 - 0.22 - li * 0.22
+		box(world, Vector3(pos.x + 0.045 * side, ly, pos.z), Vector3(0.012, 0.06, dims.x * (0.72 - 0.12 * li)), gold, false)
+	box(world, Vector3(pos.x + 0.045 * side, pos.y + dims.y * 0.5 - 0.10, pos.z), Vector3(0.012, 0.03, dims.x * 0.86), gold, false)
+	box(world, Vector3(pos.x + 0.045 * side, pos.y - dims.y * 0.5 + 0.10, pos.z), Vector3(0.012, 0.03, dims.x * 0.86), gold, false)
+
+func _plant(pos: Vector3, sc := 1.0) -> void:
+	var pot := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.17 * sc
+	cm.bottom_radius = 0.12 * sc
+	cm.height = 0.26 * sc
+	pot.mesh = cm
+	pot.material_override = _mat(Color("#a9613a"))
+	pot.position = pos + Vector3(0, 0.13 * sc, 0)
+	world.add_child(pot)
+	var soil := MeshInstance3D.new()
+	var sm2 := CylinderMesh.new()
+	sm2.top_radius = 0.15 * sc
+	sm2.bottom_radius = 0.15 * sc
+	sm2.height = 0.04 * sc
+	soil.mesh = sm2
+	soil.material_override = _mat(Color("#3b2b20"))
+	soil.position = pos + Vector3(0, 0.25 * sc, 0)
+	world.add_child(soil)
+	var stem := MeshInstance3D.new()
+	var stm := CylinderMesh.new()
+	stm.top_radius = 0.015 * sc
+	stm.bottom_radius = 0.022 * sc
+	stm.height = 0.24 * sc
+	stem.mesh = stm
+	stem.material_override = _mat(Color("#3f6b3a"))
+	stem.position = pos + Vector3(0, 0.38 * sc, 0)
+	world.add_child(stem)
+	var leaf_mat := StandardMaterial3D.new()
+	leaf_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	leaf_mat.roughness = 1.0
+	leaf_mat.vertex_color_use_as_albedo = true
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 9:
+		var ang := float(i) * 2.39996
+		var dir := Vector3(cos(ang), 0, sin(ang))
+		var side := Vector3(-dir.z, 0, dir.x)
+		var base := Vector3(0, 0.30 + 0.020 * i, 0)
+		var span := 0.18 + 0.035 * (i % 3)
+		var mid := base + dir * span * 0.54 + Vector3.UP * (0.095 + i * 0.011)
+		var tip := base + dir * span + Vector3.UP * (0.15 + i * 0.011)
+		var rim_a := mid + side * 0.047 - Vector3.UP * 0.012
+		var rim_b := mid - side * 0.047 - Vector3.UP * 0.012
+		for k in 2:
+			st.set_color(Color("#54784e") if k == 0 else Color("#386244"))
+			var rim := rim_a if k == 0 else rim_b
+			for v in [base, rim, mid, mid, rim, tip]:
+				st.add_vertex(v * sc)
+	st.generate_normals()
+	var leaves := MeshInstance3D.new()
+	leaves.mesh = st.commit()
+	leaves.material_override = leaf_mat
+	leaves.position = pos
+	world.add_child(leaves)
+
+func _table_lamp(pos: Vector3, sc := 1.0) -> void:
+	var base := MeshInstance3D.new()
+	var bc := CylinderMesh.new()
+	bc.top_radius = 0.08 * sc
+	bc.bottom_radius = 0.1 * sc
+	bc.height = 0.04 * sc
+	base.mesh = bc
+	base.material_override = _mat(Color("#3a3f42"), false, "metal")
+	base.position = pos + Vector3(0, 0.02 * sc, 0)
+	world.add_child(base)
+	var pole := MeshInstance3D.new()
+	var pc := CylinderMesh.new()
+	pc.top_radius = 0.012 * sc
+	pc.bottom_radius = 0.012 * sc
+	pc.height = 0.24 * sc
+	pole.mesh = pc
+	pole.material_override = _mat(Color("#4a5054"), false, "metal")
+	pole.position = pos + Vector3(0, 0.15 * sc, 0)
+	world.add_child(pole)
+	var shade := MeshInstance3D.new()
+	var shc := CylinderMesh.new()
+	shc.top_radius = 0.06 * sc
+	shc.bottom_radius = 0.13 * sc
+	shc.height = 0.13 * sc
+	shade.mesh = shc
+	shade.material_override = _mat(Color("#f0e2c4"), false, "ceramic")
+	shade.position = pos + Vector3(0, 0.32 * sc, 0)
+	world.add_child(shade)
+	var bulb := MeshInstance3D.new()
+	var bs := SphereMesh.new()
+	bs.radius = 0.04 * sc
+	bs.height = 0.08 * sc
+	bulb.mesh = bs
+	bulb.material_override = _mat(Color("#fff2cc"), true)
+	bulb.position = pos + Vector3(0, 0.27 * sc, 0)
+	world.add_child(bulb)
+
+func _ceiling_lamp(pos: Vector3) -> void:
+	var plate := MeshInstance3D.new()
+	var pcm := CylinderMesh.new()
+	pcm.top_radius = 0.14
+	pcm.bottom_radius = 0.2
+	pcm.height = 0.08
+	plate.mesh = pcm
+	plate.material_override = _mat(Color("#e8e2d6"))
+	plate.position = pos + Vector3(0, 0.04, 0)
+	world.add_child(plate)
+	var bulb := MeshInstance3D.new()
+	var bs := SphereMesh.new()
+	bs.radius = 0.09
+	bs.height = 0.18
+	bulb.mesh = bs
+	bulb.material_override = _mat(Color("#fff4d6"), true)
+	bulb.position = pos + Vector3(0, -0.06, 0)
+	world.add_child(bulb)
+
+func _contact(p: Vector3, size: Vector2, strength := 0.34) -> void:
+	var mi := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(size.x, size.y)
+	mi.mesh = pm
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.14, 0.13, 0.12, strength)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mi.material_override = m
+	mi.position = p
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world.add_child(mi)
+
+# ============ تفاصيل الشارع: حياة مش مباني ============
+func _street_props() -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var ac := Color("#c8ccd0")
+	var ac_dark := Color("#9aa0a6")
+	var metal := Color("#8b9096")
+	var rust := Color("#7a5236")
+	var cream := Color("#e6dfcd")
+	# شبابيك وبلكونات على كل واجهة
+	var glass := Color("#5f7d8a")
+	var frame := Color("#d8d2c4")
+	var rail := Color("#4a4f54")
+	var fx := -14.0
+	while fx < 66.0:
+		for fy in [3.05, 5.35]:
+			if (int(fx) + int(fy)) % 3 == 0:
+				continue
+			_det_box(st, Vector3(fx, fy, -4.30), Vector3(1.00, 1.25, 0.06), glass)
+			_det_box(st, Vector3(fx, fy, -4.36), Vector3(1.10, 0.08, 0.05), frame)
+			_det_box(st, Vector3(fx, fy + 0.66, -4.36), Vector3(1.10, 0.08, 0.05), frame)
+			_det_box(st, Vector3(fx, fy, -4.36), Vector3(0.06, 1.25, 0.05), frame)
+		if int(fx) % 9 == 0:
+			_det_box(st, Vector3(fx, 2.35, -3.95), Vector3(2.0, 0.10, 0.80), Color("#b8b2a2"))
+			for k in 6:
+				_det_box(st, Vector3(fx - 0.9 + k * 0.36, 2.62, -3.60), Vector3(0.04, 0.46, 0.04), rail)
+			_det_box(st, Vector3(fx, 2.86, -3.60), Vector3(2.0, 0.05, 0.05), rail)
+		fx += 3.2
+	# تكييفات على وش المباني
+	for ax in [1.5, 7.4, 14.6, 21.2, 27.6, 34.4, 41.0, 47.8, 55.2, 60.4]:
+		var ay: float = 3.15 if int(ax) % 2 == 0 else 3.75
+		_det_box(st, Vector3(ax, ay, -4.28), Vector3(0.86, 0.52, 0.36), ac)
+		for g in 3:
+			_det_box(st, Vector3(ax, ay - 0.16 + g * 0.16, -4.10), Vector3(0.78, 0.05, 0.03), ac_dark)
+		_det_box(st, Vector3(ax, ay - 0.30, -4.16), Vector3(0.16, 0.10, 0.10), rust)
+	# أطباق دش على البلكونات
+	for dx in [4.6, 12.2, 25.4, 39.6, 50.8]:
+		_det_box(st, Vector3(dx, 4.35, -4.18), Vector3(0.62, 0.62, 0.10), Color("#d8d4c8"))
+		_det_box(st, Vector3(dx + 0.28, 4.05, -4.18), Vector3(0.06, 0.42, 0.06), metal)
+	# حبال غسيل وهدم معلقة
+	for lx in [-2.0, 9.5, 18.0, 33.0, 45.0]:
+		_det_box(st, Vector3(lx, 4.75, -3.95), Vector3(3.2, 0.03, 0.03), Color("#cfc6b2"))
+		for k in 4:
+			var cols := [Color("#d8e2ea"), Color("#c86a5a"), Color("#e8d8a0"), Color("#8aa8c0")]
+			_det_box(st, Vector3(lx - 1.2 + k * 0.8, 4.50, -3.95), Vector3(0.44, 0.46, 0.04), cols[k % 4])
+	# أسلاك كهربا بين العمودين
+	for wx in [-8.0, 6.0, 20.0, 34.0, 48.0]:
+		_det_box(st, Vector3(wx + 7.0, 5.55, -2.85), Vector3(14.0, 0.04, 0.04), Color("#2a2a2c"))
+		_det_box(st, Vector3(wx + 7.0, 5.25, -2.85), Vector3(14.0, 0.03, 0.03), Color("#2a2a2c"))
+	# عمود نور + علبة كهربا
+	for px in [-8.0, 6.0, 20.0, 34.0, 48.0, 62.0]:
+		_det_box(st, Vector3(px, 2.9, -2.85), Vector3(0.16, 5.8, 0.16), Color("#6f7479"))
+		_det_box(st, Vector3(px, 5.85, -2.65), Vector3(0.10, 0.10, 0.60), Color("#6f7479"))
+		_det_box(st, Vector3(px, 5.78, -2.35), Vector3(0.34, 0.14, 0.34), Color("#f2e8c8"))
+		_det_box(st, Vector3(px, 1.25, -2.72), Vector3(0.34, 0.50, 0.20), Color("#5f6468"))
+	# كشك على الرصيف
+	_det_box(st, Vector3(11.6, 1.15, -2.9), Vector3(1.9, 2.3, 1.3), Color("#3f6b58"))
+	_det_box(st, Vector3(11.6, 1.45, -2.22), Vector3(1.6, 0.9, 0.10), Color("#9fb6bf"))
+	_det_box(st, Vector3(11.6, 0.95, -2.20), Vector3(1.7, 0.10, 0.34), cream)
+	_det_box(st, Vector3(11.6, 2.45, -2.9), Vector3(2.1, 0.18, 1.5), Color("#b8412f"))
+	for k in 4:
+		_det_box(st, Vector3(11.0 + k * 0.36, 0.62, -2.35), Vector3(0.22, 0.28, 0.10), [Color("#c8392f"), Color("#d8a02a"), Color("#4f8a3a"), Color("#3f6ba8")][k])
+	# كارو على جنب
+	_det_box(st, Vector3(17.4, 0.72, -3.0), Vector3(2.3, 0.12, 1.2), Color("#8d6a44"))
+	_det_box(st, Vector3(17.4, 0.95, -3.55), Vector3(2.3, 0.42, 0.10), Color("#7a5533"))
+	for cx in [16.4, 18.4]:
+		_det_box(st, Vector3(cx, 0.34, -3.0), Vector3(0.52, 0.52, 0.16), Color("#2b2b2e"))
+	_det_box(st, Vector3(16.2, 0.85, -2.6), Vector3(0.10, 0.10, 1.6), Color("#7a5533"))
+	_det_box(st, Vector3(18.6, 0.95, -3.0), Vector3(0.9, 0.30, 0.9), Color("#6b8a4f"))
+	# زبالة في الركنة
+	_det_box(st, Vector3(-2.6, 0.55, -3.2), Vector3(0.62, 1.10, 0.62), Color("#3f5a4a"))
+	_det_box(st, Vector3(-2.6, 1.12, -3.2), Vector3(0.70, 0.08, 0.70), Color("#2f453a"))
+	_det_box(st, Vector3(-3.3, 0.28, -3.3), Vector3(0.50, 0.56, 0.44), Color("#d8d4c4"))
+	_det_box(st, Vector3(-1.9, 0.22, -3.35), Vector3(0.42, 0.44, 0.40), Color("#b8b4a4"))
+	_det_box(st, Vector3(-3.1, 0.16, -2.9), Vector3(0.34, 0.32, 0.30), Color("#8a8578"))
+	# بلاط مكسور وتراب على الرصيف
+	for tx in range(-10, 64, 5):
+		_det_box(st, Vector3(float(tx) + 0.6, 0.045, -2.2), Vector3(0.9, 0.02, 0.7), Color("#8d8776"))
+		_det_box(st, Vector3(float(tx) - 1.4, 0.042, -2.6), Vector3(0.7, 0.02, 0.5), Color("#9a9484"))
+	for dx2 in [-6.0, 3.0, 13.0, 23.0, 36.0, 50.0]:
+		_det_box(st, Vector3(dx2, 0.05, -2.0), Vector3(1.6, 0.02, 1.0), Color("#a89a80"))
+	# خطوط دهان باهتة على الأسفلت
+	for lx2 in range(-40, 70, 8):
+		_det_box(st, Vector3(float(lx2), 0.10, 1.2), Vector3(2.6, 0.02, 0.14), Color("#c8c2ae"))
+		_det_box(st, Vector3(float(lx2) + 4.0, 0.10, 1.2), Vector3(2.6, 0.02, 0.14), Color("#c8c2ae"))
+	# مطبات
+	for bx2 in [8.0, 26.0, 44.0]:
+		_det_box(st, Vector3(bx2, 0.14, 3.4), Vector3(4.0, 0.10, 1.4), Color("#5f5a50"))
+	# كراتين وصناديق عند المحلات
+	for kx in [9.0, 22.6, 30.2, 43.0]:
+		_det_box(st, Vector3(kx, 0.26, -3.5), Vector3(0.6, 0.52, 0.5), Color("#a9713f"))
+		_det_box(st, Vector3(kx + 0.5, 0.18, -3.4), Vector3(0.5, 0.36, 0.44), Color("#8d5f36"))
+	# حنفية على الحيطة وجردل
+	_det_box(st, Vector3(13.2, 0.85, -4.30), Vector3(0.10, 0.10, 0.22), metal)
+	_det_box(st, Vector3(13.2, 0.60, -4.18), Vector3(0.42, 0.60, 0.42), Color("#3f6b8a"))
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = _detail_mat()
+	world.add_child(mi)
+
+func _build_company_buildings() -> void:
+	var plaster := _street_surface(preload("res://assets/street/plaster.png"), 0.50, 0.9)
+	var glass := _texmat(preload("res://assets/street/glass.png"), Color.WHITE, 1.0, 0.09, 0.35)
+	glass.metallic_specular = 0.0
+	var shop_glass := _texmat(preload("res://assets/street/glass.png"), Color(0.72, 0.84, 0.92), 1.0, 0.05, 0.6)
+	shop_glass.metallic = 0.35
+	shop_glass.metallic_specular = 0.6
+	for c in COMPANIES:
+		var cid := String(c["id"])
+		if cid == "technova":
+			continue
+		var x := float(COMPANY_SITES[cid].x)
+		var tint := Color(String(c["col"])).darkened(0.35)
+		var wall := plaster.duplicate() as StandardMaterial3D
+		wall.albedo_color = Color(0.80, 0.78, 0.72).lerp(tint, 0.22)
+		boxm(world, Vector3(x, 5.2, -6.6), Vector3(8.0, 10.4, 4.2), wall)
+		box(world, Vector3(x, 10.5, -6.6), Vector3(8.2, 0.3, 4.4), Color("#c9c1ae"), false)
+		# واجهة زجاج
+		boxm(world, Vector3(x, 4.3, -4.46), Vector3(7.6, 7.4, 0.1), glass, false)
+		for gy in 4:
+			box(world, Vector3(x, 1.6 + gy * 1.9, -4.40), Vector3(7.6, 0.1, 0.06), Color("#cfdbe0"), false)
+		for gx in 3:
+			box(world, Vector3(x - 1.9 + gx * 1.9, 4.3, -4.40), Vector3(0.1, 7.4, 0.06), Color("#cfdbe0"), false)
+		# واجهة محل زجاج في الدور الأرضي (يمين وشمال الباب)
+		for side_x in [-2.35, 2.35]:
+			boxm(world, Vector3(x + side_x, 1.55, -4.42), Vector3(2.6, 2.1, 0.08), shop_glass, false)
+			box(world, Vector3(x + side_x, 0.46, -4.40), Vector3(2.7, 0.18, 0.14), Color("#3a4249"), false)
+			box(world, Vector3(x + side_x, 2.62, -4.40), Vector3(2.7, 0.16, 0.14), Color("#3a4249"), false)
+			box(world, Vector3(x + side_x, 1.55, -4.40), Vector3(0.1, 2.1, 0.1), Color("#3a4249"), false)
+		# مدخل: باب غامق + مظلة بلون الشركة + رصيف
+		box(world, Vector3(x, 1.25, -4.34), Vector3(2.2, 2.5, 0.16), Color("#243039"))
+		box(world, Vector3(x - 0.45, 1.2, -4.26), Vector3(0.1, 2.3, 0.06), Color("#8a939c"), false)
+		box(world, Vector3(x, 0.06, -3.75), Vector3(3.2, 0.12, 1.2), Color("#8f8574"), false)
+		# مظلة بسماكة وميل وظل تحتها
+		var awn := box(world, Vector3(x, 3.0, -4.12), Vector3(2.8, 0.18, 0.7), Color(String(c["col"])).darkened(0.30))
+		awn.rotation.x = -0.16
+		box(world, Vector3(x, 2.86, -4.28), Vector3(2.8, 0.10, 0.5), Color(0, 0, 0, 0.5), false)
+		box(world, Vector3(x, 2.86, -3.78), Vector3(2.8, 0.24, 0.10), Color(String(c["col"])).darkened(0.45), false)
+		# لافتة على وش المبنى فوق الباب
+		box(world, Vector3(x, 3.95, -4.33), Vector3(4.5, 1.1, 0.18), Color("#1b2a4a"))
+		box(world, Vector3(x, 3.95, -4.44), Vector3(4.64, 1.22, 0.06), Color("#0d1526"), false)
+		box(world, Vector3(x, 3.36, -4.34), Vector3(4.5, 0.10, 0.12), Color(0, 0, 0, 0.45), false)
+		var ar := Label3D.new()
+		ar.text = String(c["name"])
+		ar.font = font_b
+		ar.font_size = 96
+		ar.pixel_size = 0.0062
+		ar.width = 0
+		ar.modulate = Color("#ffc940")
+		ar.position = Vector3(x, 4.16, -4.21)
+		world.add_child(ar)
+		var en := Label3D.new()
+		en.text = String(c["en"])
+		en.font = font_r
+		en.font_size = 56
+		en.pixel_size = 0.0052
+		en.width = 0
+		en.modulate = Color("#e8eef8")
+		en.position = Vector3(x, 3.68, -4.21)
+		world.add_child(en)
+		# علامة تعامل ذهبية فوق الباب
+		var mark := MeshInstance3D.new()
+		var ms := SphereMesh.new()
+		ms.radius = 0.11
+		ms.height = 0.22
+		mark.mesh = ms
+		mark.material_override = _mat(Color("#ffc940"), true)
+		mark.position = Vector3(x, 2.95, -3.95)
+		world.add_child(mark)
+		_asset_collision(Vector3(x, 5.2, -6.6), Vector3(8.0, 10.4, 4.2))
+
+func _build_street() -> void:
+	world = Node3D.new()
+	world.name = "Street"
+	add_child(world)
+	var windows := SurfaceTool.new()
+	windows.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var unit_box := BoxMesh.new()
+	unit_box.size = Vector3.ONE
+	var window_box := unit_box.get_mesh_arrays()
+
+	var brick := _street_surface(preload("res://assets/street/brick.png"), 0.88, 0.92)
+	var plaster := _street_surface(preload("res://assets/street/plaster.png"), 0.50, 0.9)
+	var stone := _street_surface(preload("res://assets/street/stone.png"), 0.56, 0.86)
+	var glass := _texmat(preload("res://assets/street/glass.png"), Color.WHITE, 1.0, 0.09, 0.35)
+	glass.metallic_specular = 0.0
+	var paving := _street_surface(preload("res://assets/decor/paving.png"), 0.45, 0.8)
+	paving.albedo_color = Color(0.60, 0.57, 0.52)
+	var asphalt := _street_surface(preload("res://assets/decor/asphalt.png"), 0.72, 0.96)
+	boxm(world, Vector3(0, -0.1, 2.0), Vector3(246, 0.2, 26), asphalt)
+	# أرضية واسعة بلون التراب: تمنع إن الدنيا تخلص ورا العمارات
+	var dust_ground := _street_surface(preload("res://assets/decor/asphalt.png"), 26.0, 0.98)
+	dust_ground.albedo_color = Color(0.74, 0.68, 0.58)
+	boxm(world, Vector3(0, -0.34, 2.0), Vector3(620, 0.2, 620), dust_ground, false)
+	# حواجز غير مرئية على حدود الشارع: تمنع العربية واللاعب إنهم يطلعوا بره الخريطة
+	for wall in [
+		[Vector3(0, 1.5, -11.6), Vector3(246, 3.0, 0.6)],
+		[Vector3(0, 1.5, 15.4), Vector3(246, 3.0, 0.6)],
+		[Vector3(-117.0, 1.5, 2.0), Vector3(0.6, 3.0, 27.0)],
+		[Vector3(117.0, 1.5, 2.0), Vector3(0.6, 3.0, 27.0)],
+	]:
+		_asset_collision(wall[0], wall[1])
+	boxm(world, Vector3(0, 0.03, -2.3), Vector3(246, 0.06, 4.4), paving, false)
+	boxm(world, Vector3(0, 0.03, 8.6), Vector3(246, 0.06, 3.2), paving, false)
+	box(world, Vector3(0, 0.05, -0.08), Vector3(246, 0.08, 0.18), Color("#b8ae9a"), false)
+	box(world, Vector3(0, 0.05, 7.02), Vector3(246, 0.08, 0.18), Color("#b8ae9a"), false)
+
+
+	boxm(world, Vector3(-4.5, 5.5, -6.5), Vector3(7.0, 11.0, 4.0), brick)
+	box(world, Vector3(-4.5, 11.1, -6.5), Vector3(7.2, 0.25, 4.2), Color("#c3b39a"), false)
+	for fy in 3:
+		for fx in 3:
+			_street_window(windows, window_box, Vector3(-6.6 + fx * 2.1, 2.6 + fy * 3.0, -4.46), 1.1, 1.4)
+	for y in [0.43, 4.05, 7.05, 10.05]:
+		box(world, Vector3(-4.5, y, -4.44), Vector3(6.97, 0.12, 0.18), Color("#b0a18d"), false)
+	box(world, Vector3(-4.2, 1.15, -4.42), Vector3(1.2, 2.3, 0.14), Color("#6f4b32"))
+	box(world, Vector3(-4.2, 2.36, -4.4), Vector3(1.5, 0.14, 0.3), Color("#e7dcc6"), false)
+	box(world, Vector3(-4.2, 0.04, -3.9), Vector3(1.9, 0.1, 1.0), Color("#c8bda6"), false)
+	cyl(world, Vector3(-3.78, 1.15, -4.34), 0.05, 0.12, Color("#e0c070"))
+
+	boxm(world, Vector3(3.75, 4.5, -6.6), Vector3(6.5, 9.0, 4.2), stone)
+	boxm(world, Vector3(3.75, 4.4, -4.46), Vector3(6.1, 8.2, 0.1), glass, false)
+	# انعكاس زجاج الشركة — شغّال على «عالي» بس
+	refl_probe = ReflectionProbe.new()
+	refl_probe.position = Vector3(3.75, 4.6, -2.2)
+	refl_probe.size = Vector3(9.0, 10.0, 8.0)
+	refl_probe.box_projection = true
+	refl_probe.interior = false
+	refl_probe.update_mode = ReflectionProbe.UPDATE_ONCE
+	refl_probe.max_distance = 40.0
+	refl_probe.visible = false
+	world.add_child(refl_probe)
+	for gy in 4:
+		box(world, Vector3(3.75, 1.5 + gy * 2.0, -4.4), Vector3(6.1, 0.1, 0.06), Color("#cfdbe0"), false)
+	for gx in 4:
+		box(world, Vector3(1.1 + gx * 1.75, 4.4, -4.4), Vector3(0.1, 8.2, 0.06), Color("#cfdbe0"), false)
+	box(world, Vector3(3.5, 1.2, -4.38), Vector3(1.6, 2.4, 0.12), Color("#2f4f63"))
+	box(world, Vector3(3.5, 2.55, -4.3), Vector3(2.2, 0.16, 0.6), Color("#f0e6cf"), false)
+	box(world, Vector3(3.5, 0.04, -3.9), Vector3(2.6, 0.1, 1.2), Color("#c8bda6"), false)
+	box(world, Vector3(3.75, 7.6, -4.355), Vector3(4.08, 0.69, 0.105), Color("#344649"), false)
+	var sign_tech := Label3D.new()
+	sign_tech.text = "TechNova"
+	sign_tech.font = font_b
+	sign_tech.font_size = 110
+	sign_tech.pixel_size = 0.007
+	sign_tech.width = 0
+	sign_tech.modulate = Color("#e9e2d3")
+	sign_tech.position = Vector3(3.75, 7.6, -4.291)
+	world.add_child(sign_tech)
+
+	boxm(world, Vector3(10.9, 2.5, -6.2), Vector3(4.6, 5.0, 3.6), plaster)
+	box(world, Vector3(10.9, 5.1, -6.2), Vector3(4.8, 0.22, 3.8), Color("#cbb98f"), false)
+	box(world, Vector3(10.9, 1.35, -4.36), Vector3(2.4, 2.7, 0.12), Color("#3f4f43"), false)
+	for i in 6:
+		box(world, Vector3(9.2 + i * 0.62, 3.0, -3.9), Vector3(0.62, 0.1, 1.4), Color("#c45a4a") if i % 2 == 0 else Color("#f2ece0"), false)
+	box(world, Vector3(9.1, 0.28, -4.05), Vector3(0.7, 0.55, 0.7), Color("#a9713f"))
+	box(world, Vector3(9.1, 0.6, -4.05), Vector3(0.62, 0.16, 0.62), Color("#6e9c4f"), false)
+	box(world, Vector3(12.6, 0.28, -4.05), Vector3(0.7, 0.55, 0.7), Color("#a9713f"))
+	box(world, Vector3(12.6, 0.6, -4.05), Vector3(0.62, 0.16, 0.62), Color("#d0a83f"), false)
+	box(world, Vector3(10.9, 3.90, -4.34), Vector3(3.44, 0.68, 0.13), Color("#4d655c"), false)
+	var sign_shop := Label3D.new()
+	sign_shop.text = "بقالة"
+	sign_shop.font = font_b
+	sign_shop.font_size = 120
+	sign_shop.pixel_size = 0.007
+	sign_shop.width = 0
+	sign_shop.modulate = Color("#f1e8ce")
+	sign_shop.position = Vector3(10.9, 3.9, -4.267)
+	world.add_child(sign_shop)
+
+	boxm(world, Vector3(-15, 4.0, 12.0), Vector3(9.0, 8.0, 5.0), brick)
+	boxm(world, Vector3(0, 3.0, 12.5), Vector3(8.0, 6.0, 5.0), plaster)
+	boxm(world, Vector3(13, 4.8, 12.2), Vector3(10.0, 9.6, 5.0), brick)
+	for block in [[-15.0, 8.0, 9.0, 9.48], [0.0, 6.0, 8.0, 9.98], [13.0, 9.6, 10.0, 9.68]]:
+		var origin: float = block[0]
+		var height: float = block[1]
+		var width: float = block[2]
+		var z: float = block[3]
+		for row in range(2 if height < 9.0 else 3):
+			var win_y := 2.07 + 2.65 * row
+			for col in 4:
+				_street_window(windows, window_box, Vector3(origin - width * 0.36 + width * 0.24 * col, win_y, z), 1.10, 1.42, -1.0)
+			box(world, Vector3(origin, win_y + 1.06, z + 0.02), Vector3(width, 0.09, 0.15), Color("#a8a396"), false)
+
+	# قهوة الأسطى رجب
+	boxm(world, Vector3(24.5, 2.2, -6.4), Vector3(5.4, 4.4, 3.8), plaster)
+	box(world, Vector3(24.5, 4.5, -6.4), Vector3(5.6, 0.2, 4.0), Color("#b9a07a"), false)
+	box(world, Vector3(24.5, 1.35, -4.44), Vector3(1.5, 2.7, 0.12), Color("#3b4a44"), false)
+	for i in 8:
+		box(world, Vector3(22.2 + i * 0.66, 3.05, -4.05), Vector3(0.66, 0.10, 1.5), Color("#4f7d5a") if i % 2 == 0 else Color("#efe7d4"), false)
+	box(world, Vector3(24.5, 3.62, -4.40), Vector3(3.9, 0.62, 0.12), Color("#3f5a4a"), false)
+	var sign_cafe := Label3D.new()
+	sign_cafe.text = "قهوة الأسطى رجب"
+	sign_cafe.font = font_b
+	sign_cafe.font_size = 96
+	sign_cafe.pixel_size = 0.007
+	sign_cafe.width = 0
+	sign_cafe.modulate = Color("#f4ecd8")
+	sign_cafe.position = Vector3(24.5, 3.62, -4.33)
+	world.add_child(sign_cafe)
+	# طرابيزتين بره القهوة
+	for tx in [22.6, 26.4]:
+		box(world, Vector3(tx, 0.72, -3.4), Vector3(0.9, 0.08, 0.9), Color("#8d6a44"), false)
+		box(world, Vector3(tx, 0.36, -3.4), Vector3(0.12, 0.72, 0.12), Color("#5f4a33"), false)
+		for cz in [-3.95, -2.85]:
+			box(world, Vector3(tx, 0.45, cz), Vector3(0.42, 0.07, 0.42), Color("#6b5a3f"), false)
+			box(world, Vector3(tx, 0.66, cz + (0.18 if cz < -3.0 else -0.18)), Vector3(0.42, 0.42, 0.07), Color("#6b5a3f"), false)
+	# ورشة الأسطى سيد
+	boxm(world, Vector3(31.2, 2.6, -6.6), Vector3(6.4, 5.2, 4.2), brick)
+	box(world, Vector3(31.2, 5.3, -6.6), Vector3(6.6, 0.22, 4.4), Color("#9a9184"), false)
+	box(world, Vector3(31.2, 1.55, -4.46), Vector3(4.2, 3.1, 0.14), Color("#7b8079"), false)
+	for i in 9:
+		box(world, Vector3(29.35 + i * 0.46, 1.55, -4.40), Vector3(0.08, 3.1, 0.10), Color("#5f645e"), false)
+	box(world, Vector3(31.2, 3.85, -4.40), Vector3(5.0, 0.66, 0.12), Color("#4a4740"), false)
+	var sign_garage := Label3D.new()
+	sign_garage.text = "ورشة الأسطى سيد"
+	sign_garage.font = font_b
+	sign_garage.font_size = 92
+	sign_garage.pixel_size = 0.007
+	sign_garage.width = 0
+	sign_garage.modulate = Color("#f0e2c4")
+	sign_garage.position = Vector3(31.2, 3.85, -4.33)
+	world.add_child(sign_garage)
+	# كفرات وبرميل زيت عند الورشة
+	for k in 3:
+		box(world, Vector3(28.2, 0.18 + k * 0.30, -3.9), Vector3(0.62, 0.28, 0.62), Color("#26282a"), false)
+	box(world, Vector3(33.6, 0.42, -3.9), Vector3(0.55, 0.84, 0.55), Color("#8a5a2a"), false)
+	box(world, Vector3(34.3, 0.34, -4.15), Vector3(0.5, 0.68, 0.5), Color("#3f4b58"), false)
+
+	# جامع الرحمة
+	boxm(world, Vector3(38.0, 2.6, -6.8), Vector3(7.2, 5.2, 4.6), plaster)
+	box(world, Vector3(38.0, 5.35, -6.8), Vector3(7.6, 0.24, 5.0), Color("#cfc4a8"), false)
+	var dome := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 2.0
+	sm.height = 2.6
+	sm.radial_segments = 14
+	sm.rings = 8
+	dome.mesh = sm
+	dome.material_override = _mat(Color("#4f7d6a"))
+	dome.position = Vector3(38.0, 5.6, -6.8)
+	world.add_child(dome)
+	var minaret := box(world, Vector3(42.6, 6.2, -6.8), Vector3(0.9, 12.4, 0.9), Color("#d8cdb2"), false)
+	box(world, Vector3(42.6, 12.6, -6.8), Vector3(1.5, 0.4, 1.5), Color("#4f7d6a"), false)
+	box(world, Vector3(42.6, 13.2, -6.8), Vector3(0.7, 0.9, 0.7), Color("#4f7d6a"), false)
+	box(world, Vector3(38.0, 1.5, -4.42), Vector3(2.2, 3.0, 0.14), Color("#3f5a4a"), false)
+	for i in 3:
+		box(world, Vector3(38.0, 0.5 + i * 1.0, -4.34), Vector3(2.4 - i * 0.1, 0.10, 0.10), Color("#c8bda2"), false)
+	box(world, Vector3(38.0, 3.62, -4.40), Vector3(4.2, 0.60, 0.12), Color("#3f5a4a"), false)
+	var sign_mosque := Label3D.new()
+	sign_mosque.text = "جامع الرحمة"
+	sign_mosque.font = font_b
+	sign_mosque.font_size = 88
+	sign_mosque.pixel_size = 0.007
+	sign_mosque.width = 0
+	sign_mosque.modulate = Color("#f6efdc")
+	sign_mosque.position = Vector3(38.0, 3.62, -4.33)
+	world.add_child(sign_mosque)
+
+	# سوق الخضار
+	for i in 4:
+		var sx := 46.0 + i * 3.4
+		box(world, Vector3(sx, 0.75, -4.6), Vector3(2.6, 0.12, 1.6), Color("#8d6a44"), false)
+		box(world, Vector3(sx, 0.36, -4.6), Vector3(0.14, 0.75, 1.4), Color("#5c3f28"), false)
+		for side in [-1.0, 1.0]:
+			box(world, Vector3(sx + side * 1.3, 1.5, -4.6), Vector3(0.10, 2.1, 0.10), Color("#6b5a44"), false)
+		box(world, Vector3(sx, 2.5, -4.6), Vector3(2.9, 0.10, 1.9), Color("#4f7d5a") if i % 2 == 0 else Color("#b8412f"), false)
+		box(world, Vector3(sx, 2.62, -4.6), Vector3(2.4, 0.14, 1.5), Color("#efe7d4") if i % 2 == 0 else Color("#f0d8b0"), false)
+		# صناديق خضار وفاكهة
+		for j in 4:
+			var cx := sx - 1.0 + (j % 2) * 1.1
+			var cz := -5.1 + int(j / 2) * 0.85
+			box(world, Vector3(cx, 0.92, cz), Vector3(0.72, 0.22, 0.55), Color("#a9713f"), false)
+			var fruit: Color = [Color("#c8392f"), Color("#4f8a3a"), Color("#d8a02a"), Color("#7a4a9a")][(i + j) % 4]
+			box(world, Vector3(cx, 1.08, cz), Vector3(0.64, 0.14, 0.47), fruit, false)
+	# بائع
+	_build_npc("owner", Vector3(48.6, 0.0, -3.5), 3.0)
+
+	# السجل المدني
+	boxm(world, Vector3(54.0, 2.8, -7.0), Vector3(8.0, 5.6, 5.0), plaster)
+	box(world, Vector3(54.0, 5.75, -7.0), Vector3(8.2, 0.24, 5.2), Color("#c9c2b0"), false)
+	box(world, Vector3(54.0, 1.7, -4.46), Vector3(3.0, 3.4, 0.14), Color("#3d4a52"), false)
+	for i in 4:
+		box(world, Vector3(51.2 + i * 1.9, 3.1, -4.36), Vector3(1.4, 1.5, 0.10), Color("#9fb6bf"), false)
+	box(world, Vector3(54.0, 4.35, -4.40), Vector3(6.4, 0.66, 0.12), Color("#3d4a52"), false)
+	var sign_civil := Label3D.new()
+	sign_civil.text = "السجل المدني"
+	sign_civil.font = font_b
+	sign_civil.font_size = 92
+	sign_civil.pixel_size = 0.007
+	sign_civil.width = 0
+	sign_civil.modulate = Color("#f2ecdd")
+	sign_civil.position = Vector3(54.0, 4.35, -4.33)
+	world.add_child(sign_civil)
+	# طابور بره المكتب
+	for i in 5:
+		box(world, Vector3(52.0 + i * 0.95, 0.55, -3.35), Vector3(0.34, 1.1, 0.34), Color("#5c6470"), false)
+		box(world, Vector3(52.0 + i * 0.95, 1.15, -3.35), Vector3(0.30, 0.22, 0.30), Color("#c8a882"), false)
+
+	_street_entry(Vector3(-4.2, 0, -4.39), 1.22, 2.30, Color("#714e37"), false)
+	_street_props()
+	_build_company_buildings()
+	_street_entry(Vector3(3.50, 0, -4.34), 1.65, 2.40, Color("#405b65"), true)
+	box(world, Vector3(3.50, 2.96, -4.33), Vector3(1.72, 0.34, 0.10), Color("#344649"), false)
+	var door_mark := Label3D.new()
+	door_mark.text = "TechNova"
+	door_mark.font = font_b
+	door_mark.font_size = 64
+	door_mark.pixel_size = 0.0030
+	door_mark.width = 0
+	door_mark.double_sided = false
+	door_mark.modulate = Color("#ece4d2")
+	door_mark.position = Vector3(3.50, 2.96, -4.274)
+	world.add_child(door_mark)
+	_street_entry(Vector3(10.90, 0, -4.29), 2.44, 2.65, Color("#526455"), true)
+	# الشارع بقى ممتد، فآخر الطريق بيتقفل بواجهتين على الطرفين
+	_build_corridor(windows, window_box)
+	var window_mesh := MeshInstance3D.new()
+	window_mesh.mesh = windows.commit()
+	var window_mat := StandardMaterial3D.new()
+	window_mat.vertex_color_use_as_albedo = true
+	window_mat.vertex_color_is_srgb = true
+	window_mat.roughness = 0.89
+	window_mesh.material_override = window_mat
+	world.add_child(window_mesh)
+
+	for tx in [-10.5, 15.2, 18.5]:
+		_street_tree(Vector3(tx, 0.06, -2.6))
+	for lx in [-8.5, 0.2, 12.5]:
+		cyl(world, Vector3(lx, 2.2, 6.6), 0.08, 4.4, Color("#5c6670"))
+		box(world, Vector3(lx, 4.45, 6.6), Vector3(0.9, 0.12, 0.3), Color("#5c6670"), false)
+		box(world, Vector3(lx - 0.4, 4.32, 6.6), Vector3(0.3, 0.16, 0.34), Color("#ffe9b0"), false, true)
+
+	_street_details()
+	_build_traffic()
+	_build_police()
+	if bool(stats.get("has_car", false)):
+		_build_vehicle(Vector3(6.50, 0.015, 1.55), 4.36)
+	_build_bus_stop()
+	_build_dealer()
+	_build_traffic_office()
+	_build_pump(Vector3(20.6, 0, -1.75))
+
+	box(world, Vector3(-1.6, 0.42, -2.4), Vector3(1.6, 0.12, 0.48), Color("#826449"), true).hide()
+	for slat in 4:
+		_bevel(box(world, Vector3(-1.6, 0.46, -2.59 + slat * 0.12), Vector3(1.65, 0.062, 0.104), Color("#a88762"), false), preload("res://assets/furniture/bench_seat.glb"))
+	for slat in 3:
+		_bevel(box(world, Vector3(-1.6, 0.61 + slat * 0.114, -2.57 - slat * 0.02), Vector3(1.65, 0.10, 0.064), Color("#a88762"), false), preload("res://assets/furniture/bench_back.glb"))
+	for side in [-2.19, -1.01]:
+		for z in [-2.56, -2.23]:
+			box(world, Vector3(side, 0.24, z), Vector3(0.065, 0.36, 0.065), Color("#414949"), false)
+		box(world, Vector3(side, 0.66, -2.62), Vector3(0.055, 0.52, 0.055), Color("#414949"), false)
+	cyl(world, Vector3(8.7, 0.4, -2.6), 0.28, 0.8, Color("#5d7f8c"))
+
+# ============ امتداد الشارع: عمارات على الجانبين لمسافة السواقة ============
+func _build_corridor(windows: SurfaceTool, window_box: Array) -> void:
+	var brick := _street_surface(preload("res://assets/street/brick.png"), 0.88, 0.92)
+	var plaster := _street_surface(preload("res://assets/street/plaster.png"), 0.50, 0.9)
+	var stone := _street_surface(preload("res://assets/street/stone.png"), 0.56, 0.86)
+	# ألوان طلاء مصرية باهتة — كل عمارة ليها لونها
+	var tones := [
+		Color("#d9cbb2"), Color("#c9b393"), Color("#b6a184"), Color("#a7b0a0"),
+		Color("#c2a189"), Color("#93a89b"), Color("#b0715c"), Color("#8e7f6b"),
+		Color("#cfc3a4"), Color("#9aa7ae"),
+	]
+	var awnings := [Color("#c4553f"), Color("#3f6f52"), Color("#b98b32"), Color("#41596b"), Color("#8a4a6b")]
+	var laundry := [
+		Color("#c9564f"), Color("#e8e2d2"), Color("#5f7fa8"), Color("#d9a441"), Color("#8fae7a"),
+		Color("#b06a9c"), Color("#f0f0e6"), Color("#3f5f8f"), Color("#e2b04a"),
+	]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20261218
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var built: Array = []
+	var side_i := 0
+	for side in [-1.0, 1.0]:
+		var z: float = -6.6 if side < 0.0 else 12.2
+		var face: float = z + (2.25 if side < 0.0 else -2.25)
+		var win_side: float = 1.0 if side < 0.0 else -1.0
+		var x := -116.0
+		while x < 116.0:
+			var w: float = rng.randf_range(8.5, 15.5)
+			var h: float = rng.randf_range(7.4, 14.6)
+			var cx: float = x + w * 0.5
+			x += w + rng.randf_range(0.6, 2.2)
+			if absf(cx) < 21.0:
+				continue
+			# سيب مكان مباني الشركات في آخر الشارع من الناحية الشمال
+			if side < 0.0 and cx > 57.5 and cx < 108.5:
+				continue
+			var tone: Color = tones[rng.randi_range(0, tones.size() - 1)]
+			var bare: bool = rng.randf() < 0.32        # طوب عريان من غير محارة
+			var base_mat: StandardMaterial3D = brick if bare else (plaster if rng.randf() < 0.65 else stone)
+			var mat := base_mat.duplicate() as StandardMaterial3D
+			mat.albedo_color = tone if bare else tone.lightened(0.06)
+			var depth: float = 4.5 + rng.randf_range(-0.4, 0.6)
+			var set_back: float = rng.randf_range(0.0, 0.5) * (-1.0 if side < 0.0 else 1.0)
+			var zz: float = z + set_back
+			var ff: float = face + set_back
+			boxm(world, Vector3(cx, h * 0.5, zz), Vector3(w, h, depth), mat)
+			built.append([cx, w, ff, side])
+			# سور السطح
+			box(world, Vector3(cx, h + 0.16, zz), Vector3(w + 0.3, 0.32, depth + 0.3), tone.darkened(0.18), false)
+			# شبابيك الطوابق
+			var rows: int = int(maxf(1.0, floor((h - 3.2) / 2.75)))
+			var cols: int = int(maxf(2.0, floor((w - 1.4) / 2.1)))
+			for r in rows:
+				var wy: float = 3.7 + float(r) * 2.75
+				for c in cols:
+					var wx: float = cx - w * 0.5 + 0.85 + float(c) * ((w - 1.7) / float(maxi(cols - 1, 1)))
+					_street_window(windows, window_box, Vector3(wx, wy, ff), 1.02, 1.32, win_side)
+				for c2 in cols:
+					var sx: float = cx - w * 0.5 + 0.85 + float(c2) * ((w - 1.7) / float(maxi(cols - 1, 1)))
+					_det_box(st, Vector3(sx, wy - 0.74, ff - side * 0.07), Vector3(1.24, 0.09, 0.22), Color("#b8b0a0"))
+			# بلكونات بغسيل مفرود على أغلب العمارات
+			for r in rows:
+				if r == 0 or rng.randf() > 0.72:
+					continue
+				var by: float = 3.7 + float(r) * 2.75 - 0.66
+				var bw: float = w * rng.randf_range(0.42, 0.66)
+				var bx: float = cx + rng.randf_range(-w * 0.18, w * 0.18)
+				_det_box(st, Vector3(bx, by, ff - side * 0.42), Vector3(bw, 0.14, 0.92), Color("#a99e8a"))
+				_det_box(st, Vector3(bx, by + 0.58, ff - side * 0.86), Vector3(bw, 0.05, 0.05), Color("#5e594e"))
+				var bars: int = int(maxf(3.0, floor(bw / 0.42)))
+				for k in bars:
+					_det_box(st, Vector3(bx - bw * 0.5 + bw * (float(k) + 0.5) / float(bars), by + 0.30, ff - side * 0.86), Vector3(0.04, 0.56, 0.04), Color("#5e594e"))
+				# الغسيل
+				var items: int = rng.randi_range(2, 5)
+				for k in items:
+					var lc: Color = laundry[rng.randi_range(0, laundry.size() - 1)]
+					_det_box(st, Vector3(bx - bw * 0.34 + bw * (float(k) + 0.5) / float(maxi(items, 1)), by + 0.28, ff - side * 0.72), Vector3(0.34, rng.randf_range(0.42, 0.62), 0.03), lc)
+				# تكييف أو طبق دش على البلكونة
+				if rng.randf() < 0.35:
+					_det_box(st, Vector3(bx + bw * 0.32, by + 0.30, ff - side * 0.30), Vector3(0.52, 0.40, 0.30), Color("#cfd3d6"))
+				elif rng.randf() < 0.30:
+					_det_box(st, Vector3(bx - bw * 0.30, by + 0.46, ff - side * 0.55), Vector3(0.62, 0.10, 0.62), Color("#d8d5cb"))
+			# الطابق الأرضي: محلات وشيش حديد ودروب
+			_det_box(st, Vector3(cx, 0.40, ff - side * 0.05), Vector3(w * 0.96, 0.80, 0.1), Color("#9d9384"))
+			var bays: int = int(maxf(1.0, floor(w / 3.4)))
+			for b in bays:
+				var bx2: float = cx - w * 0.5 + w * (float(b) + 0.5) / float(bays)
+				if rng.randf() < 0.45:
+					# شيش حديد صدي
+					_det_box(st, Vector3(bx2, 1.25, ff - side * 0.07), Vector3(1.56, 1.72, 0.09), Color("#6d5643"))
+					for sb in 5:
+						_det_box(st, Vector3(bx2 - 0.64 + float(sb) * 0.32, 1.25, ff - side * 0.12), Vector3(0.10, 1.66, 0.04), Color("#7d6450"))
+				else:
+					var ac: Color = awnings[rng.randi_range(0, awnings.size() - 1)]
+					# شباك عرض بزجاج وحاجة جوّه
+					_det_box(st, Vector3(bx2 - 0.18, 1.34, ff - side * 0.08), Vector3(1.24, 1.24, 0.10), Color("#2b3136"))
+					_det_box(st, Vector3(bx2 - 0.18, 1.34, ff - side * 0.13), Vector3(1.10, 1.10, 0.04), Color("#4c6672"))
+					for gi in 3:
+						_det_box(st, Vector3(bx2 - 0.58 + float(gi) * 0.36, 1.02, ff - side * 0.16), Vector3(0.26, 0.30, 0.12), awnings[(gi + b) % awnings.size()].lightened(0.15))
+					_det_box(st, Vector3(bx2 - 0.18, 1.96, ff - side * 0.10), Vector3(1.34, 0.10, 0.16), Color("#6e6a5e"))
+					# باب المحل
+					_det_box(st, Vector3(bx2 + 0.56, 1.10, ff - side * 0.09), Vector3(0.56, 1.90, 0.10), Color("#5a4632"))
+					_det_box(st, Vector3(bx2 + 0.72, 1.16, ff - side * 0.14), Vector3(0.06, 0.16, 0.04), Color("#c9b489"))
+					# مظلة + كسوة + كوابيل
+					_det_box(st, Vector3(bx2, 2.44, ff - side * 0.46), Vector3(1.94, 0.14, 1.02), ac)
+					_det_box(st, Vector3(bx2, 2.20, ff - side * 0.94), Vector3(1.94, 0.40, 0.09), ac.darkened(0.18))
+					for e in [-0.96, 0.96]:
+						_det_box(st, Vector3(bx2 + e, 2.20, ff - side * 0.52), Vector3(0.09, 0.40, 0.86), ac.darkened(0.10))
+					for br in [-0.72, 0.72]:
+						_det_bar(st, Vector3(bx2 + br, 2.40, ff - side * 0.12), Vector3(bx2 + br, 2.10, ff - side * 0.82), 0.022, Color("#6b6257"))
+					# عتبة
+					_det_box(st, Vector3(bx2, 0.12, ff - side * 0.28), Vector3(1.80, 0.12, 0.60), Color("#b5ab96"))
+			# طلاء متقشر وشروخ
+			for k in rng.randi_range(2, 4):
+				_det_box(st, Vector3(cx + rng.randf_range(-w * 0.4, w * 0.4), rng.randf_range(1.2, h - 1.0), ff - side * 0.03), Vector3(rng.randf_range(0.5, 1.6), rng.randf_range(0.4, 1.1), 0.02), tone.darkened(0.14))
+			for k in rng.randi_range(1, 3):
+				var cy0: float = rng.randf_range(1.6, h - 1.6)
+				var cx0: float = cx + rng.randf_range(-w * 0.35, w * 0.35)
+				_det_bar(st, Vector3(cx0, cy0, ff - side * 0.04), Vector3(cx0 + rng.randf_range(-1.2, 1.2), cy0 + rng.randf_range(0.9, 2.2), ff - side * 0.04), 0.035, Color("#6b6156"))
+		side_i += 1
+	# لافتات محلات بأسماء مصرية — ألوان وخامات مختلفة
+	var shops := [
+		["بقالة الحاج سيد", "بقالة أبو يوسف", "بقالة النصر"],
+		["صيدلية النور", "صيدلية الشفاء", "صيدلية الرحمة"],
+		["كوافير رامي", "كوافير الأمير", "كوافير سارة"],
+		["ميكانيكي أبو كريم", "ميكانيكي الشاطر", "ورشة الحاج فتحي"],
+		["مخبز الحرمين", "مخبز الفجر", "فرن الأمل"],
+		["عصير القصب", "عصير الشعب", "قهوة القصب"],
+		["لحوم بلدي", "جزارة الأسمر", "لحوم الحاج رجب"],
+		["موبايلات النصر", "موبايلات الصفوة", "صيانة الموبايل"],
+		["كشري التحرير", "كشري التوفيق", "فول وطعمية الزينة"],
+	]
+	var shop_cols := [
+		[Color("#c4553f"), Color("#f6ecd6")], [Color("#2f6f52"), Color("#f2f6ee")],
+		[Color("#8a4a6b"), Color("#f8eef2")], [Color("#3c4a55"), Color("#efe6cf")],
+		[Color("#b98b32"), Color("#3a2d16")], [Color("#4d7a35"), Color("#f4f7e6")],
+		[Color("#a83a30"), Color("#f7ecd9")], [Color("#2d5f8a"), Color("#eef3f8")],
+		[Color("#c98a22"), Color("#33240c")],
+	]
+	var used_types := []   # [x, side, type] عشان مفيش نوعين متقابلين
+	var sign_i := 0
+	var type_i := 0
+	for bi in built.size():
+		if bi % 2 != 1:
+			continue
+		var info: Array = built[bi]
+		var ccx: float = info[0]
+		var ww: float = info[1]
+		var ff2: float = info[2]
+		var sside: float = info[3]
+		# نختار نوع مش اللي قصاده ولا اللي جنبه
+		var pick := type_i % shops.size()
+		for attempt in 4:
+			var clash := false
+			for u in used_types:
+				if int(u[2]) == pick and absf(float(u[0]) - ccx) < 13.0:
+					clash = true
+			if not clash:
+				break
+			pick = (pick + 1) % shops.size()
+		used_types.append([ccx, sside, pick])
+		type_i = pick + 1
+		var names: Array = shops[pick]
+		var nm: String = names[bi % names.size()]
+		var cols: Array = shop_cols[pick]
+		var board_w: float = maxf(2.9, float(nm.length()) * 0.40 + 0.7)
+		_det_box(st, Vector3(ccx - ww * 0.22, 3.05, ff2 - sside * 0.30), Vector3(board_w, 0.84, 0.10), cols[0])
+		var lbl := Label3D.new()
+		lbl.text = nm
+		lbl.font = font_b
+		lbl.font_size = 88
+		lbl.pixel_size = 0.0048
+		lbl.width = 0
+		lbl.double_sided = false
+		lbl.modulate = cols[1]
+		lbl.position = Vector3(ccx - ww * 0.22, 3.05, ff2 - sside * 0.37)
+		lbl.rotation.y = PI if sside > 0.0 else 0.0
+		world.add_child(lbl)
+		sign_i += 1
+	# أسلاك كهربا متشابكة فوق الشارع
+	for wv in [[-1.9, 7.35], [2.9, 7.15], [0.6, 7.6]]:
+		_det_box(st, Vector3(0, wv[1], wv[0]), Vector3(228.0, 0.018, 0.018), Color("#2b2f33"))
+	for k in 6:
+		var wx0: float = -100.0 + float(k) * 38.0
+		_det_bar(st, Vector3(wx0, 8.0, -4.2), Vector3(wx0 + 7.0, 7.3, 9.6), 0.012, Color("#2b2f33"))
+		_det_bar(st, Vector3(wx0 + 11.0, 7.7, -4.2), Vector3(wx0 + 4.0, 7.4, 9.6), 0.012, Color("#33383c"))
+	# أكشاك على الرصيف
+	for kx in [-48.0, 14.0, 62.0, -86.0]:
+		_det_box(st, Vector3(kx, 1.02, -2.9), Vector3(1.7, 2.0, 1.2), Color("#b8ac93"))
+		_det_box(st, Vector3(kx, 1.42, -2.26), Vector3(1.3, 0.9, 0.08), Color("#42596b"))
+		_det_box(st, Vector3(kx, 2.10, -2.55), Vector3(1.95, 0.10, 1.5), Color("#c25a4a"))
+		_det_box(st, Vector3(kx, 0.52, -2.9), Vector3(1.74, 0.10, 1.24), Color("#8f8874"))
+	# رصيف متهالك: بلاط مكسور وبقع وكراتين
+	for d in 44:
+		var dx: float = -110.0 + float(d) * 5.1
+		var dz: float = -3.2 if d % 2 == 0 else 9.3
+		_det_box(st, Vector3(dx, 0.035, dz), Vector3(rng.randf_range(1.4, 3.6), 0.012, rng.randf_range(0.9, 2.0)), Color("#9c937f"))
+	for d in 10:
+		var dx2: float = -100.0 + float(d) * 21.0
+		_det_box(st, Vector3(dx2, 0.16, -2.4), Vector3(0.62, 0.30, 0.52), Color("#b08a5c"))
+		_det_box(st, Vector3(dx2 + 0.7, 0.12, -2.5), Vector3(0.44, 0.22, 0.40), Color("#9a744a"))
+	# واجهات تقفل آخر الطريق من الناحيتين
+	for ex in [-119.5, 119.5]:
+		boxm(world, Vector3(ex, 7.0, 2.0), Vector3(5.0, 14.0, 34.0), plaster, false)
+		for wy in [3.4, 6.2, 9.0]:
+			for wz in [-7.0, -3.0, 1.0, 5.0, 9.0, 13.0]:
+				_street_window(windows, window_box, Vector3(ex - signf(ex) * 2.5, wy, wz), 1.1, 1.4, -1.0 if ex > 0.0 else 1.0, true)
+	_batch_commit(st, _detail_mat())
+
+func _det_wheel(st: SurfaceTool, center: Vector3, radius: float, width: float, col: Color) -> void:
+	var segs := 10
+	var hz := width * 0.5
+	for i in segs:
+		var a0 := TAU * float(i) / float(segs)
+		var a1 := TAU * float(i + 1) / float(segs)
+		var p0 := Vector3(cos(a0), sin(a0), 0.0) * radius
+		var p1 := Vector3(cos(a1), sin(a1), 0.0) * radius
+		var n0 := Vector3(cos(a0), sin(a0), 0.0)
+		var n1 := Vector3(cos(a1), sin(a1), 0.0)
+		var ring := [
+			[center + p0 + Vector3(0, 0, hz), n0],
+			[center + p1 + Vector3(0, 0, hz), n1],
+			[center + p1 - Vector3(0, 0, hz), n1],
+			[center + p0 - Vector3(0, 0, hz), n0],
+		]
+		for tri in [[0, 1, 2], [0, 2, 3], [0, 2, 1], [0, 3, 2]]:
+			for idx in tri:
+				st.set_normal(ring[idx][1])
+				st.set_color(col)
+				st.add_vertex(ring[idx][0])
+		for sgn in [1.0, -1.0]:
+			var nn := Vector3(0, 0, sgn)
+			var c: Vector3 = center + Vector3(0, 0, sgn * hz)
+			var tri_pts := [c, c + p0, c + p1]
+			for tri in [[0, 1, 2], [0, 2, 1]]:
+				for idx in tri:
+					st.set_normal(nn)
+					st.set_color(col)
+					st.add_vertex(tri_pts[idx])
+
+func _det_bar(st: SurfaceTool, a: Vector3, b: Vector3, r: float, col: Color) -> void:
+	var dir := (b - a)
+	if dir.length() < 0.001:
+		return
+	dir = dir.normalized()
+	var ref := Vector3.UP if absf(dir.y) < 0.9 else Vector3.RIGHT
+	var u := dir.cross(ref).normalized() * r
+	var v := dir.cross(u).normalized() * r
+	var corners := [a + u + v, a + u - v, a - u - v, a - u + v, b + u + v, b + u - v, b - u - v, b - u + v]
+	for f in [[0, 1, 2, 3], [4, 7, 6, 5], [0, 4, 5, 1], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 4, 0]]:
+		var p0: Vector3 = corners[f[0]]
+		var p1: Vector3 = corners[f[1]]
+		var p2: Vector3 = corners[f[2]]
+		var p3: Vector3 = corners[f[3]]
+		var n: Vector3 = (p1 - p0).cross(p3 - p0).normalized()
+		for p in [p0, p1, p2, p0, p2, p3]:
+			st.set_normal(n)
+			st.set_color(col)
+			st.add_vertex(p)
+
+func _street_entry(pos: Vector3, w: float, h: float, color: Color, double: bool) -> void:
+	var frame := Color("#424d4c")
+	for x in [-w * 0.48, w * 0.48]:
+		box(world, pos + Vector3(x, h * 0.5, 0.07), Vector3(0.085, h, 0.15), frame, false)
+	box(world, pos + Vector3(0, h, 0.07), Vector3(w + 0.08, 0.095, 0.14), frame, false)
+	box(world, pos + Vector3(0, 0.061, 0.14), Vector3(w + 0.10, 0.083, 0.29), Color("#a59e89"), false)
+	if double:
+		for side in [-1.0, 1.0]:
+			var iw := w * 0.42
+			var cx: float = float(side) * w * 0.233
+			box(world, pos + Vector3(cx, h * 0.59, 0.10), Vector3(iw, h * 0.67, 0.035), color, false)
+			box(world, pos + Vector3(cx, h * 0.71, 0.12), Vector3(iw * 0.92, h * 0.35, 0.01), color.lightened(0.12), false)
+			box(world, pos + Vector3(side * 0.12, h * 0.44, 0.16), Vector3(0.039, 0.24, 0.068), Color("#c7c7b6"), false)
+		box(world, pos + Vector3(0, h * 0.50, 0.13), Vector3(0.038, h * 0.96, 0.04), frame, false)
+	else:
+		for y in [h * 0.30, h * 0.71]:
+			box(world, pos + Vector3(0, y, 0.11), Vector3(w * 0.70, h * 0.29, 0.036), color.lightened(0.13), false)
+		box(world, pos + Vector3(-w * 0.62, h * 0.51, 0.13), Vector3(0.11, 0.245, 0.035), Color("#6f7775"), false)
+
+func _street_surface(tex: Texture2D, world_tiles: float, rough := 0.9, metal := 0.0) -> StandardMaterial3D:
+	var m := _texmat(tex, Color.WHITE, world_tiles, rough, metal)
+	m.uv1_triplanar = true
+	m.metallic_specular = 0.0
+	return m
+
+func _street_window(st: SurfaceTool, geom: Array, pos: Vector3, w: float, h: float, side := 1.0, turn := false) -> void:
+	_window_strip(st, geom, pos, pos, Vector3(w + 0.16, h + 0.16, 0.12), Color("#777d7a"), turn)
+	_window_strip(st, geom, pos, pos + Vector3(0, 0, side * 0.066), Vector3(w, h, 0.035), Color("#526d7b"), turn)
+	_window_strip(st, geom, pos, pos + Vector3(0, h * 0.23, side * 0.086), Vector3(w * 0.90, h * 0.38, 0.014), Color("#678694"), turn)
+	_window_strip(st, geom, pos, pos + Vector3(0, 0, side * 0.099), Vector3(0.048, h, 0.028), Color("#a1a8a4"), turn)
+	_window_strip(st, geom, pos, pos + Vector3(0, -0.5 * h - 0.08, side * 0.08), Vector3(w + 0.22, 0.085, 0.26), Color("#b4ac99"), turn)
+
+func _window_strip(st: SurfaceTool, geom: Array, pivot: Vector3, pos: Vector3, size: Vector3, color: Color, turn := false) -> void:
+	var vertices: PackedVector3Array = geom[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = geom[Mesh.ARRAY_NORMAL]
+	var indices: PackedInt32Array = geom[Mesh.ARRAY_INDEX]
+	st.set_color(color)
+	for i in indices:
+		var vertex := pos + vertices[i] * size
+		var normal := normals[i]
+		if turn:
+			vertex = pivot + (vertex - pivot).rotated(Vector3.UP, PI * 0.5)
+			normal = normal.rotated(Vector3.UP, PI * 0.5)
+		st.set_normal(normal)
+		st.add_vertex(vertex)
+
+func _street_tree(pos: Vector3) -> void:
+	cyl(world, pos + Vector3(0, 0.98, 0), 0.13, 1.96, Color("#776148"))
+	var offsets := [Vector3(0.05, 2.53, 0), Vector3(-0.32, 2.06, 0.06), Vector3(0.34, 2.18, -0.1)]
+	var colors := [Color("#648056"), Color("#536e46"), Color("#6b885b")]
+	var leaf_mesh := SphereMesh.new()
+	leaf_mesh.radial_segments = 7
+	leaf_mesh.rings = 3
+	leaf_mesh.radius = 0.63
+	leaf_mesh.height = 1.35
+	for i in 3:
+		var crown := MeshInstance3D.new()
+		crown.mesh = leaf_mesh
+		crown.material_override = _mat(colors[i])
+		crown.rotation.y = i * 0.66
+		crown.position = pos + offsets[i]
+		world.add_child(crown)
+
+func _car(pos: Vector3, color: Color, rot_y: float) -> void:
+	var c := Node3D.new()
+	c.position = pos
+	c.rotation.y = rot_y
+	world.add_child(c)
+	_bevel(box(c, Vector3(0, 0.25, 0), Vector3(1.76, 0.43, 3.78), color), preload("res://assets/furniture/car_shell.glb"))
+	_bevel(box(c, Vector3(0, 0.70, -0.12), Vector3(1.51, 0.57, 1.93), Color("#344c57"), false), preload("res://assets/furniture/car_cabin.glb"))
+	var roof := box(c, Vector3(0, 0.97, -0.12), Vector3(1.28, 0.045, 1.18), color, false)
+	roof.material_override.roughness = 0.76
+	for x in [-0.62, 0.62]:
+		box(c, Vector3(x, 0.30, 1.865), Vector3(0.29, 0.105, 0.05), Color("#edebd7"), false)
+		box(c, Vector3(x, 0.29, -1.865), Vector3(0.27, 0.10, 0.05), Color("#a4413d"), false)
+	for x in [-0.86, 0.86]:
+		for z in [-1.21, 1.21]:
+			cyl(c, Vector3(x, 0.015, z), 0.30, 0.22, Color("#24272a")).rotation.z = PI * 0.5
+			cyl(c, Vector3(x * 1.135, 0.015, z), 0.17, 0.030, Color("#969c9d")).rotation.z = PI * 0.5
+
+func _go_to(loc: String) -> void:
+	if controls_locked or loc == location:
+		return
+	controls_locked = true
+	if sfx:
+		sfx.play_door()
+	var tw := create_tween()
+	tw.tween_property(fade_rect, "color:a", 1.0, 0.3)
+	await get_tree().create_timer(0.36).timeout
+	if world:
+		world.queue_free()
+		world = null
+	location = loc
+	npcs.clear()
+	daylight.visible = loc != "home" and loc != "shop"
+	_apply_time_of_day(true)
+	daylight.light_specular = 0.0 if loc == "street" else 0.5
+	daylight.light_energy = 0.85 if loc == "street" else 1.15
+	if loc == "home":
+		_build_home()
+		player.position = Vector3(0.5, 0.86, 1.9)
+		yaw = 0.0
+	elif loc == "shop":
+		_build_shop()
+		player.position = Vector3(0, 0.86, 3.0)
+		yaw = 0.0
+	elif loc == "office":
+		_build_office()
+		player.position = Vector3(0, 0.86, 3.4)
+		yaw = 0.0
+	elif loc == "cafe":
+		_build_cafe()
+		player.position = Vector3(0, 0.86, 4.6)
+		yaw = 0.0
+	elif loc == "garage":
+		_build_garage()
+		player.position = Vector3(0, 0.86, 5.6)
+		yaw = 0.0
+	elif loc == "mosque":
+		_build_mosque()
+		player.position = Vector3(0, 0.86, 6.2)
+		yaw = 0.0
+	elif loc == "civil":
+		_build_civil()
+		player.position = Vector3(0, 0.86, 6.6)
+		yaw = 0.0
+	else:
+		_build_street()
+		player.position = Vector3(-4.6, 0.86, -1.3)
+		yaw = -1.5
+	player.velocity = Vector3.ZERO
+	player.rotation.y = yaw
+	ap_yaw_target = yaw
+	ap_pitch_target = pitch
+	if sfx:
+		sfx.set_street(loc == "street")
+	_setup_targets()
+	if loc == "street" and _is_night() and int(stats.get("night_day", 0)) != day:
+		_build_npc("karim", Vector3(9.6, 0.0, -1.9), 0.0)
+	var tw2 := create_tween()
+	tw2.tween_property(fade_rect, "color:a", 0.0, 0.35)
+	controls_locked = false
+	if loc == "home":
+		_show_toast("رجعت الشقة.", 2.2)
+	elif loc == "office":
+		_show_toast("جوه TechNova. كمبيوتر الشغل قدامك، ومكتب المدير على الشمال.", 3.5)
+	elif loc == "shop":
+		_show_toast("البقالة. الأرفف قدامك، والكاشير على اليمين.", 3.5)
+	elif loc == "cafe":
+		_show_toast("قهوة الأسطى رجب. الكاشير قدامك، والطربيزات على اليمين.", 3.5)
+	elif loc == "garage":
+		_show_toast("الورشة. الأسطى سيد قدامك، والعِدة على الحيطة.", 3.5)
+	elif loc == "mosque":
+		_show_toast("الجامع. المحراب قدامك، والسجادة فُرشت.", 3.5)
+	elif loc == "civil":
+		_show_toast("السجل المدني. الزحمة على الشبابيك، والطابور مش بيمشي بسرعة.", 4.0)
+	else:
+		_show_toast("الشارع. الشركة والبقالة قصادك، وباب الشقة وراك.", 3.5)
+
+# ============ جوه الشركة ============
+func _build_office() -> void:
+	world = Node3D.new()
+	world.name = "Office"
+	add_child(world)
+	var W := 7.0
+	var D := 5.0
+	var H := 3.4
+
+	box(world, Vector3(0, -0.1, 0), Vector3(W * 2, 0.2, D * 2), Color("#8b96a0"))
+	box(world, Vector3(0, H + 0.1, 0), Vector3(W * 2, 0.2, D * 2), Color("#f4f6f4"), false)
+	box(world, Vector3(0, H / 2, -D), Vector3(W * 2, H, 0.2), Color("#eef1ef"))
+	box(world, Vector3(-W, H / 2, 0), Vector3(0.2, H, D * 2), Color("#eef1ef"))
+	box(world, Vector3(W, H / 2, 0), Vector3(0.2, H, D * 2), Color("#eef1ef"))
+	box(world, Vector3(-4.0, H / 2, D), Vector3(6.0, H, 0.2), Color("#eef1ef"))
+	box(world, Vector3(4.0, H / 2, D), Vector3(6.0, H, 0.2), Color("#eef1ef"))
+	box(world, Vector3(0, 2.95, D), Vector3(2.0, 0.9, 0.2), Color("#eef1ef"), false)
+	for wx in [-4.6, -1.6, 1.4]:
+		box(world, Vector3(wx, 2.1, -D + 0.12), Vector3(2.4, 1.5, 0.08), Color("#a9cfdd"), false)
+		# شارع باين من الشباك: عمارات ومبانٍ بعيدة
+		box(world, Vector3(wx - 0.55, 1.72, -D + 0.06), Vector3(0.9, 0.72, 0.03), Color("#8fa6ad"), false)
+		box(world, Vector3(wx + 0.62, 1.58, -D + 0.06), Vector3(0.72, 0.46, 0.03), Color("#9db2b8"), false)
+		box(world, Vector3(wx + 0.05, 1.40, -D + 0.06), Vector3(2.2, 0.10, 0.03), Color("#7d949c"), false)
+		box(world, Vector3(wx, 2.1, -D + 0.16), Vector3(0.08, 1.5, 0.04), Color("#f4f6f4"), false)
+	box(world, Vector3(-0.6, 0.02, 0.2), Vector3(7.0, 0.03, 4.0), Color("#9aa7b0"), false)
+	_build_npc("boss", Vector3(5.2, 0.0, -2.05), 0.0)
+	for lz in [-2.2, 1.6]:
+		box(world, Vector3(-0.6, H - 0.06, lz), Vector3(2.6, 0.06, 0.5), Color("#fff6dd"), false, true)
+		var ol := OmniLight3D.new()
+		ol.position = Vector3(-0.6, H - 0.2, lz)
+		ol.light_energy = 0.85
+		ol.omni_range = 9.0
+		ol.light_color = Color("#fff2d8")
+		world.add_child(ol)
+
+	box(world, Vector3(-4.4, 0.5, 3.2), Vector3(3.0, 1.0, 0.9), Color("#d8cfbe"))
+	box(world, Vector3(-4.4, 1.03, 3.2), Vector3(3.2, 0.08, 1.0), Color("#f0e8d8"), false)
+	box(world, Vector3(-4.4, 1.12, 3.15), Vector3(0.5, 0.12, 0.3), Color("#3d4a52"), false)
+	cyl(world, Vector3(-6.2, 0.9, 2.6), 0.22, 1.8, Color("#6d8f6a"))
+	box(world, Vector3(-6.2, 2.0, 2.6), Vector3(1.0, 1.0, 1.0), Color("#5d8f57"), false)
+	var s_rec := Label3D.new()
+	s_rec.text = "الاستقبال"
+	s_rec.font = font_b
+	s_rec.font_size = 90
+	s_rec.pixel_size = 0.006
+	s_rec.width = 0
+	s_rec.modulate = Color("#5a6b75")
+	s_rec.position = Vector3(-4.4, 1.9, 2.85)
+	s_rec.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	s_rec.double_sided = false
+	world.add_child(s_rec)
+
+	for dx in [-2.6, 0.6]:
+		for dz in [-0.6, -2.6]:
+			box(world, Vector3(dx, 0.74, dz), Vector3(1.7, 0.08, 0.85), Color("#e6ddcb"))
+			box(world, Vector3(dx - 0.75, 0.37, dz), Vector3(0.08, 0.74, 0.75), Color("#c9c0ae"), false)
+			box(world, Vector3(dx + 0.75, 0.37, dz), Vector3(0.08, 0.74, 0.75), Color("#c9c0ae"), false)
+			box(world, Vector3(dx, 1.05, dz - 0.22), Vector3(0.62, 0.42, 0.06), Color("#2c3438"), false)
+			box(world, Vector3(dx, 1.05, dz - 0.19), Vector3(0.54, 0.34, 0.02), Color("#8fd0c8"), false, true)
+			box(world, Vector3(dx, 0.8, dz + 0.16), Vector3(0.5, 0.03, 0.18), Color("#3a4247"), false)
+			box(world, Vector3(dx, 0.42, dz + 0.85), Vector3(0.55, 0.1, 0.55), Color("#3f6f7a"), false)
+			box(world, Vector3(dx, 0.72, dz + 1.1), Vector3(0.55, 0.6, 0.1), Color("#3f6f7a"), false)
+
+	var glass_mat := StandardMaterial3D.new()
+	glass_mat.albedo_color = Color(0.74, 0.85, 0.89, 0.26)
+	glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	glass_mat.roughness = 0.12
+	var g1 := box(world, Vector3(3.5, H / 2, -2.0), Vector3(0.08, H, 6.0), Color("#bcd6e0"), false)
+	g1.material_override = glass_mat
+	var g2 := box(world, Vector3(3.5, H / 2, 2.4), Vector3(0.08, H, 1.2), Color("#bcd6e0"), false)
+	g2.material_override = glass_mat
+	box(world, Vector3(3.5, 1.1, 1.6), Vector3(0.1, 2.2, 1.0), Color("#7f9aa6"), false)
+	box(world, Vector3(5.6, 0.76, -1.2), Vector3(2.0, 0.1, 1.0), Color("#8a6a4a"))
+	box(world, Vector3(5.6, 0.38, -1.2), Vector3(1.9, 0.7, 0.9), Color("#7a5c40"), false)
+	box(world, Vector3(5.6, 1.05, -1.4), Vector3(0.6, 0.4, 0.06), Color("#2c3438"), false)
+	# أوراق ولمبة على مكتب المدير
+	box(world, Vector3(6.05, 0.795, -0.85), Vector3(0.30, 0.02, 0.22), Color("#f2efe6"), false)
+	box(world, Vector3(6.05, 0.815, -0.85), Vector3(0.28, 0.02, 0.20), Color("#ffffff"), false)
+	box(world, Vector3(5.15, 0.80, -0.80), Vector3(0.16, 0.03, 0.16), Color("#3a4247"), false)
+	box(world, Vector3(5.15, 0.93, -0.80), Vector3(0.04, 0.26, 0.04), Color("#4a545a"), false)
+	box(world, Vector3(5.15, 1.06, -0.80), Vector3(0.24, 0.10, 0.20), Color("#e8dcc0"), false, true)
+	# دولاب ملفات وكرسي فاضي
+	box(world, Vector3(6.35, 0.62, 1.35), Vector3(0.70, 1.24, 0.55), Color("#9aa6ab"))
+	for fy in [0.32, 0.72, 1.06]:
+		box(world, Vector3(6.35, fy, 1.08), Vector3(0.60, 0.06, 0.04), Color("#7d8a90"), false)
+	box(world, Vector3(4.55, 0.42, -2.85), Vector3(0.52, 0.10, 0.52), Color("#3f6f7a"), false)
+	box(world, Vector3(4.55, 0.72, -3.10), Vector3(0.52, 0.60, 0.10), Color("#3f6f7a"), false)
+	box(world, Vector3(5.6, 1.05, -1.37), Vector3(0.52, 0.32, 0.02), Color("#9fd3cc"), false, true)
+	box(world, Vector3(5.6, 0.45, 0.1), Vector3(0.6, 0.1, 0.6), Color("#3a4a52"), false)
+	box(world, Vector3(5.6, 0.75, 0.35), Vector3(0.6, 0.6, 0.1), Color("#3a4a52"), false)
+	cyl(world, Vector3(6.4, 0.9, -3.8), 0.22, 1.8, Color("#6d8f6a"))
+	# نبات في أصيص بدل المكعب الأخضر
+	box(world, Vector3(6.4, 0.28, -3.8), Vector3(0.44, 0.56, 0.44), Color("#8d6a4a"))
+	box(world, Vector3(6.4, 0.58, -3.8), Vector3(0.50, 0.06, 0.50), Color("#6f5238"), false)
+	for vx in [-0.22, 0.0, 0.22]:
+		for vy in [0.0, 0.26]:
+			box(world, Vector3(6.4 + vx, 0.86 + vy, -3.8), Vector3(0.26, 0.34, 0.26), Color("#4f7f4a"), false)
+	box(world, Vector3(6.4, 1.28, -3.8), Vector3(0.34, 0.30, 0.34), Color("#5d8f57"), false)
+	var s_mgr := Label3D.new()
+	s_mgr.text = "مكتب المدير"
+	s_mgr.font = font_b
+	s_mgr.font_size = 64
+	s_mgr.pixel_size = 0.0035
+	s_mgr.width = 0
+	s_mgr.modulate = Color("#4d5f69")
+	s_mgr.position = Vector3(5.2, 2.55, -4.86)
+	s_mgr.double_sided = false
+	world.add_child(s_mgr)
+
+	box(world, Vector3(-6.3, 0.55, -3.6), Vector3(0.7, 1.1, 0.7), Color("#dfe6e8"))
+	box(world, Vector3(-6.3, 1.15, -3.6), Vector3(0.45, 0.2, 0.45), Color("#8fb8cc"), false)
+	box(world, Vector3(-0.6, 1.9, -D + 0.14), Vector3(1.6, 1.0, 0.06), Color("#c9b58a"), false)
+	cyl(world, Vector3(2.4, 0.4, 3.6), 0.26, 0.8, Color("#5d7f8c"))
+
+
+# ===== تفاصيل الشارع: كلها بتتجمّع في ميش واحد عشان الـdraw calls =====
+func _detail_mat() -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.78
+	mat.metallic_specular = 0.35
+	return mat
+
+func _det_box(st: SurfaceTool, c: Vector3, sz: Vector3, col: Color) -> void:
+	var h := sz * 0.5
+	var faces := [
+		[Vector3(0, 0, 1), Vector3(-1, -1, 1), Vector3(1, -1, 1), Vector3(1, 1, 1), Vector3(-1, 1, 1)],
+		[Vector3(0, 0, -1), Vector3(1, -1, -1), Vector3(-1, -1, -1), Vector3(-1, 1, -1), Vector3(1, 1, -1)],
+		[Vector3(1, 0, 0), Vector3(1, -1, 1), Vector3(1, -1, -1), Vector3(1, 1, -1), Vector3(1, 1, 1)],
+		[Vector3(-1, 0, 0), Vector3(-1, -1, -1), Vector3(-1, -1, 1), Vector3(-1, 1, 1), Vector3(-1, 1, -1)],
+		[Vector3(0, 1, 0), Vector3(-1, 1, 1), Vector3(1, 1, 1), Vector3(1, 1, -1), Vector3(-1, 1, -1)],
+		[Vector3(0, -1, 0), Vector3(-1, -1, -1), Vector3(1, -1, -1), Vector3(1, -1, 1), Vector3(-1, -1, 1)],
+	]
+	for f in faces:
+		var n: Vector3 = f[0]
+		var a: Vector3 = c + Vector3(f[1].x * h.x, f[1].y * h.y, f[1].z * h.z)
+		var b: Vector3 = c + Vector3(f[2].x * h.x, f[2].y * h.y, f[2].z * h.z)
+		var d: Vector3 = c + Vector3(f[3].x * h.x, f[3].y * h.y, f[3].z * h.z)
+		var e: Vector3 = c + Vector3(f[4].x * h.x, f[4].y * h.y, f[4].z * h.z)
+		for v in [a, b, d, a, d, e]:
+			st.set_normal(n)
+			st.set_color(col)
+			st.add_vertex(v)
+
+func _street_details() -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var curb := Color("#cdc5b2")
+	var paint := Color("#efe9d8")
+	var dark := Color("#3c4046")
+	var metal := Color("#6b7178")
+	# أرصفة بحرف بارز
+	_det_box(st, Vector3(0, 0.075, -0.16), Vector3(46.0, 0.15, 0.24), curb)
+	_det_box(st, Vector3(0, 0.075, 7.02), Vector3(46.0, 0.15, 0.24), curb)
+	# خطوط تقسيم الطريق على طول الشارع
+	for d in 41:
+		_det_box(st, Vector3(-100.0 + d * 5.0, 0.02, 3.4), Vector3(2.4, 0.02, 0.16), paint)
+	# بلاعات
+	for m in [Vector3(2.2, 0.015, 4.2), Vector3(-7.4, 0.015, 1.4), Vector3(9.6, 0.015, 3.2)]:
+		_det_box(st, m, Vector3(0.72, 0.03, 0.72), dark)
+		_det_box(st, m + Vector3(0, 0.018, 0), Vector3(0.56, 0.02, 0.56), Color("#4d5259"))
+	# عتبات شبابيك العمارة اللي على الشمال
+	for fy in 3:
+		for fx in 3:
+			var wx := -6.6 + fx * 2.1
+			var wy := 2.6 + fy * 3.0
+			_det_box(st, Vector3(wx, wy - 0.76, -4.36), Vector3(1.30, 0.10, 0.22), Color("#d8cfba"))
+	# وحدات تكييف على الواجهات
+	for ac in [Vector3(-6.9, 4.3, -4.30), Vector3(-2.7, 2.2, -4.30), Vector3(6.2, 5.2, -4.28), Vector3(9.8, 3.4, -4.28)]:
+		_det_box(st, ac, Vector3(0.62, 0.44, 0.34), Color("#cfd3d6"))
+		_det_box(st, ac + Vector3(0, 0, 0.19), Vector3(0.46, 0.30, 0.04), Color("#8d959b"))
+	# بلكونات على العمارة اللي في الآخر
+	for bx in [-15.0, 0.0, 13.0]:
+		_det_box(st, Vector3(bx, 4.05, 9.42), Vector3(2.10, 0.12, 0.92), Color("#c9c1ad"))
+		_det_box(st, Vector3(bx, 4.62, 9.86), Vector3(2.10, 0.06, 0.06), Color("#8f8878"))
+		for k in 4:
+			_det_box(st, Vector3(bx - 0.85 + k * 0.57, 4.33, 9.86), Vector3(0.05, 0.58, 0.05), Color("#8f8878"))
+	# صناديق وزبالة عند البقالة
+	_det_box(st, Vector3(12.4, 0.22, -2.6), Vector3(0.6, 0.44, 0.6), Color("#a9713f"))
+	_det_box(st, Vector3(13.1, 0.18, -2.5), Vector3(0.5, 0.36, 0.5), Color("#8f5f36"))
+	_det_box(st, Vector3(9.9, 0.34, -2.2), Vector3(0.44, 0.68, 0.44), metal)
+	# ===== تفاصيل مصرية =====
+	var laundry_cols := [Color("#c9564f"), Color("#e8e2d2"), Color("#5f7fa8"), Color("#d9a441"), Color("#8fae7a")]
+	for by in [4.05, 7.05]:
+		_det_box(st, Vector3(-4.5, by, -4.10), Vector3(3.4, 0.12, 0.9), Color("#c4bba6"))
+		_det_box(st, Vector3(-4.5, by + 0.55, -3.68), Vector3(3.4, 0.05, 0.05), Color("#8b8474"))
+		for k in 6:
+			_det_box(st, Vector3(-5.9 + k * 0.56, by + 0.28, -3.68), Vector3(0.04, 0.52, 0.04), Color("#8b8474"))
+		for k in 5:
+			var lc: Color = laundry_cols[(k + int(by)) % laundry_cols.size()]
+			_det_box(st, Vector3(-5.7 + k * 0.62, by + 0.28, -3.66), Vector3(0.34, 0.44, 0.02), lc)
+	for wy in [5.6, 5.95, 6.3]:
+		_det_box(st, Vector3(0.2, wy, 2.6), Vector3(0.03, 0.03, 13.8), Color("#24282c"))
+		_det_box(st, Vector3(-6.2, wy - 0.15, 2.6), Vector3(0.03, 0.03, 13.8), Color("#24282c"))
+	for bx in [-14.0, -1.0, 12.5]:
+		_det_box(st, Vector3(bx, 0.055, 3.2), Vector3(0.62, 0.11, 6.6), Color("#4a4f55"))
+		_det_box(st, Vector3(bx, 0.105, 3.2), Vector3(0.34, 0.03, 6.6), Color("#e0d9c6"))
+	_det_box(st, Vector3(-4.5, 0.32, -4.37), Vector3(7.0, 0.64, 0.06), Color("#a49a86"))
+	_det_box(st, Vector3(3.75, 0.32, -4.37), Vector3(6.5, 0.64, 0.06), Color("#9c9384"))
+	_det_box(st, Vector3(10.9, 0.30, -4.30), Vector3(4.6, 0.60, 0.06), Color("#b0a691"))
+	_det_box(st, Vector3(-12.6, 1.05, -2.30), Vector3(1.70, 2.10, 1.20), Color("#c9c0a8"))
+	_det_box(st, Vector3(-12.6, 1.35, -1.68), Vector3(1.30, 0.90, 0.08), Color("#4a6b78"))
+	_det_box(st, Vector3(-12.6, 2.22, -1.90), Vector3(1.95, 0.10, 1.55), Color("#c25a4a"))
+	_det_box(st, Vector3(-12.6, 0.55, -2.30), Vector3(1.74, 0.10, 1.24), Color("#8f8874"))
+	# غسيل على بلكونات العمارات اللي قصاد الشركة
+	for bx in [-15.0, 0.0, 13.0]:
+		for k in 4:
+			_det_box(st, Vector3(bx - 0.72 + float(k) * 0.48, 4.35, 9.80), Vector3(0.30, 0.42, 0.02), laundry_cols[(k + int(bx)) % laundry_cols.size()])
+	# طلاء متقشر وشروخ على واجهة عمارة الطوب
+	for patch in [Vector3(-6.0, 8.4, -4.40), Vector3(-2.9, 5.6, -4.40), Vector3(-5.4, 2.2, -4.40), Vector3(-1.6, 9.6, -4.40)]:
+		_det_box(st, patch, Vector3(1.5, 0.9, 0.02), Color("#9b7f68"))
+	for cr in [[Vector3(-7.2, 3.2, -4.39), Vector3(-6.2, 5.1, -4.39)], [Vector3(-3.4, 6.4, -4.39), Vector3(-2.5, 8.4, -4.39)], [Vector3(-5.9, 8.9, -4.39), Vector3(-5.1, 10.4, -4.39)]]:
+		_det_bar(st, cr[0], cr[1], 0.03, Color("#6b6156"))
+	# شروخ ووسخ على واجهات الجنوب
+	for cr in [[Vector3(-11.0, 4.6, 9.50), Vector3(-10.2, 6.4, 9.50)], [Vector3(2.4, 3.4, 10.00), Vector3(3.2, 5.2, 10.00)]]:
+		_det_bar(st, cr[0], cr[1], 0.03, Color("#6b6156"))
+	for patch in [Vector3(-13.4, 6.6, 9.48), Vector3(1.2, 4.9, 9.98), Vector3(12.2, 7.4, 9.66)]:
+		_det_box(st, patch, Vector3(1.3, 0.8, 0.02), Color("#a08f7a"))
+	# صندوق كهرباء على الرصيف
+	_det_box(st, Vector3(-11.5, 0.45, -1.2), Vector3(0.7, 0.9, 0.45), Color("#7d8a7a"))
+	_batch_commit(st, _detail_mat())
+
+# ============ عربيات الشارع (زحمة) ============
+var traffic: Node3D
+
+func _build_traffic() -> void:
+	traffic = Node3D.new()
+	traffic.name = "Traffic"
+	traffic.set_script(load("res://scripts/traffic.gd"))
+	world.add_child(traffic)
+	for spec in [
+		{"kind": "microbus", "x": -60.0, "dir": 1, "speed": 8.6},
+		{"kind": "bus", "x": 46.0, "dir": -1, "speed": 6.4},
+		{"kind": "tuktuk", "x": -40.0, "dir": 1, "speed": 5.4},
+		{"kind": "microbus", "x": 72.0, "dir": -1, "speed": 8.0},
+		{"kind": "tuktuk", "x": -34.0, "dir": -1, "speed": 4.6},
+		{"kind": "sedan", "x": -95.0, "dir": 1, "speed": 10.5},
+		{"kind": "sedan", "x": 52.0, "dir": -1, "speed": 11.0},
+	]:
+		var dir: int = spec["dir"]
+		var lane: float = 5.35 if dir > 0 else 1.55
+		if spec["kind"] == "tuktuk":
+			lane = 6.05 if dir > 0 else 0.85
+		var v := _make_traffic_vehicle(spec["kind"], float(spec["x"]), lane, dir)
+		traffic.add_mover(v, dir, float(spec["speed"]), lane)
+
+func _make_traffic_vehicle(kind: String, x: float, lane: float, dir: int) -> Node3D:
+	var body := AnimatableBody3D.new()
+	body.sync_to_physics = true
+	body.position = Vector3(x, 0.16, lane)
+	body.rotation.y = PI if dir < 0 else 0.0
+	var size := Vector3(5.0, 2.0, 1.92)
+	if kind == "bus":
+		size = Vector3(10.2, 2.9, 2.5)
+	elif kind == "tuktuk":
+		size = Vector3(2.45, 1.62, 1.28)
+	elif kind == "sedan":
+		size = Vector3(4.4, 1.35, 1.82)
+	var col := CollisionShape3D.new()
+	var shp := BoxShape3D.new()
+	shp.size = Vector3(size.x, size.y, size.z)
+	col.shape = shp
+	col.position = Vector3(0, size.y * 0.5 + 0.12, 0)
+	body.add_child(col)
+	if kind == "sedan":
+		var asset := preload("res://assets/tripo/sedan.glb").instantiate() as Node3D
+		_fit_sedan(asset, 4.36)
+		_dust_materials(asset, Color(0.80, 0.77, 0.72), 0.35)
+		body.add_child(asset)
+	else:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		_vehicle_shape(st, kind)
+		var mi := MeshInstance3D.new()
+		mi.mesh = st.commit()
+		mi.material_override = _detail_mat()
+		body.add_child(mi)
+	return body
+
+func _vehicle_shape(st: SurfaceTool, kind: String) -> void:
+	var dark := Color("#2b2f33")
+	var glass := Color("#3d5560")
+	var tyre := Color("#1e2124")
+	if kind == "microbus":
+		var white := Color("#eef1ee")
+		var blue := Color("#2f6fa8")
+		# بودي
+		_det_box(st, Vector3(0, 1.16, 0), Vector3(4.90, 1.10, 1.80), white)
+		_det_box(st, Vector3(0, 1.86, 0), Vector3(4.70, 0.44, 1.74), white)
+		_det_box(st, Vector3(0, 0.92, 0), Vector3(4.92, 0.16, 1.82), blue)
+		# شبابيك جانبية بإطارات
+		_det_box(st, Vector3(0, 1.60, 0), Vector3(4.10, 0.50, 1.84), Color("#3d5560"))
+		for f in 5:
+			_det_box(st, Vector3(-1.70 + float(f) * 0.86, 1.60, 0), Vector3(0.08, 0.54, 1.88), white)
+		# زجاج أمامي وخلفي
+		_det_box(st, Vector3(2.42, 1.56, 0), Vector3(0.10, 0.62, 1.62), Color("#3d5560"))
+		_det_box(st, Vector3(-2.42, 1.52, 0), Vector3(0.08, 0.56, 1.56), Color("#3d5560"))
+		# إكصدامات وفوانيس
+		_det_box(st, Vector3(2.50, 0.62, 0), Vector3(0.16, 0.26, 1.78), Color("#b9bcbd"))
+		_det_box(st, Vector3(-2.50, 0.62, 0), Vector3(0.16, 0.26, 1.78), Color("#b9bcbd"))
+		for wz in [-0.66, 0.66]:
+			_det_box(st, Vector3(2.50, 0.94, wz), Vector3(0.10, 0.22, 0.34), Color("#f2e6c2"))
+			_det_box(st, Vector3(-2.50, 0.96, wz), Vector3(0.10, 0.20, 0.30), Color("#b8352c"))
+		# مرايا
+		for wz in [-1.02, 1.02]:
+			_det_box(st, Vector3(2.16, 1.62, wz), Vector3(0.16, 0.20, 0.14), Color("#3c4145"))
+		# عجل بارز بره البودي + كوات
+		for wz in [-0.94, 0.94]:
+			for wx in [-1.58, 1.62]:
+				_det_wheel(st, Vector3(wx, 0.38, wz), 0.38, 0.24, Color("#17191c"))
+				_det_wheel(st, Vector3(wx, 0.38, wz - signf(wz) * 0.06), 0.19, 0.16, Color("#8b9094"))
+				_det_box(st, Vector3(wx, 0.80, wz), Vector3(0.94, 0.20, 0.20), Color("#2a2d30"))
+		# لافتة الميكروباص
+		_det_box(st, Vector3(2.46, 2.16, 0), Vector3(0.14, 0.22, 1.30), Color("#c9d4d0"))
+	elif kind == "bus":
+		var red := Color("#b8433a")
+		var cream := Color("#e9e3d4")
+		var glass2 := Color("#3a4f5c")
+		_det_box(st, Vector3(0, 0.92, 0), Vector3(9.60, 0.92, 2.42), red)
+		_det_box(st, Vector3(0, 2.02, 0), Vector3(9.60, 1.34, 2.42), cream)
+		_det_box(st, Vector3(0, 2.04, 0), Vector3(8.90, 0.70, 2.44), glass2)
+		for f in 8:
+			_det_box(st, Vector3(-3.85 + float(f) * 1.10, 2.04, 0), Vector3(0.09, 0.74, 2.46), cream)
+		_det_box(st, Vector3(0, 2.70, 0), Vector3(9.70, 0.12, 2.36), cream)
+		_det_box(st, Vector3(4.80, 1.86, 0), Vector3(0.08, 1.30, 2.10), glass2)
+		_det_box(st, Vector3(4.80, 1.86, 0), Vector3(0.10, 1.34, 0.10), cream)
+		_det_box(st, Vector3(-4.80, 1.80, 0), Vector3(0.08, 1.10, 2.00), glass2)
+		_det_box(st, Vector3(4.84, 0.60, 0), Vector3(0.16, 0.32, 2.40), Color("#9aa0a3"))
+		_det_box(st, Vector3(-4.84, 0.60, 0), Vector3(0.16, 0.32, 2.40), Color("#9aa0a3"))
+		for wz in [-0.86, 0.86]:
+			_det_box(st, Vector3(4.86, 0.96, wz), Vector3(0.10, 0.24, 0.40), Color("#f2e6c2"))
+			_det_box(st, Vector3(-4.86, 0.98, wz), Vector3(0.10, 0.22, 0.36), Color("#b8352c"))
+		for wz in [-1.22, 1.22]:
+			for wx in [-3.20, 3.20]:
+				_det_wheel(st, Vector3(wx, 0.48, wz), 0.48, 0.26, Color("#17191c"))
+				_det_wheel(st, Vector3(wx, 0.48, wz - signf(wz) * 0.07), 0.24, 0.18, Color("#8b9094"))
+				_det_box(st, Vector3(wx, 1.00, wz), Vector3(1.22, 0.24, 0.20), Color("#2b2e31"))
+		_det_box(st, Vector3(-0.4, 2.80, 0), Vector3(3.0, 0.12, 1.5), Color("#d8d2c2"))
+	else:  # توك توك
+		var red2 := Color("#b6392f")
+		var black := Color("#26292c")
+		var glass2 := Color("#43596a")
+		# الشاسيه والأرضية
+		_det_box(st, Vector3(0, 0.50, 0), Vector3(2.30, 0.14, 1.10), black)
+		# المقدمة والكبوت
+		_det_box(st, Vector3(0.92, 0.86, 0), Vector3(0.62, 0.56, 1.02), red2)
+		_det_box(st, Vector3(1.14, 1.24, 0), Vector3(0.10, 0.28, 0.92), black)
+		# الزجاج الأمامي
+		_det_box(st, Vector3(0.66, 1.34, 0), Vector3(0.06, 0.66, 0.94), glass2)
+		_det_box(st, Vector3(0.62, 1.72, 0), Vector3(0.10, 0.08, 1.02), black)
+		# الصالون والكنبة
+		_det_box(st, Vector3(-0.55, 0.78, 0), Vector3(1.10, 0.34, 1.06), Color("#3a3d40"))
+		_det_box(st, Vector3(-1.02, 1.08, 0), Vector3(0.16, 0.52, 1.06), Color("#4a4d50"))
+		# جوانب الصالون
+		for wz in [-0.58, 0.58]:
+			_det_box(st, Vector3(-0.45, 1.10, wz), Vector3(1.60, 0.78, 0.06), red2)
+		# السقف
+		_det_box(st, Vector3(-0.35, 1.62, 0), Vector3(1.95, 0.10, 1.34), red2)
+		_det_box(st, Vector3(-0.35, 1.70, 0), Vector3(1.60, 0.08, 1.10), Color("#8f2f28"))
+		# الخلف
+		_det_box(st, Vector3(-1.22, 1.02, 0), Vector3(0.10, 0.92, 1.20), red2)
+		# العجل: واحد قدام واتنين ورا
+		_det_wheel(st, Vector3(1.02, 0.30, 0), 0.28, 0.18, Color("#17191c"))
+		for wz in [-0.60, 0.60]:
+			_det_wheel(st, Vector3(-0.78, 0.30, wz), 0.28, 0.18, Color("#17191c"))
+		# إضاءة
+		_det_box(st, Vector3(1.22, 0.92, 0), Vector3(0.06, 0.14, 0.28), Color("#e8d59a"))
+
+func _dust_materials(node: Node3D, tint: Color, extra_rough: float) -> void:
+	for child in node.find_children("*", "MeshInstance3D", true, false):
+		var mi := child as MeshInstance3D
+		if mi.mesh == null or mi.mesh.get_surface_count() == 0:
+			continue
+		var src := mi.mesh.surface_get_material(0)
+		if src is StandardMaterial3D:
+			var dup := (src as StandardMaterial3D).duplicate() as StandardMaterial3D
+			dup.albedo_color = Color(dup.albedo_color.r * tint.r, dup.albedo_color.g * tint.g, dup.albedo_color.b * tint.b)
+			dup.roughness = clampf(dup.roughness + extra_rough, 0.0, 1.0)
+			mi.material_override = dup
+
+func _fit_sedan(asset: Node3D, target_length: float) -> void:
+	var bounds := AABB()
+	var first := true
+	for child in asset.find_children("*", "MeshInstance3D", true, false):
+		var mi := child as MeshInstance3D
+		var bb: AABB = mi.transform * mi.get_aabb()
+		var par := mi.get_parent()
+		while par != null and par != asset:
+			if par is Node3D:
+				bb = (par as Node3D).transform * bb
+			par = par.get_parent()
+		bounds = bb if first else bounds.merge(bb)
+		first = false
+	if first:
+		return
+	var long_side: float = maxf(bounds.size.x, bounds.size.z)
+	var yaw: float = 0.0 if bounds.size.x >= bounds.size.z else PI * 0.5
+	var s: float = target_length / long_side
+	var placed: AABB = Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * s), Vector3.ZERO) * bounds
+	var center := placed.get_center()
+	asset.scale = Vector3.ONE * s
+	asset.rotation.y = yaw
+	asset.position = Vector3(-center.x, -placed.position.y + 0.02, -center.z)
+
+
+# ============ الشرطة والكمين ============
+const Police = preload("res://data/police.gd")
+var police
+var sfx
+var police_car: Node3D
+var police_lights: Array = []
+var police_panel: Control
+var police_title: Label
+var police_buttons: Array = []
+var police_open := false
+var checkpoint_x := -70.0
+var _light_t := 0.0
+var _stop_t := 0.0
+var _police_cool := 0.0
+var _police_pos := Vector3.ZERO
+var _police_pos_ready := false
+
+# ============ القصة والقرارات ============
+var story := load("res://data/story.gd")
+
+func _flag(name: String) -> bool:
+	var f: Dictionary = stats.get("flags", {})
+	return bool(f.get(name, false))
+
+func _set_flag(name: String) -> void:
+	var f: Dictionary = stats.get("flags", {})
+	f[name] = true
+	stats["flags"] = f
+
+func _schedule_scene(id: String, in_days: int) -> void:
+	var q: Array = stats.get("pending", [])
+	q.append({"id": id, "day": day + in_days})
+	stats["pending"] = q
+
+func _take_pending() -> String:
+	var q: Array = stats.get("pending", [])
+	if q.is_empty():
+		return ""
+	for i in q.size():
+		var it: Dictionary = q[i]
+		if day >= int(it.get("day", 0)):
+			q.remove_at(i)
+			stats["pending"] = q
+			return str(it.get("id", ""))
+	return ""
+
+func _night_story() -> void:
+	var pend := _take_pending()
+	if pend != "":
+		_open_story(pend)
+		return
+	if _flag("carrying") or _flag("carrying_last"):
+		var f: Dictionary = stats.get("flags", {})
+		f.erase("carrying")
+		f.erase("carrying_last")
+		stats["flags"] = f
+		_open_story("delivery")
+	elif _flag("runner"):
+		_open_story("runner_night")
+	elif _flag("work_yes") or _flag("hard_worker"):
+		_open_story("work_night")
+	else:
+		_open_story("street_alone")
+
+func _morning_story() -> void:
+	var pick := ""
+	if police != null and police.level >= 2 and not _flag("mom_wanted_done"):
+		pick = "mom_wanted"
+	elif _flag("mom_lie") and not _flag("mom_doubt_done"):
+		pick = "mom_doubt"
+	elif not _flag("mom_done"):
+		pick = "mom"
+	elif _flag("runner") and not _flag("mom_worry_done"):
+		pick = "mom_worry"
+	elif not _flag("friend_done") and day >= 2:
+		pick = "friend"
+	elif not _flag("mom_worry_done") and day >= 4:
+		pick = "mom_worry"
+	if pick == "":
+		return
+	_set_flag(pick + "_done")
+	_open_story(pick)
+
+func _open_story(id: String) -> void:
+	if mug_panel == null or mug_open:
+		return
+	var sc: Dictionary = story.get_scene(id)
+	if sc.is_empty():
+		return
+	_story_id = id
+	_story_choices = sc["choices"]
+	_fit_card(_story_choices.size())
+	_panel_mode = "story"
+	mug_open = true
+	controls_locked = true
+	move_input = Vector2.ZERO
+	mug_panel.visible = true
+	mug_title.text = str(sc["who"]) + ": «" + str(sc["text"]) + "»"
+	for i in 3:
+		if i < _story_choices.size():
+			mug_buttons[i].visible = true
+			mug_buttons[i].text = str(_story_choices[i]["text"])
+		else:
+			mug_buttons[i].visible = false
+
+func _story_choice(id: String) -> void:
+	var idx := 0
+	if id == "fight":
+		idx = 1
+	elif id == "run":
+		idx = 2
+	for i in 3:
+		mug_buttons[i].visible = true
+	if idx >= _story_choices.size():
+		_bus_close()
+		return
+	var ch: Dictionary = _story_choices[idx]
+	var fx: Dictionary = ch.get("fx", {})
+	if fx.has("money"):
+		stats["money"] = maxi(0, int(stats["money"]) + int(fx["money"]))
+	if fx.has("mood"):
+		stats["mood"] = clampf(float(stats["mood"]) + float(fx["mood"]), 0.0, 100.0)
+	if fx.has("energy"):
+		stats["energy"] = clampf(float(stats["energy"]) + float(fx["energy"]), 0.0, 100.0)
+	if fx.has("health"):
+		stats["health"] = clampf(float(stats["health"]) + float(fx["health"]), 0.0, 100.0)
+	if fx.has("minutes"):
+		clock_min += float(fx["minutes"])
+	if fx.has("heat") and police != null:
+		police.heat = maxf(0.0, police.heat + float(fx["heat"]))
+		police.level = police.level_for(police.heat)
+	var fl := str(ch.get("flag", ""))
+	_set_flag(fl)
+	if fl in ["carrying", "carrying_last"]:
+		stats["bag_day"] = day
+		_schedule_scene("karim_big_offer", 2)
+	elif fl == "prison_sentence":
+		stats["next_story"] = "prison_cell"
+	elif fl == "prison_bail":
+		var bail := _bail_cost()
+		if int(stats["money"]) >= bail:
+			stats["money"] = maxi(0, int(stats["money"]) - bail)
+			if police != null:
+				police.clear()
+			_show_toast("دفعت كفالة " + ar_money(bail) + " جنيه. خرجت بغرامة، من غير سنين.", 5.0)
+			_save()
+		else:
+			_show_toast("الكفالة " + ar_money(bail) + " جنيه ومعاكش. الحكم واقف.", 4.5)
+			stats["next_story"] = "prison_cell"
+	elif fl == "trade_learned":
+		_set_flag("has_trade")
+		_serve_sentence()
+	elif fl == "wasted_time":
+		_serve_sentence()
+	elif fl == "id_renewed":
+		_renew_id()
+	elif fl == "refused_carry":
+		stats["bag_day"] = day
+		_schedule_scene("karim_other_guy", 2)
+	var nxt := str(ch.get("next", ""))
+	_bus_close()
+	_save()
+	if nxt != "":
+		await get_tree().create_timer(0.35).timeout
+		_open_story(nxt)
+		return
+	var bits := []
+	if fx.has("money"):
+		bits.append(("+" if int(fx["money"]) > 0 else "") + ar_money(int(fx["money"])) + " ج.م")
+	if fx.has("mood"):
+		bits.append("مزاج " + ("+" if float(fx["mood"]) > 0 else "") + ar_num(str(int(fx["mood"]))))
+	var nxt2 := str(stats.get("next_story", ""))
+	if nxt2 != "":
+		stats.erase("next_story")
+		await get_tree().create_timer(0.35).timeout
+		_open_story(nxt2)
+		return
+	_show_toast("القرار اتسجّل. " + " · ".join(bits), 3.5)
+
+# ============ معرض العربيات والمرور ============
+const CARS := [
+	{"id": "128_old", "name": "فيات ١٢٨ موديل ٩٥ — ماشية", "price": 15000, "kind": "128"},
+	{"id": "lanos", "name": "لانوس ٢٠٠٣ — حالة مقبولة", "price": 28000, "kind": "verna"},
+	{"id": "accent_used", "name": "أكسنت ٢٠٠٦ — مستعملة", "price": 48000, "kind": "accent"},
+	{"id": "128", "name": "فيات ١٢٨ متهانة — ١٩٩٨", "price": 85000, "kind": "128"},
+	{"id": "accent", "name": "هيونداي أكسنت — ٢٠٠٩", "price": 220000, "kind": "accent"},
+	{"id": "verna", "name": "هيونداي فيرنا — ٢٠١٢", "price": 460000, "kind": "verna"},
+	{"id": "corolla", "name": "تويوتا كورولا — ٢٠١٦", "price": 1250000, "kind": "corolla"},
+]
+var _dealer_page := 0
+var _story_id := ""
+var _story_choices: Array = []
+var _dealer_car := 0
+var _doc_kind := ""
+var _doc_price := 0
+
+func _build_dealer() -> void:
+	var wall := Color("#c9c2b2")
+	var glass := Color("#2f6f86")
+	box(world, Vector3(14.0, 2.1, -3.85), Vector3(6.4, 4.2, 0.25), wall)
+	box(world, Vector3(14.0, 1.55, -3.68), Vector3(5.6, 2.5, 0.12), glass, false)
+	for px in [11.4, 13.0, 14.6, 16.2]:
+		box(world, Vector3(px, 1.55, -3.62), Vector3(0.10, 2.5, 0.10), Color("#8d959a"), false)
+	box(world, Vector3(14.0, 3.55, -3.60), Vector3(6.0, 0.75, 0.14), Color("#1f4f7a"), false)
+	_shop_sign(Vector3(14.0, 3.55, -3.50), "معرض العربيات", 1.6)
+	box(world, Vector3(14.0, 0.03, -2.6), Vector3(6.2, 0.06, 2.6), Color("#9aa2a8"), false)
+	for px in [11.6, 16.4]:
+		cyl(world, Vector3(px, 2.2, -2.2), 0.09, 4.4, Color("#6f787d"))
+
+func _build_traffic_office() -> void:
+	var wall := Color("#d7cfbe")
+	box(world, Vector3(17.6, 1.9, -3.85), Vector3(4.6, 3.8, 0.25), wall)
+	box(world, Vector3(17.6, 1.3, -3.68), Vector3(2.0, 2.6, 0.12), Color("#5b6a52"), false)
+	box(world, Vector3(17.6, 3.25, -3.60), Vector3(4.2, 0.70, 0.14), Color("#1f4f7a"), false)
+	_shop_sign(Vector3(17.6, 3.25, -3.50), "المرور", 1.5)
+	box(world, Vector3(17.6, 0.03, -2.6), Vector3(4.4, 0.06, 2.4), Color("#9aa2a8"), false)
+
+func ar_money(n: int) -> String:
+	var t := str(absi(n))
+	var out := ""
+	var c := 0
+	for i in range(t.length() - 1, -1, -1):
+		out = t[i] + out
+		c += 1
+		if c % 3 == 0 and i > 0:
+			out = "٬" + out
+	return ("-" if n < 0 else "") + ar_num(out)
+
+func _car_price(i: int) -> int:
+	return int(CARS[i]["price"])
+
+func _open_dealer_panel() -> void:
+	_fit_card(3)
+	if mug_panel == null or mug_open:
+		return
+	_panel_mode = "dealer"
+	mug_open = true
+	controls_locked = true
+	move_input = Vector2.ZERO
+	mug_panel.visible = true
+	mug_title.text = "معرض العربيات — معاك " + ar_num(str(int(stats["money"]))) + " ج.م.\nتختار إيه؟"
+	var pages: int = int(ceil(float(CARS.size()) / 2.0))
+	_dealer_page = clampi(_dealer_page, 0, pages - 1)
+	var base: int = _dealer_page * 2
+	for i in 2:
+		if base + i < CARS.size():
+			mug_buttons[i].visible = true
+			mug_buttons[i].disabled = false
+			mug_buttons[i].text = str(CARS[base + i]["name"]) + " — " + ar_money(_car_price(base + i)) + " ج.م"
+		else:
+			mug_buttons[i].text = "—"
+			mug_buttons[i].disabled = true
+	mug_buttons[2].text = "التالي ← (" + ar_num(str(_dealer_page + 1)) + " من " + ar_num(str(pages)) + ")"
+
+func _dealer_choice(id: String) -> void:
+	if id != "pay" and id != "fight":
+		var pages2: int = int(ceil(float(CARS.size()) / 2.0))
+		_dealer_page = (_dealer_page + 1) % pages2
+		_open_dealer_panel()
+		return
+	_dealer_car = _dealer_page * 2 + (0 if id == "pay" else 1)
+	if _dealer_car >= CARS.size():
+		_open_dealer_panel()
+		return
+	var price := _car_price(_dealer_car)
+	var down := int(round(float(price) * 0.10))
+	var financed := price - down
+	var monthly := int(round(float(financed) * (1.0 + 0.21 * 4.0) / 48.0))
+	_panel_mode = "dealer_fin"
+	mug_title.text = str(CARS[_dealer_car]["name"]) + " — " + ar_money(price) + " ج.م.\nكاش، ولا قسط: مقدم " + ar_money(down) + " و" + ar_money(monthly) + " ج.م × ٤٨ شهر؟"
+	mug_buttons[0].text = "كاش"
+	mug_buttons[1].text = "قسط (٤٨ شهر)"
+	mug_buttons[2].text = "رجوع"
+
+func _dealer_fin_choice(id: String) -> void:
+	if id == "none":
+		_open_dealer_panel()
+		return
+	if id != "pay" and id != "fight":
+		_bus_close()
+		return
+	var price := _car_price(_dealer_car)
+	var down := int(round(float(price) * 0.10))
+	var pay_now := price if id == "pay" else down
+	if int(stats["money"]) < pay_now:
+		_bus_close()
+		_show_toast("معاكش " + ar_money(pay_now) + " جنيه. " + ("لازم " + ar_money(price) + " كاش." if id == "pay" else "المقدم لوحده " + ar_money(down) + " جنيه."), 4.5)
+		return
+	stats["money"] = int(stats["money"]) - pay_now
+	stats["has_car"] = true
+	stats["car_name"] = str(CARS[_dealer_car]["name"])
+	stats["car_value"] = int(CARS[_dealer_car]["price"])
+	stats["car_kind"] = str(CARS[_dealer_car]["kind"])
+	stats["car_license"] = false
+	stats["insurance"] = false
+	if id == "pay":
+		stats["installment"] = 0
+		stats["installment_left"] = 0
+	else:
+		var financed := price - down
+		stats["installment"] = int(round(float(financed) * (1.0 + 0.21 * 4.0) / 48.0))
+		stats["installment_left"] = 48
+	_bus_close()
+	_save()
+	_show_toast("مبروك! " + str(stats["car_name"]) + " بقت بتاعتك. " + ("فاضل ترخيص وتأمين." if id == "pay" else "قسط " + ar_money(int(stats["installment"])) + " جنيه كل شهر."), 5.0)
+	_rebuild_street()
+
+func _rebuild_street() -> void:
+	if world != null:
+		world.queue_free()
+		world = null
+	location = ""
+	_go_to("street")
+
+func _open_doc_panel() -> void:
+	if not _id_valid():
+		_show_toast("المرور: بطاقتك القومية منتهية. جدّدها من السجل المدني الأول، وبعدها تعالى.", 4.5)
+		return
+	_fit_card(3)
+	if mug_panel == null or mug_open:
+		return
+	var kind := ""
+	var price := 0
+	if not bool(stats.get("license", false)):
+		kind = "license"
+		price = 600
+	elif not bool(stats.get("has_car", false)):
+		_show_toast("المرور: رخصتك معاك. رخصة العربية والتأمين بعد ما تشتري عربية.", 4.0)
+		return
+	elif not bool(stats.get("car_license", false)):
+		kind = "car_license"
+		price = 1200
+	elif not bool(stats.get("insurance", false)):
+		kind = "insurance"
+		price = 2400
+	else:
+		_show_toast("المرور: كل أوراقك سليمة. رخصة وتأمين ورخصة عربية.", 3.5)
+		return
+	_panel_mode = "doc"
+	mug_open = true
+	controls_locked = true
+	move_input = Vector2.ZERO
+	mug_panel.visible = true
+	_doc_kind = kind
+	_doc_price = price
+	var names := {"license": "رخصة قيادة", "car_license": "رخصة العربية", "insurance": "تأمين سنوي"}
+	mug_title.text = "المرور — " + str(names[kind]) + "\n" + ar_money(price) + " جنيه. تطلعها؟"
+	mug_buttons[0].text = "أيوه، ادفع"
+	mug_buttons[1].text = "مش دلوقتي"
+	mug_buttons[2].text = "امشي"
+
+func _doc_choice(id: String) -> void:
+	if id != "pay":
+		_bus_close()
+		return
+	if int(stats["money"]) < _doc_price:
+		_bus_close()
+		_show_toast("معاكش " + ar_money(_doc_price) + " جنيه.", 3.0)
+		return
+	stats["money"] = int(stats["money"]) - _doc_price
+	stats[_doc_kind] = true
+	if police != null:
+		police.docs = {"license": bool(stats["license"]), "car_license": bool(stats["car_license"]), "insurance": bool(stats["insurance"]), "id": _id_valid()}
+	_bus_close()
+	_save()
+	_show_toast("خلصت. الورقة بقت معاك.", 3.0)
+
+# ============ الأتوبيس ============
+var bus_body: Node3D = null
+var bus_waiting := false
+var bus_timer := 0.0
+const BUS_FARE := 5
+
+func _build_bus_stop() -> void:
+	var metal := Color("#4a5a60")
+	var roof := Color("#2f6b6a")
+	box(world, Vector3(-1.6, 0.06, -1.35), Vector3(3.2, 0.12, 1.5), Color("#b9b2a2"), false)
+	for px in [-2.9, -0.3]:
+		box(world, Vector3(px, 1.30, -1.35), Vector3(0.10, 2.6, 0.10), metal, false)
+	box(world, Vector3(-1.6, 2.66, -1.35), Vector3(3.1, 0.10, 1.6), roof, false)
+	box(world, Vector3(-1.6, 2.58, -1.35), Vector3(3.0, 0.06, 1.5), Color("#d8e2de"), false)
+	box(world, Vector3(-1.6, 0.46, -1.95), Vector3(2.6, 0.10, 0.42), Color("#8a6a4a"), false)
+	for px in [-2.7, -0.5]:
+		box(world, Vector3(px, 0.24, -1.95), Vector3(0.10, 0.44, 0.36), metal, false)
+	box(world, Vector3(-3.05, 1.62, -1.20), Vector3(0.06, 0.60, 0.90), Color("#1f4f7a"), false)
+	var sign := Label3D.new()
+	sign.text = "موقف"
+	sign.font_size = 64
+	sign.pixel_size = 0.0032
+	sign.width = 0
+	sign.modulate = Color("#f2f4f0")
+	sign.outline_size = 6
+	sign.position = Vector3(-3.05, 1.62, -1.14)
+	sign.rotation.y = PI * 0.5
+	world.add_child(sign)
+
+func _bus_wait() -> void:
+	if bus_waiting or controls_locked:
+		return
+	bus_waiting = true
+	bus_timer = 6.0
+	_show_toast("الأتوبيس جاي… استنى في الموقف.", 3.0)
+
+func _bus_tick(delta: float) -> void:
+	if not bus_waiting:
+		return
+	bus_timer -= delta
+	if bus_timer > 0.0:
+		return
+	bus_waiting = false
+	if location == "street" and world != null:
+		bus_body = _make_traffic_vehicle("bus", -1.6, 1.55, 1)
+		world.add_child(bus_body)
+	_open_bus_panel()
+
+func _open_bus_panel() -> void:
+	_fit_card(3)
+	if mug_panel == null or mug_open:
+		return
+	_panel_mode = "bus"
+	mug_open = true
+	controls_locked = true
+	move_input = Vector2.ZERO
+	mug_panel.visible = true
+	mug_title.text = "الأتوبيس وقف — الأجرة " + ar_num(str(BUS_FARE)) + " جنيه.\nرايح فين؟"
+	mug_buttons[0].text = "الشركة (٥ ج.م)"
+	mug_buttons[1].text = "البيت (٥ ج.م)"
+	mug_buttons[2].text = "مش راكب"
+
+func _bus_close() -> void:
+	mug_open = false
+	controls_locked = false
+	if mug_panel:
+		mug_panel.visible = false
+	if bus_body != null:
+		bus_body.queue_free()
+		bus_body = null
+
+func _bus_choice(id: String) -> void:
+	var dest := ""
+	match id:
+		"pay":
+			dest = "office"
+		"fight":
+			dest = "home"
+		_:
+			_bus_close()
+			_show_toast("سيبت الأتوبيس.", 2.0)
+			return
+	if int(stats["money"]) < BUS_FARE:
+		_bus_close()
+		_show_toast("معاكش " + ar_num(str(BUS_FARE)) + " جنيه للأجرة. امشي أحسن.", 3.5)
+		return
+	stats["money"] = int(stats["money"]) - BUS_FARE
+	var mins := 18.0 + float(_mug_rng.randi() % 15)
+	clock_min += mins
+	stats["energy"] = clampf(float(stats["energy"]) - 3.0, 0.0, 100.0)
+	stats["mood"] = clampf(float(stats["mood"]) - 5.0, 0.0, 100.0)
+	var crowd: String = str([
+		"الأتوبيس زحمة، واقفين كتف في كتف لحد الشركة.",
+		"السواق وقف يمين وشمال يلمّ ناس. الوقت بيعدي.",
+		"واحد وطى على رجلك ونزل من غير ما يعتذر.",
+		"قعدت جانب الشباك، وحد لازق فيك وحاطط شنطة على رجلك.",
+][_mug_rng.randi() % 4])
+	_bus_close()
+	_apply_time_of_day(true)
+	_show_toast(crowd + " (" + ar_num(str(int(mins))) + " دقيقة)", 4.0)
+	_save()
+	_go_to(dest)
+
+# ============ العربية والسواقة ============
+func _make_car_mesh(kind: String) -> Node3D:
+	var root := Node3D.new()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var L := 4.05
+	var W := 1.66
+	var paint := Color("#b6bcc2")
+	var trim := Color("#3a4148")
+	var glass := Color("#38505c")
+	var body_h := 0.54
+	var cab_h := 0.48
+	var cab_len := 1.90
+	var cab_x := -0.05
+	var body_y := 0.60
+	match kind:
+		"128":
+			L = 3.70
+			W = 1.52
+			paint = Color("#c6bda6")
+			body_h = 0.52
+			cab_h = 0.60
+			cab_len = 1.90
+			cab_x = -0.02
+			body_y = 0.56
+		"accent":
+			L = 4.10
+			W = 1.66
+			paint = Color("#b6bcc2")
+			body_h = 0.50
+			cab_h = 0.50
+			cab_len = 1.95
+			cab_x = -0.10
+			body_y = 0.56
+		"verna":
+			L = 4.24
+			W = 1.71
+			paint = Color("#2f4b6e")
+			body_h = 0.48
+			cab_h = 0.48
+			cab_len = 2.10
+			cab_x = -0.14
+			body_y = 0.55
+	# جسم + كبوت + شنطة + كابينة (٣ بوكسات) عشان الشكل يبقى عربية مش صندوق
+	_det_box(st, Vector3(0, body_y, 0), Vector3(L, body_h, W), paint)
+	var cab_y: float = body_y + body_h * 0.5 + cab_h * 0.5
+	_det_box(st, Vector3(cab_x, cab_y, 0), Vector3(cab_len, cab_h, W * 0.94), paint)
+	# شبابيك على الجنبين + زجاج قدام وورا
+	_det_box(st, Vector3(cab_x + cab_len * 0.26, cab_y + 0.02, 0), Vector3(cab_len * 0.30, cab_h * 0.58, W * 0.955), glass)
+	_det_box(st, Vector3(cab_x - cab_len * 0.28, cab_y + 0.02, 0), Vector3(cab_len * 0.26, cab_h * 0.58, W * 0.955), glass)
+	_det_box(st, Vector3(cab_x + cab_len * 0.5 - 0.02, cab_y - 0.02, 0), Vector3(0.06, cab_h * 0.52, W * 0.80), glass)
+	_det_box(st, Vector3(cab_x - cab_len * 0.5 + 0.02, cab_y - 0.02, 0), Vector3(0.06, cab_h * 0.50, W * 0.80), glass)
+	# سقف أفتح شوية
+	_det_box(st, Vector3(cab_x, cab_y + cab_h * 0.5 + 0.01, 0), Vector3(cab_len * 0.96, 0.04, W * 0.90), paint.darkened(0.12))
+	_det_box(st, Vector3(L * 0.5 - 0.02, body_y - 0.03, 0), Vector3(0.11, 0.19, W * 0.98), trim)
+	_det_box(st, Vector3(-L * 0.5 + 0.02, body_y - 0.03, 0), Vector3(0.11, 0.19, W * 0.98), trim)
+	for sgn in [-1.0, 1.0]:
+		_det_box(st, Vector3(L * 0.5 - 0.03, body_y + 0.15, sgn * W * 0.33), Vector3(0.06, 0.13, 0.27), Color("#f3efd8"))
+		_det_box(st, Vector3(-L * 0.5 + 0.03, body_y + 0.13, sgn * W * 0.33), Vector3(0.06, 0.11, 0.23), Color("#8f2a24"))
+	if kind == "128":
+		# صدأ وخبطات في العربية المتهانة
+		_det_box(st, Vector3(L * 0.42, body_y - 0.16, W * 0.42), Vector3(0.34, 0.14, 0.06), Color("#8a5a3c"))
+		_det_box(st, Vector3(-L * 0.30, body_y + 0.10, -W * 0.50), Vector3(0.42, 0.16, 0.04), Color("#7a5238"))
+	for sx in [-L * 0.31, L * 0.31]:
+		for sz in [-W * 0.46, W * 0.46]:
+			var wheel := MeshInstance3D.new()
+			var cm := CylinderMesh.new()
+			cm.top_radius = 0.30
+			cm.bottom_radius = 0.30
+			cm.height = 0.20
+			cm.radial_segments = 10
+			wheel.mesh = cm
+			var wm := StandardMaterial3D.new()
+			wm.albedo_color = Color("#1e2226")
+			wm.roughness = 1.0
+			wm.metallic_specular = 0.1
+			wheel.material_override = wm
+			wheel.position = Vector3(sx, 0.30, sz)
+			wheel.rotation.x = PI * 0.5
+			root.add_child(wheel)
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = _shop_product_mat()
+	root.add_child(mi)
+	return root
+
+func _build_vehicle(pos: Vector3, target_length: float) -> void:
+	vehicle = VehicleBody3D.new()
+	vehicle.set_script(load("res://scripts/vehicle.gd"))
+	var kind := str(stats.get("car_kind", "corolla"))
+	# كل عربية نفس موديل السيدان، بمقاس ولون وارتفاع مختلف
+	var spec := {"len": 4.36, "tint": Color(0.96, 0.95, 0.92), "dust": 0.18, "yf": 1.0}
+	match kind:
+		"128":
+			spec = {"len": 3.62, "tint": Color(0.98, 0.90, 0.72), "dust": 0.46, "yf": 1.10}
+		"accent":
+			spec = {"len": 4.00, "tint": Color(0.80, 0.83, 0.86), "dust": 0.24, "yf": 1.02}
+		"verna":
+			spec = {"len": 4.22, "tint": Color(0.42, 0.52, 0.78), "dust": 0.18, "yf": 0.97}
+	var asset := preload("res://assets/tripo/sedan.glb").instantiate() as Node3D
+	var bounds := AABB()
+	var first := true
+	for child in asset.find_children("*", "MeshInstance3D", true, false):
+		var mi := child as MeshInstance3D
+		var bb: AABB = mi.transform * mi.get_aabb()
+		var par := mi.get_parent()
+		while par != null and par != asset:
+			if par is Node3D:
+				bb = (par as Node3D).transform * bb
+			par = par.get_parent()
+		bounds = bb if first else bounds.merge(bb)
+		first = false
+	if not first:
+		var long_side: float = maxf(bounds.size.x, bounds.size.z)
+		var yaw: float = 0.0 if bounds.size.x >= bounds.size.z else PI * 0.5
+		var s: float = float(spec["len"]) / long_side
+		var yf: float = float(spec["yf"])
+		var placed: AABB = Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * s), Vector3.ZERO) * bounds
+		var center := placed.get_center()
+		asset.scale = Vector3(s, s * yf, s)
+		asset.rotation.y = yaw
+		asset.position = Vector3(-center.x, -0.30 - placed.position.y * yf, -center.z)
+	_dust_materials(asset, spec["tint"], float(spec["dust"]))
+	vehicle.add_child(asset)
+	vehicle.fuel_burn = 1.0
+	vehicle.top_scale = 1.0
+	if kind == "128":
+		vehicle.fuel_burn = 1.8
+		vehicle.top_scale = 0.82
+		vehicle.rough = true
+	vehicle.position = Vector3(pos.x, pos.y + 0.30, pos.z)
+	# الشارع بيمتد على محور X، فبنلف جسم العربية يبقى قدّامه -Z
+	vehicle.rotation.y = PI * 0.5
+	world.add_child(vehicle)
+	vehicle.fuel = car_fuel
+
+func _build_pump(pos: Vector3) -> void:
+	var base := box(world, pos + Vector3(0, 0.12, 0), Vector3(1.5, 0.24, 0.9), Color("#8d8b84"))
+	box(world, pos + Vector3(0, 0.95, 0), Vector3(0.62, 1.5, 0.42), Color("#d8d3c6"))
+	box(world, pos + Vector3(0, 1.32, 0.22), Vector3(0.44, 0.30, 0.04), Color("#2f4f63"), false)
+	box(world, pos + Vector3(0, 0.62, 0.22), Vector3(0.36, 0.36, 0.05), Color("#6fb3ad"), false, true)
+	box(world, pos + Vector3(0.42, 1.05, 0.05), Vector3(0.10, 0.62, 0.10), Color("#3a4247"), false)
+	var sign_lb := Label3D.new()
+	sign_lb.text = "بنزين"
+	sign_lb.font = font_b
+	sign_lb.font_size = 64
+	sign_lb.pixel_size = 0.0032
+	sign_lb.width = 0
+	sign_lb.modulate = Color("#f1e8ce")
+	sign_lb.position = pos + Vector3(0, 1.72, 0.24)
+	world.add_child(sign_lb)
+
+func _enter_car() -> void:
+	if vehicle == null:
+		return
+	driving = true
+	controls_locked = true
+	cam.top_level = true
+	# اللاعب بيختفي من الفيزيا وهو راكب، وإلا جسمه بيدفع العربية لفوق
+	player.collision_layer = 0
+	player.collision_mask = 0
+	_show_toast("اربط الحزام. السواقة: العصا يمين/شمال للدركسيون، فوق/تحت للبنزين والفرامل.", 4.5)
+
+func _exit_car() -> void:
+	driving = false
+	controls_locked = false
+	player.collision_layer = 1
+	player.collision_mask = 1
+	car_fuel = vehicle.fuel
+	car_pos = vehicle.global_position
+	cam.top_level = false
+	cam.position = Vector3(0, 0.56, 0)
+	cam.rotation = Vector3(pitch, 0, 0)
+	var out := vehicle.global_position + vehicle.global_transform.basis.x * -2.3
+	player.global_position = Vector3(out.x, 0.86, out.z)
+	player.velocity = Vector3.ZERO
+	vehicle.set_inputs(0, 0, 1)
+	_save()
+
+func _drive_update(delta: float) -> void:
+	if vehicle == null:
+		return
+	var th := -move_input.y
+	var st := -move_input.x
+	vehicle.set_inputs(th, st, 0.0)
+	player.global_position = vehicle.global_position
+	player.velocity = Vector3.ZERO
+	var back := vehicle.global_transform.basis.z
+	var want := vehicle.global_position + back * 7.4 + Vector3(0, 3.1, 0)
+	cam.global_position = cam.global_position.lerp(want, clampf(delta * 4.0, 0.0, 1.0))
+	cam.look_at(vehicle.global_position + Vector3(0, 1.1, 0), Vector3.UP)
+
+# ============ الشرطة: كمين + مطلوب + مطاردة ============
+func _build_police() -> void:
+	police = Police.new()
+	crime = Crime.new()
+	police.docs = {"license": bool(stats.get("license", false)), "car_license": bool(stats.get("car_license", false)), "insurance": bool(stats.get("insurance", false)), "id": _id_valid()}
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# حاجز الكمين على نص الطريق الشمال، وفتحة من ناحية الجنوب
+	for i in 6:
+		var zz := -2.1 + float(i) * 0.82
+		_det_box(st, Vector3(checkpoint_x, 0.64, zz), Vector3(0.44, 0.26, 0.58), Color("#d9d3c6") if i % 2 == 0 else Color("#bf3a2f"))
+		_det_box(st, Vector3(checkpoint_x, 0.30, zz), Vector3(0.10, 0.60, 0.10), Color("#8b8f93"))
+	# قاعدة على الأرض عشان الحاجز يبان لازق في الأسفلت مش طاير
+	_det_box(st, Vector3(checkpoint_x, 0.03, 0.0), Vector3(0.30, 0.07, 4.95), Color("#7f858a"))
+	# عارضتين بيوصلوا البوستات ببعض عشان الحاجز يبان حاجز مش بلوكات طايرة
+	_det_box(st, Vector3(checkpoint_x, 0.80, 0.0), Vector3(0.11, 0.11, 4.85), Color("#9aa0a4"))
+	_det_box(st, Vector3(checkpoint_x, 0.42, 0.0), Vector3(0.09, 0.09, 4.85), Color("#8b8f93"))
+	for zz2 in [-2.35, 2.35]:
+		_det_box(st, Vector3(checkpoint_x, 0.44, zz2), Vector3(0.58, 0.88, 0.58), Color("#9aa0a4"))
+	for k in 5:
+		_det_box(st, Vector3(checkpoint_x - 1.15, 0.20 + float(k % 2) * 0.32, -1.7 + float(k) * 0.44), Vector3(0.74, 0.32, 0.40), Color("#b8a880"))
+	# شماسة/خيمة الكمين: قمة مدببة على درجات + أربع دراعات + كسوة على الحرف
+	var canopy := Color("#d7dcd6")
+	var metal := Color("#8b8f93")
+	var cxx: float = checkpoint_x - 2.6
+	_det_box(st, Vector3(cxx, 1.26, -3.4), Vector3(3.00, 0.06, 2.80), canopy)
+	_det_pyramid(st, Vector3(cxx, 1.29, -3.4), 3.00, 2.80, 0.46, canopy)
+	# أضلاع المظلة من القمة للحرف
+	for px in [-1.5, 1.5]:
+		for pz in [-1.4, 1.4]:
+			_det_box(st, Vector3(cxx + px * 0.5, 1.34, -3.4 + pz * 0.5), Vector3(0.045, 0.045, absf(pz) * 0.98), Color("#b9c0ba"))
+			_det_box(st, Vector3(cxx + px * 0.5, 1.34, -3.4 + pz * 0.5), Vector3(absf(px) * 0.98, 0.045, 0.045), Color("#b9c0ba"))
+	_det_box(st, Vector3(cxx, 1.76, -3.4), Vector3(0.12, 0.14, 0.12), Color("#9aa19b"))
+	# كسوة على الحرف (زي الشماسات المصرية)
+	for sz in [-4.75, -2.05]:
+		_det_box(st, Vector3(cxx, 1.19, sz), Vector3(2.92, 0.22, 0.05), Color("#c8cfc9"))
+	for sx in [-4.05, -1.15]:
+		_det_box(st, Vector3(cxx + sx, 1.19, -3.4), Vector3(0.05, 0.22, 2.72), Color("#c8cfc9"))
+	# أربع دراعات + ذراع تقوية مايل جوه
+	for px in [-1.40, 1.40]:
+		for pz in [-1.30, 1.30]:
+			_det_box(st, Vector3(cxx + px, 0.65, -3.4 + pz), Vector3(0.08, 1.30, 0.08), metal)
+			_det_box(st, Vector3(cxx + px * 0.55, 1.20, -3.4 + pz), Vector3(absf(px) * 0.95, 0.05, 0.05), metal)
+			_det_box(st, Vector3(cxx + px, 1.20, -3.4 + pz * 0.55), Vector3(0.05, 0.05, absf(pz) * 0.95), metal)
+	# عساكر الكمين: واقفين ورا الحاجز، وشاوشين على الطريق
+	_det_soldier(st, checkpoint_x - 1.05, 0.55, 1.0, 0)
+	_det_soldier(st, checkpoint_x - 1.05, -1.15, 0.94, 1)
+	_batch_commit(st, _detail_mat())
+	police_car = _build_police_car(Vector3(checkpoint_x + 6.5, 0.02, 5.3))
+	world.add_child(police_car)
+
+# عسكري واقف بيبص ناحية +X (ناحية العربيات الجاية). كله مكعبات مدمجة، صفر كريديت.
+# هرم بأربع وشوش — للمظلة/الشماسة
+func _det_pyramid(st: SurfaceTool, c: Vector3, w: float, d: float, h: float, col: Color) -> void:
+	var hw := w * 0.5
+	var hd := d * 0.5
+	var apex: Vector3 = c + Vector3(0, h, 0)
+	var p := [c + Vector3(-hw, 0, -hd), c + Vector3(hw, 0, -hd), c + Vector3(hw, 0, hd), c + Vector3(-hw, 0, hd)]
+	for i in 4:
+		var a: Vector3 = p[i]
+		var b: Vector3 = p[(i + 1) % 4]
+		var n: Vector3 = (b - a).cross(apex - a).normalized()
+		if n.y < 0.0:
+			n = -n
+		for v in [a, b, apex]:
+			st.set_normal(n)
+			st.set_color(col)
+			st.add_vertex(v)
+
+func _det_soldier(st: SurfaceTool, px: float, pz: float, sc: float, pose: int) -> void:
+	var uniform := Color("#3f4a34")
+	var boots := Color("#26261f")
+	var belt := Color("#20242a")
+	var skin := Color("#dcaa80")
+	var cap := Color("#333c2c")
+	var gun := Color("#2a2d30")
+	for sgn in [-1.0, 1.0]:
+		_det_box(st, Vector3(px, 0.06 * sc, pz + sgn * 0.11 * sc), Vector3(0.36, 0.12, 0.16) * sc, boots)
+		_det_box(st, Vector3(px, 0.46 * sc, pz + sgn * 0.11 * sc), Vector3(0.28, 0.74, 0.15) * sc, uniform)
+	_det_box(st, Vector3(px, 0.90 * sc, pz), Vector3(0.31, 0.11, 0.46) * sc, belt)
+	_det_box(st, Vector3(px, 1.20 * sc, pz), Vector3(0.35, 0.52, 0.47) * sc, uniform)
+	_det_box(st, Vector3(px - 0.02, 1.34 * sc, pz), Vector3(0.37, 0.26, 0.50) * sc, Color("#4a563c"))
+	_det_box(st, Vector3(px, 1.49 * sc, pz), Vector3(0.13, 0.09, 0.15) * sc, skin)
+	_det_box(st, Vector3(px, 1.62 * sc, pz), Vector3(0.23, 0.24, 0.23) * sc, skin)
+	# وش بسيط: عينين وشنب
+	for ez in [-0.058, 0.058]:
+		_det_box(st, Vector3(px + 0.118 * sc, 1.655 * sc, pz + ez * sc), Vector3(0.02, 0.035, 0.048) * sc, Color("#20262a"))
+	_det_box(st, Vector3(px + 0.118 * sc, 1.585 * sc, pz), Vector3(0.02, 0.030, 0.115) * sc, Color("#3a2b22"))
+	_det_box(st, Vector3(px + 0.116 * sc, 1.50 * sc, pz), Vector3(0.02, 0.020, 0.075) * sc, Color("#8f4a3c"))
+	_det_box(st, Vector3(px, 1.77 * sc, pz), Vector3(0.27, 0.09, 0.27) * sc, cap)
+	_det_box(st, Vector3(px + 0.10 * sc, 1.73 * sc, pz), Vector3(0.14, 0.04, 0.25) * sc, cap)
+	if pose == 0:
+		# شايل عصاية الإشارة رافعها
+		_det_box(st, Vector3(px + 0.02 * sc, 1.28 * sc, pz + 0.26 * sc), Vector3(0.12, 0.40, 0.13) * sc, uniform)
+		_det_box(st, Vector3(px + 0.02 * sc, 1.52 * sc, pz + 0.26 * sc), Vector3(0.11, 0.34, 0.12) * sc, uniform)
+		_det_box(st, Vector3(px + 0.02 * sc, 1.70 * sc, pz + 0.26 * sc), Vector3(0.10, 0.09, 0.10) * sc, skin)
+		_det_box(st, Vector3(px + 0.02 * sc, 1.94 * sc, pz + 0.26 * sc), Vector3(0.035, 0.40, 0.035) * sc, Color("#c9cdd0"))
+		_det_box(st, Vector3(px + 0.02 * sc, 2.12 * sc, pz + 0.26 * sc), Vector3(0.05, 0.10, 0.05) * sc, Color("#c8342c"))
+		# الإيد التانية على الحزام
+		_det_box(st, Vector3(px + 0.02 * sc, 1.06 * sc, pz - 0.24 * sc), Vector3(0.11, 0.34, 0.12) * sc, uniform)
+		_det_box(st, Vector3(px + 0.06 * sc, 0.94 * sc, pz - 0.20 * sc), Vector3(0.10, 0.09, 0.09) * sc, skin)
+	else:
+		# إيد على الحزام وإيد ماسكة البندقية
+		_det_box(st, Vector3(px + 0.02 * sc, 1.10 * sc, pz - 0.25 * sc), Vector3(0.11, 0.38, 0.12) * sc, uniform)
+		_det_box(st, Vector3(px + 0.08 * sc, 0.92 * sc, pz - 0.14 * sc), Vector3(0.16, 0.09, 0.10) * sc, skin)
+		_det_box(st, Vector3(px + 0.02 * sc, 1.16 * sc, pz + 0.25 * sc), Vector3(0.11, 0.34, 0.12) * sc, uniform)
+		_det_box(st, Vector3(px + 0.10 * sc, 1.02 * sc, pz + 0.22 * sc), Vector3(0.10, 0.09, 0.09) * sc, skin)
+		# البندقية على كتفه
+		_det_box(st, Vector3(px + 0.17 * sc, 1.10 * sc, pz + 0.26 * sc), Vector3(0.06, 0.92, 0.06) * sc, gun)
+		_det_box(st, Vector3(px + 0.17 * sc, 1.44 * sc, pz + 0.26 * sc), Vector3(0.09, 0.16, 0.09) * sc, gun)
+
+func _det_cashier(st: SurfaceTool, px: float, pz: float, sc: float) -> void:
+	var shirt := Color("#e6e9e2")
+	var apron := Color("#4a8f8a")
+	var pants := Color("#39434d")
+	var shoe := Color("#23262a")
+	var skin := Color("#d6a179")
+	var hair := Color("#231c18")
+	for sgn in [-1.0, 1.0]:
+		_det_box(st, Vector3(px + sgn * 0.10 * sc, 0.06 * sc, pz), Vector3(0.16, 0.12, 0.32) * sc, shoe)
+		_det_box(st, Vector3(px + sgn * 0.10 * sc, 0.44 * sc, pz), Vector3(0.15, 0.72, 0.27) * sc, pants)
+	_det_box(st, Vector3(px, 0.88 * sc, pz), Vector3(0.44, 0.10, 0.29) * sc, Color("#2a2f36"))
+	_det_box(st, Vector3(px, 1.20 * sc, pz), Vector3(0.45, 0.54, 0.33) * sc, shirt)
+	_det_box(st, Vector3(px, 1.16 * sc, pz + 0.17 * sc), Vector3(0.33, 0.50, 0.03) * sc, apron)
+	_det_box(st, Vector3(px, 1.50 * sc, pz), Vector3(0.13, 0.09, 0.13) * sc, skin)
+	_det_box(st, Vector3(px, 1.63 * sc, pz), Vector3(0.24, 0.25, 0.23) * sc, skin)
+	_det_box(st, Vector3(px, 1.755 * sc, pz - 0.01 * sc), Vector3(0.25, 0.09, 0.24) * sc, hair)
+	# وش كامل زي العساكر: بياض عين وحواجب وشنب وبق ووش
+	for ex in [-0.062, 0.062]:
+		_det_box(st, Vector3(px + ex * sc, 1.657 * sc, pz + 0.116 * sc), Vector3(0.052, 0.042, 0.014) * sc, Color("#f2efe6"))
+		_det_box(st, Vector3(px + ex * sc, 1.657 * sc, pz + 0.121 * sc), Vector3(0.024, 0.026, 0.014) * sc, Color("#20262a"))
+		_det_box(st, Vector3(px + ex * sc, 1.687 * sc, pz + 0.117 * sc), Vector3(0.058, 0.014, 0.014) * sc, Color("#241c17"))
+	_det_box(st, Vector3(px, 1.632 * sc, pz + 0.128 * sc), Vector3(0.036, 0.052, 0.024) * sc, Color("#c9976f"))
+	_det_box(st, Vector3(px, 1.578 * sc, pz + 0.120 * sc), Vector3(0.086, 0.022, 0.018) * sc, Color("#2e231c"))
+	_det_box(st, Vector3(px, 1.556 * sc, pz + 0.116 * sc), Vector3(0.062, 0.012, 0.014) * sc, Color("#8f4a3c"))
+	_det_box(st, Vector3(px, 1.532 * sc, pz + 0.116 * sc), Vector3(0.040, 0.010, 0.012) * sc, Color("#c08a6a"))
+	for sgn in [-1.0, 1.0]:
+		_det_box(st, Vector3(px + sgn * 0.28 * sc, 1.24 * sc, pz + 0.05 * sc), Vector3(0.13, 0.40, 0.14) * sc, shirt)
+		_det_box(st, Vector3(px + sgn * 0.28 * sc, 1.02 * sc, pz + 0.20 * sc), Vector3(0.12, 0.26, 0.12) * sc, shirt)
+		_det_box(st, Vector3(px + sgn * 0.28 * sc, 0.94 * sc, pz + 0.26 * sc), Vector3(0.10, 0.10, 0.10) * sc, skin)
+
+# تركيب عربية الملاكي على الأرض بالظبط — مستخدم في عربية اللاعب وعربية الدورية
+func _fit_sedan_road(asset: Node3D, target_length: float) -> void:
+	var bounds := AABB()
+	var first := true
+	for child in asset.find_children("*", "MeshInstance3D", true, false):
+		var mi := child as MeshInstance3D
+		var bb: AABB = mi.transform * mi.get_aabb()
+		var par := mi.get_parent()
+		while par != null and par != asset:
+			if par is Node3D:
+				bb = (par as Node3D).transform * bb
+			par = par.get_parent()
+		bounds = bb if first else bounds.merge(bb)
+		first = false
+	if first:
+		return
+	var long_side: float = maxf(bounds.size.x, bounds.size.z)
+	var yaw: float = 0.0 if bounds.size.x >= bounds.size.z else PI * 0.5
+	var s: float = target_length / long_side
+	var placed: AABB = Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * s), Vector3.ZERO) * bounds
+	var center := placed.get_center()
+	asset.scale = Vector3.ONE * s
+	asset.rotation.y = yaw
+	asset.position = Vector3(-center.x, -0.30 - placed.position.y, -center.z)
+
+func _build_police_car(pos: Vector3) -> Node3D:
+	var body := AnimatableBody3D.new()
+	# من غير sync: إحنا اللي بنحرّكها كل فريم، والـsync كان بيرجّع مكانها القديم
+	body.sync_to_physics = false
+	body.position = Vector3(pos.x, pos.y + 0.30, pos.z)
+	body.rotation.y = PI
+	# نفس عربية الملاكي بالظبط (نفس الموديل والعجل والشبابيك والفوانيس)
+	var asset := preload("res://assets/tripo/sedan.glb").instantiate() as Node3D
+	_fit_sedan_road(asset, 4.36)
+	_dust_materials(asset, Color(0.99, 0.99, 1.0), 0.16)
+	body.add_child(asset)
+	# الدهان الكحلي بتاع الدورية: شريط على الجناب + الكابوت
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var navy := Color("#16243a")
+	_det_box(st, Vector3(-0.55, 0.40, 0.900), Vector3(1.15, 0.15, 0.012), navy)
+	_det_box(st, Vector3(-0.55, 0.40, -0.900), Vector3(1.15, 0.15, 0.012), navy)
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = _detail_mat()
+	body.add_child(mi)
+	# كلمة شرطة على الشريط الكحلي
+	for side_z in [-0.912, 0.912]:
+		var lbl := Label3D.new()
+		lbl.text = "شرطة"
+		lbl.font = font_b
+		lbl.font_size = 56
+		lbl.pixel_size = 0.0026
+		lbl.width = 0
+		lbl.double_sided = false
+		lbl.modulate = Color("#f2f5f7")
+		lbl.position = Vector3(-0.55, 0.40, side_z)
+		lbl.rotation.y = 0.0 if side_z > 0.0 else PI
+		body.add_child(lbl)
+	# الفانوس اللي بينوّر أزرق وأحمر
+	police_lights = []
+	for i in 2:
+		var lb := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.30, 0.09, 0.34)
+		lb.mesh = bm
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color("#1f52d8") if i == 0 else Color("#d02a22")
+		m.emission_enabled = true
+		m.emission = m.albedo_color
+		m.emission_energy_multiplier = 2.6
+		lb.material_override = m
+		lb.position = Vector3(0.05, 1.04, -0.19 + float(i) * 0.38)
+		body.add_child(lb)
+		police_lights.append(lb)
+	# جسم تصادم زي عربية الملاكي
+	var col := CollisionShape3D.new()
+	var shp := BoxShape3D.new()
+	shp.size = Vector3(4.20, 1.30, 1.80)
+	col.shape = shp
+	col.position = Vector3(0, 0.52, 0)
+	body.add_child(col)
+	return body
+
+# ============ قطاع الطرق ============
+const Crime = preload("res://data/crime.gd")
+var crime
+var mugger: Node3D
+var mug_panel: Control
+var mug_title: Label
+var mug_buttons: Array = []
+var mug_card: Panel
+var mug_open := false
+var _panel_mode := "mug"
+var _mug_cool := 0.0
+var _mug_pos := Vector3.ZERO
+var _mug_rng := RandomNumberGenerator.new()
+var _mug_t := 0.0
+
+func _is_night() -> bool:
+	var h: float = clock_min / 60.0
+	return h >= 20.5 or h < 5.0
+
+# ============ ناس القصة: شكل لكل واحد ============
+func _det_quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, col: Color) -> void:
+	var n := (b - a).cross(d - a).normalized()
+	for v in [a, b, c, a, c, d]:
+		st.set_normal(n)
+		st.set_color(col)
+		st.add_vertex(v)
+
+# مقطع مربع بين نقطتين — دراعات ورجلين بمفاصل مش صناديق
+func _det_prism(st: SurfaceTool, p0: Vector3, p1: Vector3, r0: Vector2, r1: Vector2, col: Color) -> void:
+	var axis := (p1 - p0).normalized()
+	var up := Vector3(0, 1, 0) if absf(axis.dot(Vector3(0, 1, 0))) < 0.95 else Vector3(1, 0, 0)
+	var side := axis.cross(up).normalized()
+	var fwd := side.cross(axis).normalized()
+	var c0 := [p0 + side * r0.x + fwd * r0.y, p0 - side * r0.x + fwd * r0.y, p0 - side * r0.x - fwd * r0.y, p0 + side * r0.x - fwd * r0.y]
+	var c1 := [p1 + side * r1.x + fwd * r1.y, p1 - side * r1.x + fwd * r1.y, p1 - side * r1.x - fwd * r1.y, p1 + side * r1.x - fwd * r1.y]
+	for i in 4:
+		var j := (i + 1) % 4
+		_det_quad(st, c0[i], c0[j], c1[j], c1[i], col)
+	_det_quad(st, c0[0], c0[1], c0[2], c0[3], col)
+	_det_quad(st, c1[3], c1[2], c1[1], c1[0], col)
+
+func _det_hand(st: SurfaceTool, px: float, py: float, pz: float, skin: Color, sgn: float) -> void:
+	_det_box(st, Vector3(px, py, pz), Vector3(0.062, 0.085, 0.036), skin)
+	for f in 4:
+		var fx: float = px + sgn * (-0.021 + f * 0.014)
+		_det_box(st, Vector3(fx, py - 0.052, pz + 0.004), Vector3(0.012, 0.045, 0.028), skin)
+	_det_box(st, Vector3(px + sgn * 0.030, py - 0.012, pz + 0.016), Vector3(0.020, 0.030, 0.024), skin)
+
+# جسم آدمي: أكتاف أوسع من الوسط، دراعات بمفاصل، رجلين بركبة، راس بملامح
+func _det_person(body: SurfaceTool, head: SurfaceTool, kind: String) -> void:
+	var skin := Color("#d2a077")
+	var shirt := Color("#8fb4c9")
+	var pants := Color("#39434d")
+	var shoe := Color("#23262a")
+	var hair := Color("#241c18")
+	var dress := Color("#3d4a52")
+	var scarf := Color("#5b2f3a")
+	var skin_d := skin.darkened(0.10)
+	if kind == "mom":
+		skin = Color("#d9a982"); skin_d = skin.darkened(0.10)
+		shirt = Color("#3d4a52"); dress = Color("#3d4a52"); pants = dress; shoe = Color("#2a2226"); scarf = Color("#6b3341")
+	elif kind == "boss":
+		shirt = Color("#e8eef3"); pants = Color("#2f3a44"); shoe = Color("#1b1d20")
+	elif kind == "karim":
+		shirt = Color("#2f3a3f"); pants = Color("#31435a"); shoe = Color("#20242a"); hair = Color("#22262a")
+	elif kind.begins_with("crowd"):
+		var ci := int(kind.substr(5)) % 5
+		var pal: Array = [
+			[Color("#8fb4c9"), Color("#39434d")],
+			[Color("#c9b8a0"), Color("#3a3f46")],
+			[Color("#a8b6a0"), Color("#2f3540")],
+			[Color("#b9a2a2"), Color("#404a55")],
+			[Color("#9aa6b8"), Color("#333a42")],
+		][ci]
+		shirt = pal[0]; pants = pal[1]
+		skin = [Color("#d2a077"), Color("#bd8757"), Color("#e0b48c"), Color("#a9754a"), Color("#d8a982")][ci]
+		skin_d = skin.darkened(0.10)
+		if ci == 2:
+			hair = Color("#3a2f28")
+
+	# ===== رجلين =====
+	var dress_hide := kind == "mom"
+	for sgn in [-1.0, 1.0]:
+		var hip := Vector3(sgn * 0.085, 0.90, 0.0)
+		var knee := Vector3(sgn * 0.095, 0.47, 0.015)
+		var ankle := Vector3(sgn * 0.095, 0.09, -0.01)
+		if dress_hide:
+			pass
+		else:
+			_det_prism(body, hip, knee, Vector2(0.078, 0.082), Vector2(0.058, 0.062), pants)
+			_det_prism(body, knee, ankle, Vector2(0.055, 0.060), Vector2(0.042, 0.048), pants)
+		_det_box(body, Vector3(sgn * 0.095, 0.035, 0.045), Vector3(0.105, 0.070, 0.235), shoe)
+	# تنورة الأم
+	if dress_hide:
+		_det_prism(body, Vector3(0, 1.03, 0), Vector3(0, 0.55, 0), Vector2(0.150, 0.100), Vector2(0.175, 0.115), dress)
+		_det_prism(body, Vector3(0, 0.55, 0), Vector3(0, 0.12, 0), Vector2(0.175, 0.115), Vector2(0.190, 0.125), dress)
+		_det_box(body, Vector3(0, 0.075, 0.02), Vector3(0.30, 0.055, 0.22), shoe)
+	# ===== حوض ووسط =====
+	_det_prism(body, Vector3(0, 0.86, 0), Vector3(0, 1.03, 0), Vector2(0.150, 0.100), Vector2(0.140, 0.092), pants if not dress_hide else dress)
+	# ===== صدر وأكتاف =====
+	if kind == "mom":
+		_det_prism(body, Vector3(0, 1.03, 0), Vector3(0, 1.39, 0), Vector2(0.132, 0.090), Vector2(0.176, 0.100), shirt)
+	else:
+		_det_prism(body, Vector3(0, 1.03, 0), Vector3(0, 1.39, 0), Vector2(0.140, 0.092), Vector2(0.196, 0.105), shirt)
+	if kind == "mom":
+		_det_box(body, Vector3(0, 1.376, 0.0), Vector3(0.272, 0.052, 0.162), shirt)
+	else:
+		_det_box(body, Vector3(0, 1.378, 0.0), Vector3(0.345, 0.070, 0.185), shirt)
+		for sgn in [-1.0, 1.0]:
+			_det_box(body, Vector3(sgn * 0.172, 1.330, 0.0), Vector3(0.095, 0.115, 0.150), shirt)
+	if kind == "boss":
+		_det_box(body, Vector3(0, 1.24, 0.108), Vector3(0.048, 0.30, 0.020), Color("#2f4d78"))
+		_det_box(body, Vector3(0, 1.05, 0.096), Vector3(0.44, 0.045, 0.020), Color("#2b333b"))
+	# ===== دراعات =====
+	for sgn in [-1.0, 1.0]:
+		var sh := Vector3(sgn * 0.182, 1.355, 0.0)
+		var el := Vector3(sgn * 0.232, 1.09, 0.030)
+		var wr := Vector3(sgn * 0.212, 0.83, 0.075)
+		if kind == "mom":
+			sh = Vector3(sgn * 0.132, 1.372, 0.0)
+			el = Vector3(sgn * 0.206, 1.075, 0.030)
+			wr = Vector3(sgn * 0.196, 0.83, 0.075)
+		var sleeve := shirt if kind != "mom" else dress
+		_det_prism(body, sh, el, Vector2(0.068, 0.062) if kind == "mom" else Vector2(0.055, 0.058), Vector2(0.045, 0.048), sleeve)
+		_det_prism(body, el, wr, Vector2(0.043, 0.046), Vector2(0.032, 0.035), skin if kind == "karim" else sleeve)
+		_det_hand(body, wr.x, wr.y - 0.045, wr.z, skin, sgn)
+	if kind == "mom":
+		_det_box(body, Vector3(0, 1.352, 0.010), Vector3(0.240, 0.070, 0.180), scarf)
+		_det_box(body, Vector3(-0.055, 1.240, 0.098), Vector3(0.105, 0.240, 0.040), scarf)
+		_det_box(body, Vector3(0.055, 1.240, 0.098), Vector3(0.105, 0.240, 0.040), scarf)
+	# ===== رقبة =====
+	if kind == "mom":
+		_det_prism(body, Vector3(0, 1.35, 0), Vector3(0, 1.53, 0), Vector2(0.078, 0.070), Vector2(0.058, 0.054), scarf)
+	else:
+		_det_prism(body, Vector3(0, 1.38, 0), Vector3(0, 1.50, 0), Vector2(0.048, 0.048), Vector2(0.044, 0.044), skin_d)
+
+	# ===== الراس (حول محور الرقبة) =====
+	var hy := 0.0
+	if kind == "mom":
+		_det_box(head, Vector3(0, hy + 0.145, 0.0), Vector3(0.164, 0.140, 0.186), skin)
+	else:
+		_det_prism(head, Vector3(0, hy + 0.005, 0.005), Vector3(0, hy + 0.075, 0.008), Vector2(0.072, 0.078), Vector2(0.090, 0.094), skin)  # فك
+		_det_box(head, Vector3(0, hy + 0.142, 0.0), Vector3(0.190, 0.135, 0.195), skin)  # جمجمة
+	# قفا الراس
+	_det_box(head, Vector3(0, hy + 0.142, -0.078), Vector3(0.180, 0.132, 0.068), hair if kind != "mom" else scarf)
+	# عينين
+	for ex in [-0.048, 0.048]:
+		_det_box(head, Vector3(ex, hy + 0.150, 0.096), Vector3(0.050, 0.030, 0.016), Color("#f4f1e8"))
+		_det_box(head, Vector3(ex, hy + 0.150, 0.104), Vector3(0.021, 0.024, 0.010), Color("#20262a"))
+		_det_box(head, Vector3(ex, hy + 0.180, 0.098), Vector3(0.052, 0.013, 0.012), Color("#241c17"))
+	# أنف
+	_det_prism(head, Vector3(0, hy + 0.158, 0.096), Vector3(0, hy + 0.124, 0.114), Vector2(0.022, 0.010), Vector2(0.030, 0.014), skin_d)
+	# فم
+	_det_box(head, Vector3(0, hy + 0.092, 0.100), Vector3(0.052, 0.013, 0.012), Color("#8f4a3c"))
+	_det_box(head, Vector3(0, hy + 0.080, 0.098), Vector3(0.044, 0.011, 0.010), skin_d)
+	# ودان
+	for sgn in [-1.0, 1.0]:
+		_det_box(head, Vector3(sgn * 0.096, hy + 0.145, 0.0), Vector3(0.022, 0.055, 0.040), skin_d)
+	# شعر / طرحة / كاب
+	if kind == "mom":
+		# طرحة: غلاف حوالين الراس والرقبة والوش باين من قدام
+		_det_box(head, Vector3(0, hy + 0.145, -0.022), Vector3(0.190, 0.164, 0.190), scarf)   # غلاف الراس
+		_det_box(head, Vector3(0, hy + 0.208, 0.052), Vector3(0.178, 0.044, 0.084), scarf)    # غطا الجبهة
+		_det_box(head, Vector3(0, hy - 0.030, -0.020), Vector3(0.176, 0.244, 0.186), scarf)   # تحت الدقن والرقبة
+		_det_box(head, Vector3(0, hy - 0.082, -0.020), Vector3(0.162, 0.112, 0.146), scarf)   # نازل على الكتفين من ورا
+	elif kind == "karim":
+		_det_box(head, Vector3(0, hy + 0.232, 0.0), Vector3(0.205, 0.055, 0.205), hair)
+		_det_box(head, Vector3(0, hy + 0.208, 0.128), Vector3(0.190, 0.020, 0.090), hair)
+	else:
+		_det_prism(head, Vector3(0, hy + 0.195, 0.0), Vector3(0, hy + 0.250, -0.004), Vector2(0.098, 0.102), Vector2(0.062, 0.066), hair)
+		_det_box(head, Vector3(0, hy + 0.200, -0.088), Vector3(0.185, 0.120, 0.045), hair)
+	# شنطة كريم
+	if kind == "karim":
+		_det_prism(body, Vector3(-0.10, 1.36, 0.02), Vector3(0.245, 0.99, -0.03), Vector2(0.016, 0.012), Vector2(0.016, 0.012), Color("#3a3128"))
+		_det_box(body, Vector3(0.255, 0.90, -0.05), Vector3(0.115, 0.165, 0.075), Color("#5a4a35"))
+		_det_box(body, Vector3(0.255, 0.985, -0.05), Vector3(0.120, 0.030, 0.080), Color("#4a3d2c"))
+
+var npcs: Array = []
+
+func _build_npc(kind: String, pos: Vector3, face_y: float) -> Node3D:
+	var n := Node3D.new()
+	n.position = pos
+	n.rotation.y = face_y
+	world.add_child(n)
+	var body_st := SurfaceTool.new()
+	body_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var head_st := SurfaceTool.new()
+	head_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_det_person(body_st, head_st, kind)
+	var bmi := MeshInstance3D.new()
+	bmi.mesh = body_st.commit()
+	bmi.material_override = _detail_mat()
+	n.add_child(bmi)
+	var hp := Node3D.new()
+	hp.position = Vector3(0, 1.49, 0)
+	hp.scale = Vector3(1.16, 1.02, 1.16)
+	n.add_child(hp)
+	var hmi := MeshInstance3D.new()
+	hmi.mesh = head_st.commit()
+	hmi.material_override = _detail_mat()
+	hp.add_child(hmi)
+	npcs.append({"root": n, "head": hp, "base_y": 1.50, "phase": randf() * TAU})
+	return n
+
+func _npc_idle(delta: float) -> void:
+	if npcs.is_empty():
+		return
+	var t := Time.get_ticks_msec() / 1000.0
+	for e in npcs:
+		var root: Node3D = e["root"]
+		var head: Node3D = e["head"]
+		if root == null or not is_instance_valid(root):
+			continue
+		var breath := sin(t * 1.5 + float(e["phase"])) * 0.006
+		head.position.y = float(e["base_y"]) + breath
+		var to := player.global_position - root.global_position
+		var want := atan2(to.x, to.z) - root.rotation.y
+		while want > PI:
+			want -= TAU
+		while want < -PI:
+			want += TAU
+		want = clampf(want, -0.85, 0.85)
+		head.rotation.y = lerp_angle(head.rotation.y, want, clampf(delta * 2.2, 0.0, 1.0))
+
+func _build_mugger(pos: Vector3) -> Node3D:
+	var n := Node3D.new()
+	n.position = pos
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var hoodie := Color("#3a3f46")
+	var jeans := Color("#2f3a4a")
+	var shoes := Color("#1d1f22")
+	var skin := Color("#c2916a")
+	var blade := Color("#b9c0c6")
+	# رجلين وجزم
+	for sgn in [-1.0, 1.0]:
+		_det_box(st, Vector3(0.0, 0.06, sgn * 0.10), Vector3(0.30, 0.12, 0.15), shoes)
+		_det_box(st, Vector3(0.0, 0.45, sgn * 0.10), Vector3(0.24, 0.72, 0.15), jeans)
+	# جسم وهودي
+	_det_box(st, Vector3(0.0, 1.05, 0.0), Vector3(0.36, 0.56, 0.46), hoodie)
+	_det_box(st, Vector3(0.0, 1.34, 0.0), Vector3(0.40, 0.22, 0.50), hoodie)
+	# وش داخل الكابوشن
+	_det_box(st, Vector3(0.06, 1.40, 0.0), Vector3(0.16, 0.20, 0.22), skin)
+	_det_box(st, Vector3(-0.06, 1.47, 0.0), Vector3(0.14, 0.24, 0.44), Color("#2f343a"))
+	# إيدين
+	_det_box(st, Vector3(0.02, 1.02, 0.26), Vector3(0.12, 0.40, 0.12), hoodie)
+	_det_box(st, Vector3(0.14, 0.94, -0.24), Vector3(0.12, 0.36, 0.12), hoodie)
+	_det_box(st, Vector3(0.20, 0.80, -0.24), Vector3(0.09, 0.09, 0.09), skin)
+	# مطواة في إيده
+	_det_box(st, Vector3(0.24, 0.80, -0.24), Vector3(0.02, 0.20, 0.02), blade)
+	_det_box(st, Vector3(0.24, 0.68, -0.24), Vector3(0.05, 0.08, 0.05), Color("#4a4f55"))
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = _detail_mat()
+	n.add_child(mi)
+	return n
+
+func _mug_spawn() -> void:
+	if mugger != null or world == null:
+		return
+	var side: float = 1.0 if player.global_position.x < 0.0 else -1.0
+	_mug_pos = Vector3(player.global_position.x + side * 9.0, 0.02, player.global_position.z)
+	mugger = _build_mugger(_mug_pos)
+	world.add_child(mugger)
+	crime.start(int(stats["money"]))
+	_show_toast("واحد واقفلك في الطريق.", 3.0)
+
+func _mug_update(delta: float) -> void:
+	if crime == null:
+		crime = Crime.new()
+	_mug_cool = maxf(0.0, _mug_cool - delta)
+	if mug_open:
+		return
+	if location != "street" or world == null:
+		if mugger != null:
+			mugger.queue_free()
+			mugger = null
+		return
+	if mugger == null:
+		if driving or controls_locked or _mug_cool > 0.0 or not _is_night():
+			return
+		_mug_t += delta
+		if _mug_t > 3.0:
+			_mug_t = 0.0
+			if _mug_rng.randf() < 0.5:
+				_mug_spawn()
+		return
+	# بيمشي نحيتك
+	var to: Vector3 = player.global_position - _mug_pos
+	to.y = 0.0
+	var d := to.length()
+	if d > 2.5:
+		_mug_pos += to.normalized() * minf(2.1 * delta, d - 2.3)
+		mugger.position = _mug_pos
+		mugger.rotation.y = atan2(to.x, to.z) + PI
+	else:
+		mugger.rotation.y = atan2(to.x, to.z) + PI
+		_open_mug_panel()
+
+func _build_mug_panel(parent: Control) -> void:
+	mug_panel = Control.new()
+	mug_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mug_panel.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	mug_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	mug_panel.visible = false
+	parent.add_child(mug_panel)
+	var card := Panel.new()
+	var mug_dim := ColorRect.new()
+	mug_dim.color = Color(0.03, 0.05, 0.08, 0.92)
+	mug_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mug_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mug_panel.add_child(mug_dim)
+	card.add_theme_stylebox_override("panel", _panel_style(Color("#1b2a4a"), 22, Color("#ffc940")))
+	card.anchor_left = 0.5
+	card.anchor_right = 0.5
+	card.anchor_top = 1.0
+	card.anchor_bottom = 1.0
+	card.offset_left = -300
+	card.offset_right = 300
+	card.offset_top = -366
+	card.offset_bottom = -40
+	mug_card = card
+	mug_panel.add_child(card)
+	mug_title = _label(card, "", font_b, 18, Color("#f3ecdd"), Vector2(20, 14), Vector2(560, 132))
+	mug_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	mug_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	mug_buttons = []
+	var y := 152.0
+	for id in ["pay", "fight", "run"]:
+		var b := Button.new()
+		if font_b:
+			b.add_theme_font_override("font", font_b)
+		b.add_theme_font_size_override("font_size", 20)
+		b.add_theme_color_override("font_color", Color("#2a1414"))
+		b.add_theme_stylebox_override("normal", _panel_style(Color(0.93, 0.89, 0.81, 0.95), 16, Color(1, 1, 1, 0.3)))
+		b.add_theme_stylebox_override("pressed", _panel_style(Color(0.95, 0.78, 0.74, 0.98), 16))
+		b.add_theme_stylebox_override("hover", _panel_style(Color(0.97, 0.94, 0.87, 0.98), 16))
+		b.position = Vector2(20, y)
+		b.size = Vector2(560, 46)
+		b.pressed.connect(_panel_choice.bind(id))
+		card.add_child(b)
+		mug_buttons.append(b)
+		y += 52.0
+
+func _fit_card(n: int) -> void:
+	if mug_card:
+		mug_card.offset_top = -float(210 + n * 52)
+
+func _open_mug_panel() -> void:
+	_fit_card(3)
+	if mug_panel == null or mug_open:
+		return
+	_panel_mode = "mug"
+	mug_open = true
+	controls_locked = true
+	move_input = Vector2.ZERO
+	mug_panel.visible = true
+	var lbl := "قطاع طريق — «هات اللي في جيبك.»"
+	mug_title.text = lbl + "\nبيطلب " + ar_num(str(crime.demand)) + " ج.م."
+	mug_buttons[0].text = "اديله الفلوس  (" + ar_num(str(crime.demand)) + " ج.م)"
+	mug_buttons[1].text = "اضربه"
+	mug_buttons[2].text = "اجري"
+
+func _panel_choice(id: String) -> void:
+	if sfx:
+		sfx.play_click()
+	if _panel_mode == "shop":
+		_shop_choice(id)
+	elif _panel_mode == "bus":
+		_bus_choice(id)
+	elif _panel_mode == "dealer":
+		_dealer_choice(id)
+	elif _panel_mode == "dealer_fin":
+		_dealer_fin_choice(id)
+	elif _panel_mode == "doc":
+		_doc_choice(id)
+	elif _panel_mode == "story":
+		_story_choice(id)
+	else:
+		_mug_choice(id)
+
+func _open_shop_panel() -> void:
+	_fit_card(3)
+	if mug_panel == null or mug_open:
+		return
+	_panel_mode = "shop"
+	mug_open = true
+	controls_locked = true
+	move_input = Vector2.ZERO
+	mug_panel.visible = true
+	if _is_night():
+		mug_title.text = "البقالة — الكاشير سرحان في الموبايل والدرج قدامك.\nتعمل إيه؟"
+	else:
+		mug_title.text = "البقالة — الكاشير واقف ورا الكاشير.\nتعمل إيه؟"
+	mug_buttons[0].text = "افتح الدرج وخد اللي فيه" if _is_night() else "افتح الدرج قدامه"
+	mug_buttons[1].text = "اسأل الكاشير على حاجة"
+	mug_buttons[2].text = "امشي"
+
+func _shop_choice(id: String) -> void:
+	if crime == null:
+		return
+	_panel_mode = "mug"
+	mug_open = false
+	controls_locked = false
+	if mug_panel:
+		mug_panel.visible = false
+	match id:
+		"pay":
+			var r: Dictionary = crime.rob_shop(_mug_rng, _is_night())
+			stats["money"] = int(stats["money"]) + int(r["money"])
+			if float(r["heat"]) > 0.0 and police != null:
+				police.report("steal_shop")
+			_show_toast(str(r["text"]), 4.5)
+			_save()
+		"fight":
+			var line := ""
+			if spent_today > 0:
+				line = "الكاشير: مشترياتك النهاردة " + ar_num(str(spent_today)) + " جنيه. شكرًا."
+			elif crime.shop_taken:
+				line = "الكاشير: الدرج فاضي خلاص النهاردة، روح اشتري من بره."
+			else:
+				var lines := [
+					"الكاشير: الأرز بـ" + ar_num("25") + " والزيت بـ" + ar_num("65") + ". هات اللي أنت عايزه وأنا أحاسبك.",
+					"الكاشير: الدرج مليان النهاردة، اليوم ماشي حاله والحمد لله.",
+					"الكاشير: الكاميرا اللي فوق الباب شغالة، خد بالك وأنت داخل.",
+					"الكاشير: لو محتاج حاجة مش موجودة قولي وأنا أجيبها بكرة.",
+				]
+				line = str(lines[_mug_rng.randi() % lines.size()])
+			_show_toast(line, 4.0)
+		_:
+			_show_toast("سيبتها ومشيت.", 2.5)
+
+func _mug_choice(id: String) -> void:
+	if crime == null:
+		return
+	var r: Dictionary = crime.resolve(id, int(stats["money"]), _mug_rng)
+	stats["money"] = maxi(0, int(stats["money"]) + int(r["money"]))
+	stats["health"] = clampf(float(stats["health"]) + float(r["health"]), 0.0, 100.0)
+	if float(r["heat"]) > 0.0 and police != null:
+		police.report("mugging" if id == "fight" else "resist")
+	_mug_close()
+	_show_toast(str(r["text"]), 4.5)
+	_save()
+
+func _mug_close() -> void:
+	mug_open = false
+	controls_locked = false
+	_mug_cool = 240.0
+	if mug_panel:
+		mug_panel.visible = false
+	if mugger != null:
+		mugger.queue_free()
+		mugger = null
+
+func _police_update(delta: float) -> void:
+	if police == null:
+		return
+	police.tick(delta)
+	if sfx:
+		sfx.set_siren(police.chase and driving)
+	police.cash_on_hand = int(stats["money"])
+	_police_cool = maxf(0.0, _police_cool - delta)
+	_light_t += delta
+	var on := fmod(_light_t, 0.62) < 0.31
+	for i in police_lights.size():
+		if is_instance_valid(police_lights[i]):
+			var lm := police_lights[i].material_override as StandardMaterial3D
+			if lm:
+				var bright: bool = on if i == 0 else (not on)
+				lm.emission_energy_multiplier = 2.6 if bright else 0.55
+	if police_car == null:
+		return
+	# AnimatableBody3D بترجّع مكان قديم في نفس الفريم، فبنحتفظ بالمكان عندنا
+	if not _police_pos_ready:
+		_police_pos = police_car.global_position
+		_police_pos_ready = true
+	var pc: Vector3 = _police_pos
+	# مطاردة: الدورية بتحاول تلحق العربية
+	if police.chase and driving and vehicle:
+		var to: Vector3 = vehicle.global_position - pc
+		to.y = 0.0
+		var dist := to.length()
+		if dist > 6.4:
+			var spd: float = 13.0 + float(police.level) * 3.5
+			var step: float = minf(spd * delta, dist - 6.4)
+			pc += to.normalized() * step
+			_police_pos = pc
+			police_car.global_position = pc
+			police_car.rotation.y = atan2(-to.z, to.x)
+	if police_open or _police_cool > 0.0:
+		return
+	# وقفة عند الكمين أو لما الدورية تلحقك
+	if driving and vehicle:
+		var d2: float = Vector2(vehicle.global_position.x - pc.x, vehicle.global_position.z - pc.z).length()
+		if d2 < 7.0 and vehicle.speed_kmh() < 7.0:
+			_stop_t += delta
+			if _stop_t > 1.0:
+				_open_police_panel()
+		else:
+			_stop_t = 0.0
+
+func _police_witness() -> bool:
+	# حد شافك؟ لو فيه عربية زحمة أو حد قريب
+	if traffic == null:
+		return false
+	for m in traffic.movers:
+		if is_instance_valid(m) and (m as Node3D).global_position.distance_to(player.global_position) < 14.0:
+			return true
+	return false
+
+func _build_police_panel(parent: Control) -> void:
+	police_panel = Control.new()
+	police_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	police_panel.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	police_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	police_panel.visible = false
+	parent.add_child(police_panel)
+	var card := Panel.new()
+	card.add_theme_stylebox_override("panel", _panel_style(Color(0.06, 0.10, 0.14, 0.94), 24, Color(1, 1, 1, 0.18)))
+	card.anchor_left = 0.5
+	card.anchor_right = 0.5
+	card.anchor_top = 1.0
+	card.anchor_bottom = 1.0
+	card.offset_left = -320
+	card.offset_right = 320
+	card.offset_top = -366
+	card.offset_bottom = -40
+	police_panel.add_child(card)
+	police_title = _label(card, "", font_b, 19, Color("#f3ecdd"), Vector2(20, 14), Vector2(600, 78))
+	police_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	police_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	police_buttons = []
+	var ids := ["show", "bribe", "refuse", "run"]
+	var y := 100.0
+	for id in ids:
+		var b := Button.new()
+		if font_b:
+			b.add_theme_font_override("font", font_b)
+		b.add_theme_font_size_override("font_size", 20)
+		b.add_theme_color_override("font_color", Color("#12222c"))
+		b.add_theme_stylebox_override("normal", _panel_style(Color(0.93, 0.89, 0.81, 0.95), 16, Color(1, 1, 1, 0.3)))
+		b.add_theme_stylebox_override("pressed", _panel_style(Color(0.72, 0.88, 0.85, 0.98), 16))
+		b.add_theme_stylebox_override("hover", _panel_style(Color(0.97, 0.94, 0.87, 0.98), 16))
+		b.position = Vector2(20, y)
+		b.size = Vector2(600, 46)
+		b.pressed.connect(_police_choice.bind(id))
+		card.add_child(b)
+		police_buttons.append(b)
+		y += 52.0
+
+func _open_police_panel() -> void:
+	_fit_card(3)
+	if police == null or police_panel == null:
+		return
+	police_open = true
+	controls_locked = true
+	move_input = Vector2.ZERO
+	if vehicle:
+		vehicle.set_inputs(0.0, 0.0, 1.0)
+	police_panel.visible = true
+	_police_refresh()
+
+func _police_refresh() -> void:
+	if police == null:
+		return
+	var missing: Array = police.missing_docs()
+	var doc_names := {"license": "رخصة قيادة", "car_license": "رخصة عربية", "insurance": "تأمين", "id": "بطاقة قومية سارية"}
+	var miss_txt := ""
+	if missing.is_empty():
+		miss_txt = "الأوراق كلها معاك."
+	else:
+		var parts := []
+		for m in missing:
+			parts.append(str(doc_names[m]))
+		miss_txt = "ناقصك: " + "، ".join(parts)
+	police_title.text = "كمين شرطة — العسكري بيقول: «الأوراق لو سمحت.»\n" + miss_txt
+	var opts: Array = police.checkpoint_options()
+	for i in police_buttons.size():
+		var o: Dictionary = opts[i]
+		var txt: String = str(o["label"])
+		if str(o["id"]) == "bribe":
+			txt += "  (%s ج.م)" % ar_num(str(int(o["cost"])))
+		elif str(o["id"]) == "show" and int(o["cost"]) > 0:
+			txt += "  (غرامة %s ج.م)" % ar_num(str(int(o["cost"])))
+		if not bool(o["ok"]):
+			txt += "  — مش متاح"
+		police_buttons[i].text = txt
+		police_buttons[i].disabled = false
+
+func _police_choice(id: String) -> void:
+	if police == null:
+		return
+	var r: Dictionary = police.resolve(id, _police_witness())
+	var fine: int = int(r["fine"])
+	var pocket: int = int(r["pocket"])
+	if fine > 0:
+		stats["money"] = maxi(0, int(stats["money"]) - fine)
+	if pocket > 0:
+		stats["money"] = maxi(0, int(stats["money"]) - pocket)
+	var msg: String = str(r["text"])
+	police.cash_on_hand = int(stats["money"])
+	if police.level >= 5:
+		_police_close()
+		_start_prison()
+		return
+	if police.level >= 4:
+		var a: Dictionary = police.arrest()
+		stats["money"] = maxi(0, int(stats["money"]) - int(a["pocket_taken"]))
+		clock_min += float(a["hours"]) * 60.0
+		_police_close()
+		_go_to("home")
+		_show_toast(str(a["text"]), 5.0)
+		_save()
+		return
+	_police_close()
+	_show_toast(msg, 4.0)
+	_save()
+
+func _police_close() -> void:
+	police_open = false
+	controls_locked = false
+	_stop_t = 0.0
+	_police_cool = 14.0
+	if police_panel:
+		police_panel.visible = false
+
+
+# ============ البقالة ============
+var spent_today := 0
+var salary_day := 0
+
+# ============ القهوة ============
+# ============ الجامع ============
+# ============ السجل المدني ============
+func _build_civil() -> void:
+	world = Node3D.new()
+	world.name = "Civil"
+	add_child(world)
+	var W := 10.0
+	var D := 8.0
+	var H := 3.4
+	var wall := Color("#e9e6d8")
+	var terrazo := _texmat(preload("res://assets/textures/Tiles139_Color_512.jpg"), Color("#efe9db"), 9.0, 0.40)
+	boxm(world, Vector3(0, -0.1, 0), Vector3(W * 2, 0.2, D * 2), terrazo)
+	box(world, Vector3(0, H + 0.1, 0), Vector3(W * 2, 0.2, D * 2), Color("#f4f1e6"), false)
+	box(world, Vector3(0, H / 2, -D), Vector3(W * 2, H, 0.2), wall)
+	box(world, Vector3(-W, H / 2, 0), Vector3(0.2, H, D * 2), wall)
+	box(world, Vector3(W, H / 2, 0), Vector3(0.2, H, D * 2), wall)
+	box(world, Vector3(-6.5, H / 2, D), Vector3(7.0, H, 0.2), wall)
+	box(world, Vector3(6.5, H / 2, D), Vector3(7.0, H, 0.2), wall)
+	box(world, Vector3(0, 3.1, D), Vector3(4.0, 1.0, 0.2), wall, false)
+	# شبابيك الخدمة
+	box(world, Vector3(0, 0.62, -6.6), Vector3(16.0, 1.24, 0.9), Color("#8a8272"))
+	box(world, Vector3(0, 1.30, -6.6), Vector3(16.2, 0.10, 1.05), Color("#cdc6b4"), false)
+	for i in 3:
+		var wx := -4.6 + i * 4.6
+		box(world, Vector3(wx, 2.05, -6.55), Vector3(2.6, 1.4, 0.12), Color("#9fb6bf"), false)
+		box(world, Vector3(wx, 2.05, -6.48), Vector3(2.7, 0.10, 0.16), Color("#6f6a5e"), false)
+		box(world, Vector3(wx, 1.62, -6.35), Vector3(1.2, 0.16, 0.30), Color("#d8d2c0"), false)
+		# موظف ورا الشباك
+		if _build_rigged("res://assets/people/woman_formal.glb", Vector3(wx, 0.0, -7.2), 0.0, 1.62, "Idle") == null:
+			_build_npc("crowd%d" % (i + 2), Vector3(wx, 0.0, -7.2), 0.0)
+	# إضاءة الصالة
+	for lz3 in [-4.0, 1.6]:
+		var lamp := OmniLight3D.new()
+		lamp.position = Vector3(0, 2.55, lz3)
+		lamp.light_energy = 0.75
+		lamp.omni_range = 14.0
+		lamp.light_color = Color("#fff3dc")
+		world.add_child(lamp)
+	# حبل الطابور
+	for i in 5:
+		box(world, Vector3(-6.4 + i * 3.2, 0.55, -3.6), Vector3(0.10, 1.1, 0.10), Color("#6f6a5e"), false)
+	box(world, Vector3(0, 0.95, -3.6), Vector3(12.6, 0.05, 0.05), Color("#8f2a24"), false)
+	# زحمة الناس: واقفين في الطابور ومتكدسين على الشبابيك
+	var crowd := [
+		[-5.6, -3.0, 0.2], [-4.2, -3.1, 0.1], [-2.6, -2.9, -0.2], [-1.0, -3.0, 0.3],
+		[0.6, -3.2, 0.0], [2.2, -2.9, 0.25], [3.8, -3.1, -0.15], [5.4, -3.0, 0.1],
+		[-3.4, -4.6, 0.15], [-0.2, -4.8, -0.1], [3.0, -4.7, 0.2], [6.2, -4.5, 0.0],
+	]
+	var models := ["res://assets/people/casual_2.glb", "res://assets/people/casual_2.glb", "res://assets/people/casual_2.glb", "res://assets/people/casual_2.glb"]
+	var tints := [Color("#ffffff"), Color("#c8d2e0"), Color("#e2d8c4"), Color("#b9c4b2"), Color("#d9d2dc"), Color("#cfc6b4"), Color("#ffffff"), Color("#c2ccd8"), Color("#e6ddcf"), Color("#b6bfc6"), Color("#d2c8bc"), Color("#cbd6c2")]
+	var facings := [3.14, 3.30, 2.95, 3.45, 3.05, 2.80, 3.35, 3.10, 3.50, 2.90, 3.25, 3.00]
+	for ci in crowd.size():
+		var c: Array = crowd[ci]
+		var who := _build_rigged("res://assets/people/casual_2.glb", Vector3(float(c[0]), 0.0, float(c[1])), float(facings[ci % facings.size()]), 1.58 + 0.09 * float(ci % 4), "Idle_Neutral", tints[ci % tints.size()])
+		if who == null:
+			_build_npc("crowd%d" % (ci % 5), Vector3(float(c[0]), 0.0, float(c[1])), float(facings[ci % facings.size()]))
+	# ستات واقفة في الصالة (لبس محتشم)
+	_build_rigged("res://assets/people/woman_casual.glb", Vector3(-8.6, 0.0, -2.6), 2.6, 1.60, "Idle")
+	_build_rigged("res://assets/people/woman_formal.glb", Vector3(8.6, 0.0, -2.2), 3.5, 1.62, "Idle")
+	# كراسي بلاستيك في الصالة + شاشة أرقام
+	for side in [-1.0, 1.0]:
+		for col in 2:
+			for row in 3:
+				var cx: float = float(side) * (8.55 + float(col) * 0.62)
+				var cz: float = 0.6 + float(row) * 1.02
+				var cc := Color("#b8412f") if (col + row) % 2 == 0 else Color("#2f5f8a")
+				box(world, Vector3(cx, 0.40, cz), Vector3(0.34, 0.05, 0.34), cc, false)
+				box(world, Vector3(cx, 0.60, cz + 0.17), Vector3(0.34, 0.34, 0.05), cc, false)
+				for lx in [-0.11, 0.11]:
+					for lz in [-0.11, 0.11]:
+						box(world, Vector3(cx + lx, 0.19, cz + lz), Vector3(0.04, 0.38, 0.04), Color("#8f8a7e"), false)
+	for nz in [-3.0, 0.6, 3.6]:
+		box(world, Vector3(0, H - 0.12, nz), Vector3(9.0, 0.08, 0.22), Color("#f2f4e8"), false, true)
+	box(world, Vector3(2.4, 2.55, -6.9), Vector3(2.4, 0.7, 0.10), Color("#1f2a30"), false)
+	var disp := Label3D.new()
+	disp.text = "٢٤٧"
+	disp.font = font_b
+	disp.font_size = 150
+	disp.pixel_size = 0.006
+	disp.width = 0
+	disp.modulate = Color("#7dffa0")
+	disp.position = Vector3(2.4, 2.55, -6.82)
+	world.add_child(disp)
+	# ورق وطوابع وأباجورة على الكونتر
+	for i in 7:
+		box(world, Vector3(-6.0 + i * 1.9, 1.38, -6.5), Vector3(0.42, 0.05, 0.30), Color("#f4f1e4"), false)
+	box(world, Vector3(4.0, 1.52, -6.5), Vector3(0.30, 0.26, 0.22), Color("#2f3338"), false)
+	box(world, Vector3(4.0, 1.74, -6.5), Vector3(0.12, 0.18, 0.12), Color("#c9c2b0"), false)
+	# لافتات الصالة ولوحة إعلانات
+	for sx2 in [-5.2, 0.0, 5.2]:
+		box(world, Vector3(sx2, 2.99, -7.90), Vector3(2.6, 0.52, 0.08), Color("#2f5346"), false)
+	box(world, Vector3(-7.6, 1.9, -6.85), Vector3(1.8, 1.2, 0.06), Color("#cfc6b0"), false)
+	for ni in 3:
+		box(world, Vector3(-7.6, 2.15 - ni * 0.34, -6.80), Vector3(1.3, 0.22, 0.02), Color("#f2eee2"), false)
+	var sg1 := Label3D.new()
+	sg1.text = "سجل مدني"
+	sg1.font = font_b
+	sg1.font_size = 80
+	sg1.pixel_size = 0.006
+	sg1.width = 0
+	sg1.modulate = Color("#f4ecd8")
+	sg1.position = Vector3(-5.2, 2.99, -7.84)
+	world.add_child(sg1)
+	var sg2 := Label3D.new()
+	sg2.text = "أحوال مدنية"
+	sg2.font = font_b
+	sg2.font_size = 70
+	sg2.pixel_size = 0.006
+	sg2.width = 0
+	sg2.modulate = Color("#f4ecd8")
+	sg2.position = Vector3(0.0, 2.99, -7.84)
+	world.add_child(sg2)
+	var sg3 := Label3D.new()
+	sg3.text = "شباك ٣ — بطاقات"
+	sg3.font = font_b
+	sg3.font_size = 62
+	sg3.pixel_size = 0.006
+	sg3.width = 0
+	sg3.modulate = Color("#f4ecd8")
+	sg3.position = Vector3(5.2, 2.99, -7.84)
+	world.add_child(sg3)
+	# ماكينة تذاكر ولافتة تعليمات
+	box(world, Vector3(-8.6, 0.9, 1.2), Vector3(0.8, 1.8, 0.6), Color("#4a5560"))
+	box(world, Vector3(-8.6, 1.62, 1.2), Vector3(0.62, 0.36, 0.06), Color("#9fd0b0"), false)
+	box(world, Vector3(-8.9, 2.4, -2.0), Vector3(0.08, 1.2, 2.4), Color("#f2ecdd"), false)
+	# كراسي انتظار على اليمين
+	for i in 3:
+		box(world, Vector3(7.4, 0.45, -1.0 + i * 1.4), Vector3(1.6, 0.08, 0.42), Color("#5c6470"), false)
+		box(world, Vector3(7.4, 0.75, -1.0 + i * 1.4), Vector3(1.6, 0.5, 0.08), Color("#5c6470"), false)
+	box(world, Vector3(0, H - 0.35, 0), Vector3(1.6, 0.10, 0.6), Color("#cfc9b8"), false, true)
+
+func _build_mosque() -> void:
+	world = Node3D.new()
+	world.name = "Mosque"
+	add_child(world)
+	var W := 9.0
+	var D := 9.0
+	var H := 4.6
+	var wall := Color("#efe8d6")
+	box(world, Vector3(0, -0.1, 0), Vector3(W * 2, 0.2, D * 2), Color("#8d7f63"))
+	box(world, Vector3(0, 0.02, 0.6), Vector3(W * 2 - 1.0, 0.04, D * 2 - 3.0), Color("#6d2f33"), false)
+	for i in 9:
+		box(world, Vector3(0, 0.05, -2.6 + i * 0.9), Vector3(W * 2 - 1.2, 0.01, 0.06), Color("#b9905a"), false)
+	box(world, Vector3(0, H + 0.1, 0), Vector3(W * 2, 0.2, D * 2), Color("#f4eeda"), false)
+	box(world, Vector3(0, H / 2, -D), Vector3(W * 2, H, 0.2), wall)
+	box(world, Vector3(-W, H / 2, 0), Vector3(0.2, H, D * 2), wall)
+	box(world, Vector3(W, H / 2, 0), Vector3(0.2, H, D * 2), wall)
+	box(world, Vector3(-6.0, H / 2, D), Vector3(6.0, H, 0.2), wall)
+	box(world, Vector3(6.0, H / 2, D), Vector3(6.0, H, 0.2), wall)
+	box(world, Vector3(0, 3.7, D), Vector3(6.0, 1.8, 0.2), wall, false)
+	# المحراب
+	box(world, Vector3(0, 1.5, -D + 0.30), Vector3(2.2, 3.0, 0.55), Color("#3f6b58"), false)
+	box(world, Vector3(0, 1.5, -D + 0.50), Vector3(1.7, 2.6, 0.30), Color("#2f5346"), false)
+	box(world, Vector3(0, 2.95, -D + 0.42), Vector3(2.6, 0.18, 0.5), Color("#c9b27a"), false)
+	# المنبر
+	for i in 4:
+		box(world, Vector3(3.2, 0.22 + i * 0.34, -D + 0.9 + i * 0.42), Vector3(1.3, 0.34, 0.42), Color("#6b4a33"), false)
+	box(world, Vector3(3.2, 1.72, -D + 2.4), Vector3(1.4, 0.5, 0.5), Color("#7a5533"), false)
+	# أعمدة ونجف
+	for px in [-4.6, 4.6]:
+		for pz in [-3.6, 1.6]:
+			box(world, Vector3(px, H / 2, pz), Vector3(0.36, H, 0.36), Color("#e0d7c0"), false)
+	box(world, Vector3(0, H - 0.5, -1.0), Vector3(1.2, 0.18, 1.2), Color("#c9b27a"), true, true)
+	box(world, Vector3(0, H - 0.75, -1.0), Vector3(0.12, 0.5, 0.12), Color("#8a8577"), false)
+	# رف الجزمة عند الباب
+	box(world, Vector3(-6.4, 0.5, 7.4), Vector3(2.6, 0.1, 0.9), Color("#7a5533"), false)
+	box(world, Vector3(-6.4, 0.22, 7.4), Vector3(0.12, 0.5, 0.8), Color("#5c3f28"), false)
+	for i in 5:
+		box(world, Vector3(-7.4 + i * 0.5, 0.60, 7.4), Vector3(0.26, 0.10, 0.42), Color("#3a3630") if i % 2 == 0 else Color("#6b5a44"), false)
+	# سجادة وبساط صغير جانب
+	box(world, Vector3(-4.8, 0.045, 2.6), Vector3(2.4, 0.02, 3.4), Color("#7a3a3a"), false)
+
+func _build_cafe() -> void:
+	world = Node3D.new()
+	world.name = "Cafe"
+	add_child(world)
+	var W := 8.0
+	var D := 6.0
+	var H := 3.3
+	var wall := Color("#e6dcc6")
+	var wood := Color("#7a5533")
+	var dark := Color("#4a3a2a")
+	box(world, Vector3(0, -0.1, 0), Vector3(W * 2, 0.2, D * 2), Color("#b9a98d"))
+	box(world, Vector3(0, H + 0.1, 0), Vector3(W * 2, 0.2, D * 2), Color("#f2ecdd"), false)
+	box(world, Vector3(0, H / 2, -D), Vector3(W * 2, H, 0.2), wall)
+	box(world, Vector3(-W, H / 2, 0), Vector3(0.2, H, D * 2), wall)
+	box(world, Vector3(W, H / 2, 0), Vector3(0.2, H, D * 2), wall)
+	box(world, Vector3(-5.0, H / 2, D), Vector3(6.0, H, 0.2), wall)
+	box(world, Vector3(5.0, H / 2, D), Vector3(6.0, H, 0.2), wall)
+	box(world, Vector3(0, 2.9, D), Vector3(2.0, 0.8, 0.2), wall, false)
+	# كاشير وركنة الشاي
+	box(world, Vector3(0, 0.55, -4.6), Vector3(6.4, 1.1, 0.9), wood)
+	box(world, Vector3(0, 1.13, -4.6), Vector3(6.6, 0.08, 1.0), Color("#d9cfb8"), false)
+	box(world, Vector3(-1.7, 1.42, -4.75), Vector3(0.75, 0.55, 0.55), Color("#8f959b"), false)
+	box(world, Vector3(-1.7, 1.70, -4.75), Vector3(0.6, 0.08, 0.42), Color("#c3c8cc"), false)
+	for i in 5:
+		box(world, Vector3(0.4 + i * 0.42, 1.28, -4.72), Vector3(0.16, 0.22, 0.16), Color("#efe9da"), false)
+	# رفوف الكوبايات على الحيطة
+	for r in 2:
+		box(world, Vector3(2.6, 1.9 + r * 0.55, -5.85), Vector3(2.6, 0.06, 0.28), Color("#8d6a44"), false)
+		for i in 6:
+			box(world, Vector3(1.6 + i * 0.40, 2.02 + r * 0.55, -5.85), Vector3(0.13, 0.17, 0.13), Color("#e7e0cf"), false)
+	# طرابيزات وقعدات
+	for tz in [-1.4, 1.6]:
+		for tx in [-4.4, -1.4, 1.6, 4.4]:
+			box(world, Vector3(tx, 0.74, tz), Vector3(1.0, 0.08, 1.0), Color("#9a7448"), false)
+			box(world, Vector3(tx, 0.37, tz), Vector3(0.12, 0.74, 0.12), dark, false)
+			for side in [-1.0, 1.0]:
+				box(world, Vector3(tx + side * 0.78, 0.45, tz), Vector3(0.44, 0.06, 0.44), Color("#6b5a3f"), false)
+				box(world, Vector3(tx + side * 0.96, 0.66, tz), Vector3(0.06, 0.44, 0.44), Color("#6b5a3f"), false)
+	# تليفزيون وشيشة
+	box(world, Vector3(-W + 0.16, 2.0, 1.2), Vector3(0.1, 1.1, 1.8), Color("#2b2f33"), false)
+	box(world, Vector3(-W + 0.24, 2.0, 1.2), Vector3(0.04, 0.95, 1.6), Color("#7fa9b8"), false)
+	for sx in [-2.9, 2.9]:
+		box(world, Vector3(sx, 0.14, -0.4), Vector3(0.42, 0.28, 0.42), Color("#8a6a3c"), false)
+		box(world, Vector3(sx, 0.62, -0.4), Vector3(0.10, 0.75, 0.10), Color("#5c5347"), false)
+		box(world, Vector3(sx, 1.02, -0.4), Vector3(0.26, 0.16, 0.26), Color("#3c3a34"), false)
+	_build_npc("owner", Vector3(0.2, 0.0, -5.2), 0.0)
+
+# ============ الورشة ============
+func _build_garage() -> void:
+	world = Node3D.new()
+	world.name = "Garage"
+	add_child(world)
+	var W := 10.0
+	var D := 8.0
+	var H := 4.2
+	var wall := Color("#9c9a92")
+	box(world, Vector3(0, -0.1, 0), Vector3(W * 2, 0.2, D * 2), Color("#7f7d76"))
+	box(world, Vector3(0, H + 0.1, 0), Vector3(W * 2, 0.2, D * 2), Color("#8d8b84"), false)
+	box(world, Vector3(0, H / 2, -D), Vector3(W * 2, H, 0.2), wall)
+	box(world, Vector3(-W, H / 2, 0), Vector3(0.2, H, D * 2), wall)
+	box(world, Vector3(W, H / 2, 0), Vector3(0.2, H, D * 2), wall)
+	box(world, Vector3(-6.5, H / 2, D), Vector3(7.0, H, 0.2), wall)
+	box(world, Vector3(6.5, H / 2, D), Vector3(7.0, H, 0.2), wall)
+	box(world, Vector3(0, 3.6, D), Vector3(6.0, 1.2, 0.2), Color("#6f7470"), false)
+	# رافعة
+	box(world, Vector3(0, 0.16, 0.6), Vector3(3.4, 0.16, 1.9), Color("#4c5157"), false)
+	box(world, Vector3(0, 0.34, 0.6), Vector3(3.1, 0.08, 1.7), Color("#6d737a"), false)
+	for sx in [-1.5, 1.5]:
+		box(world, Vector3(sx, 1.2, 0.6), Vector3(0.22, 2.0, 0.22), Color("#3d4247"), false)
+		box(world, Vector3(sx, 2.1, 0.6), Vector3(0.44, 0.14, 0.44), Color("#2f3338"), false)
+	# حيطة العِدة
+	box(world, Vector3(0, 2.2, -D + 0.14), Vector3(6.0, 2.0, 0.08), Color("#6b6a63"), false)
+	for i in 7:
+		box(world, Vector3(-2.4 + i * 0.8, 2.6, -D + 0.20), Vector3(0.08, 0.9, 0.08), Color("#b9bdc2"), false)
+		box(world, Vector3(-2.4 + i * 0.8, 2.15, -D + 0.20), Vector3(0.24, 0.12, 0.08), Color("#8f9398"), false)
+	# بنش شغل وبراميل
+	box(world, Vector3(-6.6, 0.45, -3.2), Vector3(3.2, 0.12, 1.2), Color("#6a4f34"), false)
+	box(world, Vector3(-6.6, 0.22, -3.2), Vector3(0.2, 0.45, 1.0), Color("#4a3a2a"), false)
+	box(world, Vector3(-7.4, 0.62, -3.2), Vector3(0.5, 0.22, 0.5), Color("#3f4b58"), false)
+	for k in 4:
+		box(world, Vector3(6.4, 0.20 + k * 0.30, -4.4), Vector3(0.66, 0.28, 0.66), Color("#26282a"), false)
+	for k in 3:
+		box(world, Vector3(8.2, 0.45, -1.0 - k * 0.9), Vector3(0.58, 0.9, 0.58), Color("#8a5a2a") if k % 2 == 0 else Color("#3f4b58"), false)
+	box(world, Vector3(-8.4, 2.4, 3.0), Vector3(0.9, 0.6, 0.6), Color("#b8412f"), false)
+	# عربية على الرافعة
+	var work_car := _make_car_mesh("128")
+	work_car.position = Vector3(0, 0.40, 0.6)
+	work_car.rotation.y = PI * 0.5
+	world.add_child(work_car)
+	# بقع زيت وأرضية مبلولة
+	for spot in [[-3.4, 0.02, 2.4, 1.6], [3.8, 0.02, -1.6, 1.2], [-1.2, 0.02, -3.4, 0.9]]:
+		box(world, Vector3(spot[0], spot[1], spot[2]), Vector3(spot[3], 0.02, spot[3] * 0.7), Color("#3a3a36"), false)
+	# رف قطع غيار على الحيطة اليمين
+	box(world, Vector3(W - 0.35, 1.2, -1.0), Vector3(0.5, 2.0, 3.2), Color("#5c5a53"), false)
+	for r in 3:
+		box(world, Vector3(W - 0.55, 0.6 + r * 0.65, -1.0), Vector3(0.55, 0.06, 3.0), Color("#7a7870"), false)
+		for i in 4:
+			box(world, Vector3(W - 0.55, 0.78 + r * 0.65, -2.1 + i * 0.72), Vector3(0.34, 0.26, 0.34), Color("#6b7078") if (i + r) % 2 == 0 else Color("#8a5a2a"), false)
+	_build_npc("owner", Vector3(-6.0, 0.0, -2.6), 1.2)
+
+func _build_shop() -> void:
+	world = Node3D.new()
+	world.name = "Shop"
+	add_child(world)
+	var W := 5.5
+	var D := 4.0
+	var H := 3.2
+	var wall := Color("#e1dcd1")
+	var floor_mat := _street_surface(_tile_tex(Color("#a7a296"), Color("#8f8a7f")), 0.42, 0.72)
+	boxm(world, Vector3(0, -0.1, 0), Vector3(W * 2, 0.2, D * 2), floor_mat)
+	box(world, Vector3(0, H + 0.1, 0), Vector3(W * 2, 0.2, D * 2), wall, false)
+	box(world, Vector3(0, H / 2, -D), Vector3(W * 2, H, 0.2), wall)
+	box(world, Vector3(-W, H / 2, 0), Vector3(0.2, H, D * 2), wall)
+	box(world, Vector3(W, H / 2, 0), Vector3(0.2, H, D * 2), wall)
+	box(world, Vector3(-3.0, H / 2, D), Vector3(5.0, H, 0.2), wall)
+	box(world, Vector3(3.0, H / 2, D), Vector3(5.0, H, 0.2), wall)
+	box(world, Vector3(0, 2.85, D), Vector3(1.6, 0.7, 0.2), wall, false)
+	box(world, Vector3(0, 1.1, D - 0.06), Vector3(1.5, 2.2, 0.1), Color("#687e7f"), false)
+	var band := Color("#557770")
+	box(world, Vector3(0, 2.49, -D + 0.12), Vector3(W * 2, 0.27, 0.045), band, false)
+	for x in [-W + 0.12, W - 0.12]:
+		box(world, Vector3(x, 2.49, 0), Vector3(0.045, 0.27, D * 2 - 0.2), band, false)
+	for z in [-1.65, 1.15]:
+		box(world, Vector3(0, H - 0.055, z), Vector3(2.25, 0.06, 0.23), Color("#6c7373"), false)
+		var diffuser := box(world, Vector3(0, H - 0.089, z), Vector3(2.16, 0.025, 0.16), Color("#e7e0cc"), false, true)
+		diffuser.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Downward spot instead of an omni: an omni blew a white hotspot across the ceiling.
+	var light := SpotLight3D.new()
+	light.position = Vector3(0, 3.02, 0.15)
+	light.rotation.x = -PI * 0.5
+	light.light_color = Color("#fff6e6")
+	light.light_energy = 2.7
+	light.light_specular = 0.03
+	light.spot_range = 8.5
+	light.spot_angle = 80.0
+	light.spot_angle_attenuation = 0.9
+	light.shadow_enabled = false
+	world.add_child(light)
+	# Low fill so the walls and ceiling do not go flat grey under the spot.
+	var fill := OmniLight3D.new()
+	fill.position = Vector3(0, 1.72, 0.55)
+	fill.light_color = Color("#fff3e0")
+	fill.light_energy = 0.5
+	fill.light_specular = 0.0
+	fill.omni_range = 6.5
+	fill.shadow_enabled = false
+	world.add_child(fill)
+
+	var goods := SurfaceTool.new()
+	goods.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_shop_shelf(Vector3(-3.4, 0, -1.6), "أرز ومكرونة", 0, goods)
+	_shop_shelf(Vector3(-1.1, 0, -1.6), "معلبات", 1, goods)
+	_shop_shelf(Vector3(1.2, 0, -1.6), "بسكويت", 2, goods)
+	# ظل تلامس ناعم تحت الأرفف وعلى حواف الحيطة
+	for sx in [-3.4, -1.1, 1.2]:
+		_contact(Vector3(sx, 0.012, -1.28), Vector2(2.2, 0.7), 0.22)
+	_contact(Vector3(0, 0.012, -D + 0.3), Vector2(W * 2.0, 0.5), 0.2)
+	_contact(Vector3(-W + 0.3, 0.012, 0), Vector2(0.5, D * 2.0), 0.2)
+	_contact(Vector3(W - 0.3, 0.012, 0), Vector2(0.5, D * 2.0), 0.2)
+	_contact(Vector3(4.40, 0.012, -2.1), Vector2(1.9, 0.8), 0.22)
+
+	var trim := Color("#4b676d")
+	var inner := Color("#8fa9ae")
+	box(world, Vector3(4.40, 1.13, -2.88), Vector3(1.61, 2.26, 0.28), inner)
+	for x in [3.62, 5.18]:
+		box(world, Vector3(x, 1.13, -2.48), Vector3(0.10, 2.26, 0.61), trim, false)
+	for y in [0.15, 0.72, 1.27, 1.82, 2.20]:
+		box(world, Vector3(4.40, y, -2.44), Vector3(1.54, 0.055, 0.58), trim, false)
+	_shop_sign(Vector3(4.40, 2.37, -2.25), "مياه", 0.90)
+	var cooler := OmniLight3D.new()
+	cooler.position = Vector3(4.40, 1.95, -2.05)
+	cooler.light_color = Color("#eaf4ff")
+	cooler.light_energy = 1.25
+	cooler.light_specular = 0.0
+	cooler.omni_range = 3.6
+	cooler.shadow_enabled = false
+	world.add_child(cooler)
+	for row in 3:
+		for col in 5:
+			_shop_bottle(goods, Vector3(3.92 + col * 0.24, 0.18 + row * 0.55, -2.29), col % 2 == 0)
+	_batch_commit(goods)
+
+	# الكاونتر: بلوكس ملوّنة بدل موديل الـglb — الموديل كان بيطلع كتلة سودة كبيرة بالليل
+	box(world, Vector3(3.55, 0.50, 2.7), Vector3(2.6, 1.00, .90), band)
+	box(world, Vector3(3.55, 0.09, 2.7), Vector3(2.64, 0.18, 0.94), Color("#3f565d"))
+	box(world, Vector3(3.55, 0.66, 2.25), Vector3(2.50, 0.09, 0.03), Color("#7f9a94"), false)
+	box(world, Vector3(3.55, 0.34, 2.25), Vector3(2.50, 0.09, 0.03), Color("#7f9a94"), false)
+	for px in [-1.15, -0.38, 0.38, 1.15]:
+		box(world, Vector3(3.55 + px, 0.50, 2.245), Vector3(0.05, 0.64, 0.02), Color("#496A6E"), false)
+	box(world, Vector3(3.55, 1.03, 2.7), Vector3(2.72, 0.08, 1.0), Color("#cfb98e"), false)
+	# الكاشير (الماكينة) على طرف الكاونتر مش في نص النظر — كانت بتسد الشاشة كلها
+	box(world, Vector3(2.62, 1.14, 2.72), Vector3(0.40, 0.15, 0.28), Color("#5d7078"), false)
+	box(world, Vector3(2.62, 1.30, 2.80), Vector3(0.44, 0.26, 0.07), Color("#6c8088"), false)
+	box(world, Vector3(2.62, 1.31, 2.755), Vector3(0.35, 0.19, 0.014), Color("#a9cfd2"), false)
+	box(world, Vector3(2.62, 1.16, 2.575), Vector3(0.34, 0.09, 0.02), Color("#c9d3cf"), false)
+	# لمبة فوق الكاشير: من غيرها الصندوق والرف بيبقوا كتلة سودة بالليل
+	box(world, Vector3(3.55, H - 0.055, 2.62), Vector3(1.9, 0.06, 0.2), Color("#6c7373"), false)
+	var cdiff := box(world, Vector3(3.55, H - 0.089, 2.62), Vector3(1.8, 0.025, 0.14), Color("#fff3d6"), false, true)
+	cdiff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var counter_light := OmniLight3D.new()
+	counter_light.position = Vector3(3.55, H - 0.38, 2.55)
+	counter_light.light_color = Color("#fff3d6")
+	counter_light.light_energy = 1.05
+	counter_light.light_specular = 0.02
+	counter_light.omni_range = 5.2
+	counter_light.shadow_enabled = false
+	world.add_child(counter_light)
+	_shop_sign(Vector3(3.55, 2.10, 3.88), "الكاشير", 1.22, -1.0)
+	# الكاشير: راجل واقف ورا الكاونتر، بيبص للزبون
+	var clerk := SurfaceTool.new()
+	clerk.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_det_cashier(clerk, 3.35, 1.95, 1.0)
+	_batch_commit(clerk)
+	# سلة الزبالة كانت بتطلع كتلة سودة على الأرض — فتحنا لونها وحطينا حرف بلاستيك فاتح
+	box(world, Vector3(-4.40, 0.31, 2.92), Vector3(0.66, 0.62, 0.62), Color("#7b9096"))
+	box(world, Vector3(-4.40, 0.645, 2.92), Vector3(0.72, 0.07, 0.70), Color("#a8bcbf"), false)
+	box(world, Vector3(-4.40, 0.52, 2.92), Vector3(0.68, 0.06, 0.66), Color("#5d757c"), false)
+	_plant(Vector3(-4.82, 0, -2.98), 1.55)
+
+func _shop_sign(pos: Vector3, text: String, width: float, side := 1.0) -> void:
+	box(world, pos, Vector3(width, 0.24, 0.055), Color("#3e5e59"), false)
+	var label := Label3D.new()
+	label.text = text
+	label.font = font_b
+	label.font_size = 68
+	label.pixel_size = 0.0028
+	label.width = 0
+	label.double_sided = false
+	label.rotation.y = 0.0 if side > 0 else PI
+	label.position = pos + Vector3(0, 0.007, side * 0.035)
+	label.modulate = Color("#faf1dc")
+	world.add_child(label)
+
+func _shop_shelf(pos: Vector3, category: String, kind: int, goods: SurfaceTool) -> void:
+	var metal := Color("#5d6662")
+	var wood := _texmat(_wood_tex(Color("#987552"), 0.55), Color.WHITE, 1.9, 0.96)
+	box(world, pos + Vector3(0, 1.02, -0.24), Vector3(1.82, 2.04, 0.15), Color("#7d7668"))
+	for x in [-0.89, 0.89]:
+		box(world, pos + Vector3(x, 1.04, 0.01), Vector3(0.075, 2.08, 0.61), metal)
+	_shop_sign(pos + Vector3(0, 2.19, 0.32), category, 1.82)
+	var tones := [Color("#b7583e"), Color("#597e63"), Color("#c19b4d"), Color("#597d91")]
+	for row in 4:
+		var sy := 0.22 + 0.46 * row
+		boxm(world, pos + Vector3(0, sy, 0.015), Vector3(1.72, 0.045, 0.56), wood, false)
+		box(world, pos + Vector3(0, sy - 0.008, 0.30), Vector3(1.72, 0.052, 0.03), metal, false)
+		for col in 5:
+			var product := pos + Vector3(-0.66 + col * 0.33, sy + 0.023, 0.16)
+			var tone: Color = tones[(row + col + kind) % tones.size()]
+			var pick := (row * 5 + col + kind * 3) % 4
+			if kind == 1:
+				if pick < 2:
+					_shop_jar(goods, product, tone)
+				else:
+					_shop_can(goods, product, tone)
+			elif kind == 2:
+				_shop_carton(goods, product, tone, true)
+			elif pick < 2:
+				_shop_bag(goods, product, tone)
+			else:
+				_shop_carton(goods, product, tone, false)
+
+# ============ منتجات البقالة ============
+# Every product type is one merged mesh sharing one printed atlas, so the whole
+# shop floor of goods costs five draw calls.
+var _shop_atlas: ImageTexture = null
+var UV_CARTON := Rect2(0.0, 0.0, 0.5, 0.4)
+var UV_JAR := Rect2(0.5, 0.0, 0.5, 0.4)
+var UV_BAG := Rect2(0.0, 0.4, 0.5, 0.4)
+var UV_BOTTLE := Rect2(0.5, 0.4, 0.5, 0.4)
+var UV_METAL := Rect2(0.0, 0.8, 0.5, 0.2)
+var UV_GLASS := Rect2(0.5, 0.8, 0.5, 0.2)
+
+func _shop_atlas_tex() -> ImageTexture:
+	if _shop_atlas != null:
+		return _shop_atlas
+	var img := Image.create(512, 640, false, Image.FORMAT_RGB8)
+	img.fill(Color("#c9c3b4"))
+	# كرتونة: كرتون كرافت مطبوع
+	img.fill_rect(Rect2i(0, 0, 256, 256), Color("#c8a97c"))
+	img.fill_rect(Rect2i(0, 0, 256, 12), Color("#a98a5f"))
+	img.fill_rect(Rect2i(14, 34, 228, 116), Color("#f2ead6"))
+	for i in 5:
+		img.fill_rect(Rect2i(26, 48 + i * 19, 190 - i * 26, 7), Color("#6f5539"))
+	img.fill_rect(Rect2i(14, 166, 228, 30), Color("#8d4a33"))
+	img.fill_rect(Rect2i(14, 206, 110, 18), Color("#6f5539"))
+	img.fill_rect(Rect2i(150, 204, 92, 22), Color("#7c8f5a"))
+	# برطمان: لافتة كريمي بشريط أحمر
+	img.fill_rect(Rect2i(256, 0, 256, 256), Color("#efe7d4"))
+	img.fill_rect(Rect2i(268, 26, 232, 40), Color("#9c3f30"))
+	img.fill_rect(Rect2i(276, 82, 216, 60), Color("#fbf6ea"))
+	for i in 3:
+		img.fill_rect(Rect2i(288, 94 + i * 16, 180 - i * 30, 6), Color("#6b5a45"))
+	img.fill_rect(Rect2i(268, 156, 232, 8), Color("#b99a6c"))
+	img.fill_rect(Rect2i(268, 176, 140, 46), Color("#d9c9a6"))
+	# كيس: بلاستيك فاتح ببلوك مطبوع
+	img.fill_rect(Rect2i(0, 256, 256, 256), Color("#dfe4e6"))
+	img.fill_rect(Rect2i(0, 256, 256, 26), Color("#b9c3c7"))
+	img.fill_rect(Rect2i(30, 306, 196, 86), Color("#fbf8f0"))
+	for i in 3:
+		img.fill_rect(Rect2i(44, 322 + i * 22, 168 - i * 40, 8), Color("#4a5a63"))
+	img.fill_rect(Rect2i(30, 410, 196, 22), Color("#8fa4ad"))
+	img.fill_rect(Rect2i(0, 486, 256, 26), Color("#b9c3c7"))
+	# زجاجة مياه: لافتة بيضا وشريط أزرق
+	img.fill_rect(Rect2i(256, 256, 256, 256), Color("#eef4f6"))
+	img.fill_rect(Rect2i(256, 256, 256, 40), Color("#3f7fa6"))
+	img.fill_rect(Rect2i(272, 316, 224, 70), Color("#ffffff"))
+	for i in 3:
+		img.fill_rect(Rect2i(286, 330 + i * 18, 196 - i * 34, 7), Color("#5c7a86"))
+	img.fill_rect(Rect2i(272, 402, 224, 14), Color("#8fb9cf"))
+	img.fill_rect(Rect2i(256, 470, 256, 42), Color("#d5e4ea"))
+	# معدن: غطا وألمنيوم
+	img.fill_rect(Rect2i(0, 512, 256, 128), Color("#b6bbbf"))
+	img.fill_rect(Rect2i(0, 512, 256, 16), Color("#d6dade"))
+	img.fill_rect(Rect2i(0, 612, 256, 28), Color("#9aa0a5"))
+	# زجاج: لمعة رأسية خفيفة
+	img.fill_rect(Rect2i(256, 512, 256, 128), Color("#dfe9e6"))
+	img.fill_rect(Rect2i(256, 512, 256, 10), Color("#eef5f2"))
+	img.fill_rect(Rect2i(276, 520, 34, 112), Color("#f4fbf9"))
+	img.fill_rect(Rect2i(392, 520, 18, 112), Color("#cddbd7"))
+	img.fill_rect(Rect2i(256, 616, 256, 24), Color("#c2d0cc"))
+	_shop_atlas = ImageTexture.create_from_image(img)
+	return _shop_atlas
+
+func _shop_product_mat() -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = _shop_atlas_tex()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.8
+	mat.metallic_specular = 0.32
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return mat
+
+func _shop_jar(st: SurfaceTool, pos: Vector3, tone: Color) -> void:
+	var glass := Color("#ffffff").lerp(tone, 0.18)
+	_bt_cyl_uv(st, pos + Vector3(0, 0.002, 0), 0.062, 0.088, glass, UV_GLASS)
+	_bt_cyl_uv(st, pos + Vector3(0, 0.090, 0), 0.064, 0.082, Color("#ffffff"), UV_JAR)
+	_bt_frustum_uv(st, pos + Vector3(0, 0.172, 0), 0.062, 0.040, 0.024, glass, UV_GLASS)
+	_bt_cyl_uv(st, pos + Vector3(0, 0.196, 0), 0.040, 0.014, glass, UV_GLASS)
+	_bt_cyl_uv(st, pos + Vector3(0, 0.210, 0), 0.046, 0.030, Color("#ffffff"), UV_METAL)
+
+func _shop_carton(st: SurfaceTool, pos: Vector3, tone: Color, short: bool) -> void:
+	var h := 0.28 if not short else 0.19
+	var w := 0.19 if not short else 0.17
+	var tint := Color("#ffffff").lerp(tone, 0.16)
+	_bt_box_uv(st, pos + Vector3(0, h * 0.5, 0), Vector3(w, h, 0.16), tint, UV_CARTON)
+	_bt_box_uv(st, pos + Vector3(0, h + 0.004, 0), Vector3(w * 0.95, 0.009, 0.14), Color("#c8a97c"), UV_METAL)
+
+func _shop_bag(st: SurfaceTool, pos: Vector3, tone: Color) -> void:
+	var tint := Color("#ffffff").lerp(tone, 0.12)
+	_bt_taper_box_uv(st, pos + Vector3(0, 0.002, 0), Vector2(0.21, 0.14), Vector2(0.17, 0.10), 0.30, tint, UV_BAG)
+	_bt_box_uv(st, pos + Vector3(0, 0.306, 0), Vector3(0.175, 0.012, 0.105), Color("#c8d0d4"), UV_METAL)
+
+func _shop_can(st: SurfaceTool, pos: Vector3, tone: Color) -> void:
+	var tint := Color("#ffffff").lerp(tone, 0.34)
+	_bt_cyl_uv(st, pos + Vector3(0, 0.001, 0), 0.086, 0.145, tint, UV_BOTTLE)
+	_bt_cyl_uv(st, pos + Vector3(0, 0.146, 0), 0.088, 0.013, Color("#ffffff"), UV_METAL)
+	_bt_cyl_uv(st, pos + Vector3(0, -0.008, 0), 0.088, 0.010, Color("#ffffff"), UV_METAL)
+
+func _shop_bottle(st: SurfaceTool, pos: Vector3, green: bool) -> void:
+	var tint := Color("#dff0ee") if green else Color("#e8f2f7")
+	_bt_cyl_uv(st, pos + Vector3(0, 0.001, 0), 0.060, 0.058, tint, UV_GLASS)
+	_bt_cyl_uv(st, pos + Vector3(0, 0.059, 0), 0.062, 0.100, Color("#ffffff"), UV_BOTTLE)
+	_bt_frustum_uv(st, pos + Vector3(0, 0.159, 0), 0.062, 0.034, 0.075, tint, UV_GLASS)
+	_bt_cyl_uv(st, pos + Vector3(0, 0.234, 0), 0.034, 0.036, tint, UV_GLASS)
+	_bt_cyl_uv(st, pos + Vector3(0, 0.270, 0), 0.036, 0.030, Color("#3f7fa6"), UV_METAL)
+
+func _batch_commit(st: SurfaceTool, mat: Material = null) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = mat if mat != null else _shop_product_mat()
+	world.add_child(mi)
+
+func _uv_add(st: SurfaceTool, p: Vector3, n: Vector3, uv: Vector2, color: Color) -> void:
+	st.set_normal(n)
+	st.set_uv(uv)
+	st.set_color(color)
+	st.add_vertex(p)
+
+func _bt_box_uv(st: SurfaceTool, center: Vector3, size: Vector3, color: Color, uv: Rect2) -> void:
+	var h := size * 0.5
+	var faces := [
+		[Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1)],
+		[Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 1, 0)],
+		[Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(1, 0, 0)],
+		[Vector3(0, -1, 0), Vector3(1, 0, 0), Vector3(0, 0, 1)],
+		[Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 1, 0)],
+		[Vector3(0, 0, -1), Vector3(0, 1, 0), Vector3(1, 0, 0)],
+	]
+	var a := Vector2(uv.position.x, uv.end.y)
+	var b := Vector2(uv.end.x, uv.end.y)
+	var c := Vector2(uv.end.x, uv.position.y)
+	var d := Vector2(uv.position.x, uv.position.y)
+	for f in faces:
+		var n: Vector3 = f[0]
+		var u: Vector3 = f[1]
+		var v: Vector3 = f[2]
+		var ctr := center + n * (absf(n.x) * h.x + absf(n.y) * h.y + absf(n.z) * h.z)
+		var eu := u * (absf(u.x) * h.x + absf(u.y) * h.y + absf(u.z) * h.z)
+		var ev := v * (absf(v.x) * h.x + absf(v.y) * h.y + absf(v.z) * h.z)
+		var p0 := ctr - eu - ev
+		var p1 := ctr + eu - ev
+		var p2 := ctr + eu + ev
+		var p3 := ctr - eu + ev
+		_uv_add(st, p0, n, a, color)
+		_uv_add(st, p2, n, c, color)
+		_uv_add(st, p1, n, b, color)
+		_uv_add(st, p0, n, a, color)
+		_uv_add(st, p3, n, d, color)
+		_uv_add(st, p2, n, c, color)
+
+func _bt_cyl_uv(st: SurfaceTool, base: Vector3, radius: float, height: float, color: Color, uv: Rect2, sides := 8) -> void:
+	var top := base + Vector3(0, height, 0)
+	var cu := uv.get_center()
+	for i in sides:
+		var a0 := TAU * float(i) / float(sides)
+		var a1 := TAU * float(i + 1) / float(sides)
+		var p0 := base + Vector3(cos(a0) * radius, 0, sin(a0) * radius)
+		var p1 := base + Vector3(cos(a1) * radius, 0, sin(a1) * radius)
+		var q0 := p0 + Vector3(0, height, 0)
+		var q1 := p1 + Vector3(0, height, 0)
+		var n := Vector3(cos((a0 + a1) * 0.5), 0, sin((a0 + a1) * 0.5))
+		var u0 := uv.position.x + uv.size.x * float(i) / float(sides)
+		var u1 := uv.position.x + uv.size.x * float(i + 1) / float(sides)
+		var vb := uv.end.y
+		var vt := uv.position.y
+		_uv_add(st, p0, n, Vector2(u0, vb), color)
+		_uv_add(st, q1, n, Vector2(u1, vt), color)
+		_uv_add(st, p1, n, Vector2(u1, vb), color)
+		_uv_add(st, p0, n, Vector2(u0, vb), color)
+		_uv_add(st, q0, n, Vector2(u0, vt), color)
+		_uv_add(st, q1, n, Vector2(u1, vt), color)
+		for cap in [[base, Vector3.DOWN, p1, p0], [top, Vector3.UP, q0, q1]]:
+			_uv_add(st, cap[2], cap[1], cu, color)
+			_uv_add(st, cap[3], cap[1], cu, color)
+			_uv_add(st, cap[0], cap[1], cu, color)
+
+func _bt_frustum_uv(st: SurfaceTool, base: Vector3, r_bottom: float, r_top: float, height: float, color: Color, uv: Rect2, sides := 8) -> void:
+	var cu := uv.get_center()
+	var top := base + Vector3(0, height, 0)
+	for i in sides:
+		var a0 := TAU * float(i) / float(sides)
+		var a1 := TAU * float(i + 1) / float(sides)
+		var p0 := base + Vector3(cos(a0) * r_bottom, 0, sin(a0) * r_bottom)
+		var p1 := base + Vector3(cos(a1) * r_bottom, 0, sin(a1) * r_bottom)
+		var q0 := top + Vector3(cos(a0) * r_top, 0, sin(a0) * r_top)
+		var q1 := top + Vector3(cos(a1) * r_top, 0, sin(a1) * r_top)
+		var mid := (a0 + a1) * 0.5
+		var n := Vector3(cos(mid) * height, r_bottom - r_top, sin(mid) * height).normalized()
+		var u0 := uv.position.x + uv.size.x * float(i) / float(sides)
+		var u1 := uv.position.x + uv.size.x * float(i + 1) / float(sides)
+		var vb := uv.end.y
+		var vt := uv.position.y
+		_uv_add(st, p0, n, Vector2(u0, vb), color)
+		_uv_add(st, q1, n, Vector2(u1, vt), color)
+		_uv_add(st, p1, n, Vector2(u1, vb), color)
+		_uv_add(st, p0, n, Vector2(u0, vb), color)
+		_uv_add(st, q0, n, Vector2(u0, vt), color)
+		_uv_add(st, q1, n, Vector2(u1, vt), color)
+		for cap in [[top, Vector3.UP, q0, q1]]:
+			_uv_add(st, cap[2], cap[1], cu, color)
+			_uv_add(st, cap[3], cap[1], cu, color)
+			_uv_add(st, cap[0], cap[1], cu, color)
+
+func _bt_taper_box_uv(st: SurfaceTool, base: Vector3, size_bottom: Vector2, size_top: Vector2, height: float, color: Color, uv: Rect2) -> void:
+	var hb := size_bottom * 0.5
+	var ht := size_top * 0.5
+	var bot := [Vector3(-hb.x, 0, -hb.y), Vector3(hb.x, 0, -hb.y), Vector3(hb.x, 0, hb.y), Vector3(-hb.x, 0, hb.y)]
+	var tp := [Vector3(-ht.x, height, -ht.y), Vector3(ht.x, height, -ht.y), Vector3(ht.x, height, ht.y), Vector3(-ht.x, height, ht.y)]
+	var u0 := uv.position.x
+	var u1 := uv.end.x
+	var v0 := uv.position.y
+	var v1 := uv.end.y
+	for i in 4:
+		var j := (i + 1) % 4
+		var p0: Vector3 = base + bot[i]
+		var p1: Vector3 = base + bot[j]
+		var q0: Vector3 = base + tp[i]
+		var q1: Vector3 = base + tp[j]
+		var n := (p1 - p0).cross(q0 - p0).normalized()
+		_uv_add(st, p0, n, Vector2(u0, v1), color)
+		_uv_add(st, q1, n, Vector2(u1, v0), color)
+		_uv_add(st, p1, n, Vector2(u1, v1), color)
+		_uv_add(st, p0, n, Vector2(u0, v1), color)
+		_uv_add(st, q0, n, Vector2(u0, v0), color)
+		_uv_add(st, q1, n, Vector2(u1, v0), color)
+	var cu := uv.get_center()
+	for cap in [[0.0, Vector3.DOWN, hb], [height, Vector3.UP, ht]]:
+		var y: float = cap[0]
+		var n: Vector3 = cap[1]
+		var s: Vector2 = cap[2]
+		var q0 := base + Vector3(-s.x, y, -s.y)
+		var q1 := base + Vector3(s.x, y, -s.y)
+		var q2 := base + Vector3(s.x, y, s.y)
+		var q3 := base + Vector3(-s.x, y, s.y)
+		for p in [q0, q1, q2, q0, q2, q3]:
+			_uv_add(st, p, n, cu, color)
+
+# ============ اللاعب ============
+func _build_player() -> void:
+	player = CharacterBody3D.new()
+	player.position = Vector3(0.5, 0.86, 2.0)
+	var cs := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.3
+	cap.height = 1.6
+	cs.shape = cap
+	player.add_child(cs)
+	cam = Camera3D.new()
+	cam.position = Vector3(0, 0.56, 0)
+	cam.fov = 74.0
+	cam.near = 0.05
+	player.add_child(cam)
+	add_child(player)
+	player.rotation.y = yaw
+
+func _physics_process(delta: float) -> void:
+	_police_update(delta)
+	_mug_update(delta)
+	if map_view:
+		player.position = Vector3(0.0, 6.4, 0.4)
+	# الوقت
+	clock_min += delta * minutes_per_second
+	if clock_min >= 24.0 * 60.0:
+		clock_min -= 24.0 * 60.0
+		day += 1
+		spent_today = 0
+		_id_daily_warning()
+		_check_interview_no_show()
+		if int(stats.get("installment_left", 0)) > 0:
+			var inst := int(stats["installment"])
+			stats["money"] = maxi(0, int(stats["money"]) - inst)
+			stats["installment_left"] = int(stats["installment_left"]) - 1
+			_show_toast("قسط العربية اتخصم: " + ar_money(inst) + " جنيه. فاضل " + ar_num(str(int(stats["installment_left"]))) + " قسط.", 4.5)
+			_save()
+	_apply_time_of_day()
+	stats["energy"] = max(0.0, float(stats["energy"]) - delta * 0.12)
+
+	if driving:
+		_drive_update(delta)
+	if driving:
+		pass
+	elif not controls_locked:
+		var dir := Vector3(move_input.x, 0, move_input.y)
+		var speed := 2.7
+		if dir.length() > 1.0:
+			dir = dir.normalized()
+		var world_dir := player.transform.basis * dir
+		if sitting and dir.length() > 0.1:
+			sitting = false
+			cam.position.y = 0.56
+		player.velocity.x = world_dir.x * speed
+		player.velocity.z = world_dir.z * speed
+	else:
+		player.velocity.x = 0
+		player.velocity.z = 0
+	if sfx:
+		var walking: bool = (not driving) and (not controls_locked) and Vector2(move_input.x, move_input.y).length() > 0.15
+		sfx.tick(delta, walking)
+		sfx.tick_ambient(delta, location == "street" and not driving)
+		sfx.set_engine(driving)
+	if not driving:
+		if not player.is_on_floor():
+			player.velocity.y -= 14.0 * delta
+		else:
+			player.velocity.y = -0.1
+		player.move_and_slide()
+		player.rotation.y = yaw
+		cam.rotation.x = pitch
+	if map_view:
+		cam.global_position = Vector3(0.0, 8.8, 0.25)
+		cam.global_rotation = Vector3(-PI / 2.0, 0.0, 0.0)
+
+	_find_target()
+	_update_hud()
+
+func _process(delta: float) -> void:
+	_npc_idle(delta)
+	_bus_tick(delta)
+	if autopilot:
+		_run_autopilot(delta)
+	else:
+		# كيبورد للاختبار على الكمبيوتر
+		var kx := 0.0
+		var ky := 0.0
+		if Input.is_key_pressed(KEY_W): ky -= 1.0
+		if Input.is_key_pressed(KEY_S): ky += 1.0
+		if Input.is_key_pressed(KEY_A): kx -= 1.0
+		if Input.is_key_pressed(KEY_D): kx += 1.0
+		if kx != 0.0 or ky != 0.0:
+			move_input = Vector2(kx, ky)
+		elif joy_touch == -1:
+			move_input = Vector2.ZERO
+		if Input.is_key_pressed(KEY_LEFT): yaw += delta * 1.6
+		if Input.is_key_pressed(KEY_RIGHT): yaw -= delta * 1.6
+		if Input.is_key_pressed(KEY_UP): pitch = clamp(pitch + delta * 1.0, -1.2, 1.0)
+		if Input.is_key_pressed(KEY_DOWN): pitch = clamp(pitch - delta * 1.0, -1.2, 1.0)
+		if Input.is_key_pressed(KEY_E):
+			_interact()
+	if autopilot:
+		yaw = lerp_angle(yaw, ap_yaw_target, delta * 3.0)
+		pitch = lerp(pitch, ap_pitch_target, delta * 3.0)
+
+# ============ إدخال اللمس والماوس ============
+func _unhandled_input(event: InputEvent) -> void:
+	if controls_locked:
+		return
+	if event is InputEventScreenTouch:
+		if event.pressed and look_touch == -1 and event.position.x > get_viewport().get_visible_rect().size.x * 0.42:
+			look_touch = event.index
+			look_last = event.position
+		elif not event.pressed and event.index == look_touch:
+			look_touch = -1
+	elif event is InputEventScreenDrag:
+		if event.index == look_touch:
+			var d: Vector2 = event.position - look_last
+			look_last = event.position
+			yaw -= d.x * 0.006
+			pitch = clamp(pitch - d.y * 0.005, -1.1, 0.9)
+	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		yaw -= event.relative.x * 0.004
+		pitch = clamp(pitch - event.relative.y * 0.004, -1.1, 0.9)
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func _on_joy_input(event: InputEvent) -> void:
+	if controls_locked:
+		return
+	if event is InputEventScreenTouch or event is InputEventMouseButton:
+		var pressed: bool = event.pressed
+		if pressed:
+			joy_touch = 1
+			joy_origin = event.position
+			_set_knob(Vector2.ZERO)
+		else:
+			joy_touch = -1
+			move_input = Vector2.ZERO
+			_set_knob(Vector2.ZERO)
+	elif (event is InputEventScreenDrag or event is InputEventMouseMotion) and joy_touch == 1:
+		var v: Vector2 = event.position - joy_origin
+		var maxr := 95.0
+		if v.length() > maxr:
+			v = v.normalized() * maxr
+		move_input = v / maxr
+		_set_knob(v)
+
+func _set_knob(v: Vector2) -> void:
+	if joy_knob:
+		joy_knob.position = joy_base.position + joy_base.size * 0.5 + v - joy_knob.size * 0.5
+
+# ============ HUD ============
+func _panel_style(bg: Color, radius := 16, border := Color(1, 1, 1, 0.08)) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.corner_radius_top_left = radius
+	sb.corner_radius_top_right = radius
+	sb.corner_radius_bottom_left = radius
+	sb.corner_radius_bottom_right = radius
+	sb.border_color = border
+	sb.border_width_left = 1
+	sb.border_width_top = 1
+	sb.border_width_right = 1
+	sb.border_width_bottom = 1
+	return sb
+
+func _label(parent: Control, txt: String, f: Font, size: int, col: Color, pos: Vector2, sz: Vector2, rtl := true, align := HORIZONTAL_ALIGNMENT_RIGHT) -> Label:
+	var l := Label.new()
+	l.text = txt
+	if f:
+		l.add_theme_font_override("font", f)
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", col)
+	l.position = pos
+	l.size = sz
+	l.horizontal_alignment = align
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	if rtl:
+		l.text_direction = Control.TEXT_DIRECTION_RTL
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(l)
+	return l
+
+func _build_hud() -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(root)
+
+	# كارت اللاعب (فوق شمال) — زجاجي، ظل ناعم، زوايا مدوّرة
+	var card := Panel.new()
+	var cs := _panel_style(Color(0.106, 0.165, 0.29, 0.94), 18, Color(1, 0.79, 0.25, 0.35))
+	cs.shadow_color = Color(0, 0, 0, 0.35)
+	cs.shadow_size = 14
+	cs.shadow_offset = Vector2(0, 4)
+	card.add_theme_stylebox_override("panel", cs)
+	card.position = Vector2(20, 18)
+	card.size = Vector2(300, 200)
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(card)
+
+	var av := Panel.new()
+	var avs := _panel_style(Color("#e8e0d2"), 24, Color("#6fb3ad"))
+	avs.border_width_top = 2
+	avs.border_width_bottom = 2
+	avs.border_width_left = 2
+	avs.border_width_right = 2
+	av.add_theme_stylebox_override("panel", avs)
+	av.position = Vector2(238, 14)
+	av.size = Vector2(48, 48)
+	av.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(av)
+	_label(av, "ع", font_b, 23, Color("#3f5f6b"), Vector2(0, 0), Vector2(48, 48), true, HORIZONTAL_ALIGNMENT_CENTER)
+
+	lbl_name = _label(card, "عمر هاني", font_b, 20, Color("#f6f0e4"), Vector2(12, 12), Vector2(150, 26))
+	lbl_level = _label(card, "المستوى ١", font_m, 13, Color("#9fb4d8"), Vector2(12, 38), Vector2(218, 18))
+	# شارة المستوى
+	var lvpill := Panel.new()
+	lvpill.add_theme_stylebox_override("panel", _panel_style(Color("#2f6fe4"), 10, Color(1, 1, 1, 0.35)))
+	lvpill.position = Vector2(166, 13)
+	lvpill.size = Vector2(56, 24)
+	lvpill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(lvpill)
+	_label(lvpill, "Lv.١", font_b, 13, Color("#ffffff"), Vector2(0, 0), Vector2(56, 24), true, HORIZONTAL_ALIGNMENT_CENTER)
+
+	var rows := [
+		["health", "الصحة", Color("#e26060"), Color("#f0938c")],
+		["energy", "الطاقة", Color("#e8ac5c"), Color("#f5d29a")],
+		["mood", "المزاج", Color("#65b7b2"), Color("#a5e0dc")],
+	]
+	var y := 66.0
+	for r in rows:
+		var ic := Control.new()
+		ic.set_script(load("res://scripts/hud_icon.gd"))
+		ic.position = Vector2(264, y - 6)
+		ic.size = Vector2(20, 20)
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(ic)
+		ic.setup(String(r[0]), r[2])
+		_label(card, String(r[1]), font_r, 14, Color("#d8d2c6"), Vector2(196, y - 7), Vector2(64, 20))
+		var bar := Control.new()
+		bar.set_script(load("res://scripts/hud_bar.gd"))
+		bar.position = Vector2(38, y)
+		bar.size = Vector2(150, 9)
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(bar)
+		bar.setup(r[2], r[3])
+		bar.set_ratio(stats[r[0]] / 100.0)
+		bars[r[0]] = bar
+		y += 30.0
+
+	# خط فاصل + الفلوس جوه الكارت
+	var divider := ColorRect.new()
+	divider.color = Color(1, 1, 1, 0.10)
+	divider.position = Vector2(14, 150)
+	divider.size = Vector2(272, 1)
+	divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(divider)
+	var coin := Control.new()
+	coin.set_script(load("res://scripts/hud_icon.gd"))
+	coin.position = Vector2(262, 164)
+	coin.size = Vector2(22, 22)
+	coin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(coin)
+	coin.setup("money", Color("#f0c674"))
+	lbl_money = _label(card, "", font_b, 25, Color("#bfe6bd"), Vector2(12, 154), Vector2(244, 40))
+	lbl_money.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+
+	# شريط المطلوب — بيبان بس لما يكون مطلوب
+	var wpanel := Panel.new()
+	wpanel.add_theme_stylebox_override("panel", _panel_style(Color(0.45, 0.10, 0.10, 0.72), 16, Color(1, 0.75, 0.75, 0.28)))
+	wpanel.position = Vector2(20, 226)
+	wpanel.size = Vector2(300, 36)
+	wpanel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wpanel.visible = false
+	root.add_child(wpanel)
+	lbl_wanted = _label(wpanel, "", font_b, 18, Color("#ffe1c4"), Vector2(12, 5), Vector2(276, 26))
+	lbl_wanted.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+
+	# هدفك — عربية، وكل جنيه بيفرّق
+	var gpanel := Panel.new()
+	gpanel.add_theme_stylebox_override("panel", _panel_style(Color(0.07, 0.13, 0.16, 0.80), 16, Color(1, 0.85, 0.55, 0.22)))
+	gpanel.position = Vector2(20, 262)
+	gpanel.size = Vector2(238, 70)
+	gpanel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(gpanel)
+	goal_panel = gpanel
+	goal_title = _label(gpanel, "", font_b, 15, Color("#f5d08a"), Vector2(10, 4), Vector2(218, 22))
+	goal_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	goal_bar = Control.new()
+	goal_bar.set_script(load("res://scripts/hud_bar.gd"))
+	goal_bar.position = Vector2(12, 28)
+	goal_bar.size = Vector2(214, 8)
+	goal_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gpanel.add_child(goal_bar)
+	goal_bar.setup(Color("#f0c674"), Color("#8ad6a8"))
+	goal_bar.set_ratio(0.0)
+	goal_sub = _label(gpanel, "", font_r, 11, Color("#cfd6cf"), Vector2(10, 40), Vector2(218, 26))
+
+	# بطاقتك القومية — التاريخ والصلاحية
+	var ipanel := Panel.new()
+	ipanel.add_theme_stylebox_override("panel", _panel_style(Color(0.09, 0.11, 0.15, 0.78), 14, Color(0.7, 0.85, 1.0, 0.20)))
+	ipanel.position = Vector2(20, 360)
+	ipanel.size = Vector2(300, 34)
+	ipanel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(ipanel)
+	id_panel = ipanel
+	lbl_id = _label(ipanel, "", font_r, 14, Color("#d8e6f0"), Vector2(10, 6), Vector2(280, 24))
+	lbl_id.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	goal_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+
+	# الساعة (فوق يمين)
+	var clock_panel := Panel.new()
+	clock_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.06, 0.11, 0.15, 0.78), 16))
+	clock_panel.anchor_left = 1.0
+	clock_panel.anchor_right = 1.0
+	clock_panel.offset_left = -318
+	clock_panel.offset_right = -24
+	clock_panel.offset_top = 20
+	clock_panel.offset_bottom = 100
+	clock_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(clock_panel)
+	lbl_clock = _label(clock_panel, "", font_b, 30, Color("#f6f0e4"), Vector2(12, 8), Vector2(270, 44))
+	lbl_date = _label(clock_panel, "", font_r, 16, Color("#c9c4ba"), Vector2(12, 50), Vector2(270, 26))
+
+
+	# أزرار دواير على اليمين (ستايل الإعلان)
+	var acts := [
+		["health", Color("#e26060")],
+		["energy", Color("#e8ac5c")],
+		["mood", Color("#4f8fe8")],
+		["money", Color("#4fc47a")],
+		["star", Color("#b06fe0")],
+		["quest", Color("#ffc940")],
+	]
+	var ay := 522.0
+	for a in acts:
+		var b := Panel.new()
+		var bs := _panel_style(Color(0.106, 0.165, 0.29, 0.92), 17, Color(1, 1, 1, 0.22))
+		bs.shadow_color = Color(0, 0, 0, 0.30)
+		bs.shadow_size = 8
+		b.add_theme_stylebox_override("panel", bs)
+		b.anchor_left = 1.0
+		b.anchor_right = 1.0
+		b.offset_left = -62
+		b.offset_right = -28
+		b.offset_top = ay
+		b.offset_bottom = ay + 34
+		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		root.add_child(b)
+		var ic2 := Control.new()
+		ic2.set_script(load("res://scripts/hud_icon.gd"))
+		ic2.position = Vector2(7, 7)
+		ic2.size = Vector2(20, 20)
+		ic2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(ic2)
+		ic2.setup(String(a[0]), a[1])
+		ay += 32.0
+
+	# شريط الرحلة (تحت، وسط)
+	journey_panel = Panel.new()
+	journey_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.106, 0.165, 0.29, 0.90), 14, Color(1, 0.79, 0.25, 0.28)))
+	journey_panel.anchor_left = 0.5
+	journey_panel.anchor_right = 0.5
+	journey_panel.anchor_top = 1.0
+	journey_panel.anchor_bottom = 1.0
+	journey_panel.offset_left = -300
+	journey_panel.offset_right = 300
+	journey_panel.offset_top = -66
+	journey_panel.offset_bottom = -12
+	journey_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(journey_panel)
+	_label(journey_panel, "رحلتك — أول خطواتك", font_b, 14, Color("#ffc940"), Vector2(8, 2), Vector2(584, 20), true, HORIZONTAL_ALIGNMENT_CENTER)
+	lbl_journey = _label(journey_panel, "١ اختار تخصصك  ›  ٢ بطاقتك  ›  ٣ اكتب CV  ›  ٤ قدم  ›  ٥ مقابلة  ›  ٦ وظيفتك", font_r, 13, Color("#dbe4f2"), Vector2(8, 24), Vector2(584, 24), true, HORIZONTAL_ALIGNMENT_CENTER)
+
+	# بانل المهمة الحالية (يمين)
+	mission_panel = Panel.new()
+	mission_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.106, 0.165, 0.29, 0.94), 16, Color(1, 0.79, 0.25, 0.30)))
+	mission_panel.anchor_left = 1.0
+	mission_panel.anchor_right = 1.0
+	mission_panel.offset_left = -246
+	mission_panel.offset_right = -12
+	mission_panel.offset_top = 344
+	mission_panel.offset_bottom = 512
+	mission_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(mission_panel)
+	_label(mission_panel, "⚠ المهمة الحالية", font_b, 17, Color("#ffc940"), Vector2(8, 8), Vector2(218, 24), false, HORIZONTAL_ALIGNMENT_RIGHT)
+	lbl_mission = _label(mission_panel, "", font_r, 16, Color("#e8eef8"), Vector2(8, 38), Vector2(218, 120))
+	lbl_mission.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	lbl_mission.add_theme_constant_override("line_spacing", 12)
+	lbl_mission.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	# زرار الجرافيك (تحت الساعة)
+	btn_gfx = Button.new()
+	btn_gfx.text = "جرافيك"
+	if font_b:
+		btn_gfx.add_theme_font_override("font", font_b)
+	btn_gfx.add_theme_font_size_override("font_size", 17)
+	btn_gfx.add_theme_color_override("font_color", Color("#12222c"))
+	btn_gfx.add_theme_stylebox_override("normal", _panel_style(Color(0.95, 0.91, 0.83, 0.9), 14, Color(1, 1, 1, 0.3)))
+	btn_gfx.add_theme_stylebox_override("pressed", _panel_style(Color(0.75, 0.9, 0.87, 0.95), 14))
+	btn_gfx.add_theme_stylebox_override("hover", _panel_style(Color(0.97, 0.94, 0.87, 0.95), 14))
+	btn_gfx.anchor_left = 1.0
+	btn_gfx.anchor_right = 1.0
+	btn_gfx.offset_left = -262
+	btn_gfx.offset_right = -24
+	btn_gfx.offset_top = 96
+	btn_gfx.offset_bottom = 136
+	btn_gfx.pressed.connect(_toggle_gfx_panel)
+	root.add_child(btn_gfx)
+
+	gfx_panel = Panel.new()
+	gfx_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.06, 0.11, 0.15, 0.9), 16))
+	gfx_panel.anchor_left = 1.0
+	gfx_panel.anchor_right = 1.0
+	gfx_panel.offset_left = -318
+	gfx_panel.offset_right = -24
+	gfx_panel.offset_top = 162
+	gfx_panel.offset_bottom = 340
+	gfx_panel.visible = false
+	root.add_child(gfx_panel)
+	var gi := 0
+	for opt in [["عالي", 2], ["متوسط", 1], ["منخفض", 0]]:
+		var b := Button.new()
+		b.text = String(opt[0])
+		if font_b:
+			b.add_theme_font_override("font", font_b)
+		b.add_theme_font_size_override("font_size", 20)
+		b.position = Vector2(10, 10 + gi * 56)
+		b.size = Vector2(274, 48)
+		var lvl: int = opt[1]
+		b.pressed.connect(func(): _set_graphics(lvl))
+		gfx_panel.add_child(b)
+		gfx_buttons[lvl] = b
+		gi += 1
+
+	# إرشاد التفاعل
+	lbl_prompt = _label(root, "", font_m, 20, Color("#f6f0e4"), Vector2(0, 0), Vector2(600, 34), true, HORIZONTAL_ALIGNMENT_CENTER)
+	lbl_prompt.anchor_left = 0.5
+	lbl_prompt.anchor_right = 0.5
+	lbl_prompt.anchor_top = 1.0
+	lbl_prompt.anchor_bottom = 1.0
+	lbl_prompt.offset_left = -300
+	lbl_prompt.offset_right = 300
+	lbl_prompt.offset_top = -186
+	lbl_prompt.offset_bottom = -152
+
+	# توست
+	var tbg := Panel.new()
+	tbg.add_theme_stylebox_override("panel", _panel_style(Color(0.95, 0.92, 0.86, 0.94), 14, Color(1, 1, 1, 0.0)))
+	tbg.anchor_left = 0.5
+	tbg.anchor_right = 0.5
+	tbg.anchor_top = 1.0
+	tbg.anchor_bottom = 1.0
+	tbg.offset_left = -350
+	tbg.offset_right = 350
+	tbg.offset_top = -250
+	tbg.offset_bottom = -198
+	tbg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tbg.modulate.a = 0.0
+	root.add_child(tbg)
+	lbl_toast = _label(tbg, "", font_m, 18, Color("#1d2a33"), Vector2(10, 0), Vector2(680, 52), true, HORIZONTAL_ALIGNMENT_CENTER)
+	lbl_toast.set_meta("bg", tbg)
+
+	# عصا الحركة
+	joy_area = Control.new()
+	joy_area.anchor_top = 1.0
+	joy_area.anchor_bottom = 1.0
+	joy_area.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	joy_area.offset_left = 30
+	joy_area.offset_right = 330
+	joy_area.offset_top = -320
+	joy_area.offset_bottom = -40
+	joy_area.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(joy_area)
+	joy_area.gui_input.connect(_on_joy_input)
+
+	joy_base = Panel.new()
+	joy_base.add_theme_stylebox_override("panel", _panel_style(Color(0.06, 0.08, 0.10, 0.13), 63, Color(1, 1, 1, 0.16)))
+	joy_base.position = Vector2(22, 22)
+	joy_base.size = Vector2(126, 126)
+	joy_base.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	joy_area.add_child(joy_base)
+	joy_knob = Panel.new()
+	joy_knob.add_theme_stylebox_override("panel", _panel_style(Color(0.93, 0.90, 0.84, 0.34), 26, Color(1, 1, 1, 0.22)))
+	joy_knob.size = Vector2(52, 52)
+	joy_knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	joy_area.add_child(joy_knob)
+	_set_knob(Vector2.ZERO)
+
+	# زرار التفاعل
+	btn_interact = Button.new()
+	btn_interact.text = "تفاعل"
+	if font_b:
+		btn_interact.add_theme_font_override("font", font_b)
+	btn_interact.add_theme_font_size_override("font_size", 24)
+	btn_interact.add_theme_color_override("font_color", Color("#12222c"))
+	btn_interact.add_theme_stylebox_override("normal", _panel_style(Color(0.95, 0.91, 0.83, 0.92), 18, Color(1, 1, 1, 0.3)))
+	btn_interact.add_theme_stylebox_override("pressed", _panel_style(Color(0.75, 0.9, 0.87, 0.95), 18))
+	btn_interact.add_theme_stylebox_override("hover", _panel_style(Color(0.97, 0.94, 0.87, 0.95), 18))
+	btn_interact.anchor_left = 1.0
+	btn_interact.anchor_right = 1.0
+	btn_interact.anchor_top = 1.0
+	btn_interact.anchor_bottom = 1.0
+	btn_interact.offset_left = -206
+	btn_interact.offset_right = -30
+	btn_interact.offset_top = -140
+	btn_interact.offset_bottom = -52
+	btn_interact.pressed.connect(_interact)
+	btn_interact.visible = false
+	_build_police_panel(root)
+	_build_mug_panel(root)
+	root.add_child(btn_interact)
+
+	# لوحة السواقة (بتظهر بس جوه العربية)
+	drive_panel = Panel.new()
+	var dps := _panel_style(Color(0.07, 0.12, 0.16, 0.66), 18, Color(1, 1, 1, 0.14))
+	dps.shadow_color = Color(0, 0, 0, 0.32)
+	dps.shadow_size = 12
+	drive_panel.add_theme_stylebox_override("panel", dps)
+	drive_panel.anchor_left = 1.0
+	drive_panel.anchor_right = 1.0
+	drive_panel.anchor_top = 1.0
+	drive_panel.anchor_bottom = 1.0
+	drive_panel.offset_left = -262
+	drive_panel.offset_right = -30
+	drive_panel.offset_top = -262
+	drive_panel.offset_bottom = -168
+	drive_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	drive_panel.visible = false
+	root.add_child(drive_panel)
+	lbl_speed = _label(drive_panel, "", font_b, 30, Color("#f6f0e4"), Vector2(12, 6), Vector2(208, 40), true, HORIZONTAL_ALIGNMENT_CENTER)
+	var fuel_lbl := _label(drive_panel, "بنزين", font_r, 13, Color("#c9c4ba"), Vector2(12, 52), Vector2(208, 18))
+	fuel_bar = Control.new()
+	fuel_bar.set_script(load("res://scripts/hud_bar.gd"))
+	fuel_bar.position = Vector2(30, 74)
+	fuel_bar.size = Vector2(172, 9)
+	fuel_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	drive_panel.add_child(fuel_bar)
+	fuel_bar.setup(Color("#e8ac5c"), Color("#f5d29a"))
+	fuel_bar.set_ratio(1.0)
+
+	# تعتيم للنوم
+	fade_rect = ColorRect.new()
+	fade_rect.color = Color(0, 0, 0, 0)
+	fade_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(fade_rect)
+
+func _id_daily_warning() -> void:
+	if int(stats.get("id_warned_day", -1)) == day:
+		return
+	var left := _id_days_left()
+	if left < 0:
+		stats["id_warned_day"] = day
+		_show_toast("بطاقتك القومية منتهية. مفيش تجديد رخصة ولا ورق، والكمين هيعملها مشكلة. روح السجل المدني.", 6.5)
+	elif left <= 3:
+		stats["id_warned_day"] = day
+		_show_toast("فاضل " + ar_num(str(left)) + " يوم وتنتهي بطاقتك القومية. عدّي على السجل المدني.", 5.5)
+
+const ID_VALID_DAYS := 30
+
+func _init_id() -> void:
+	if int(stats.get("id_start_day", 0)) <= 0:
+		stats["id_start_day"] = day
+	stats["id_expiry"] = int(stats["id_start_day"]) + ID_VALID_DAYS
+	if true:
+		# الرقم القومي المصري: C + YY + MM + DD + GG + SSSS + K = ١٤ رقم
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 1987 * 1104 + day
+		var by := 1987
+		var bm := 11
+		var bd := 4
+		var cent := "2" if by < 2000 else "3"
+		var gov := "01"  # القاهرة
+		var serial := "%04d" % rng.randi_range(1000, 9998)
+		# آخر رقم في المسلسل فردي للذكر
+		var last := int(serial.substr(3, 1))
+		if last % 2 == 0:
+			last = (last + 1) % 10
+			serial = serial.substr(0, 3) + str(last)
+		var base := cent + str(by % 100).pad_zeros(2) + str(bm).pad_zeros(2) + str(bd).pad_zeros(2) + gov + serial
+		var sum := 0
+		for i in base.length():
+			sum += int(base[i]) * (i + 3)
+		var k := sum % 10
+		stats["id_no"] = base + str(k)
+	_save()
+
+func _id_days_left() -> int:
+	return int(stats.get("id_expiry", 0)) - day
+
+func _id_valid() -> bool:
+	return _id_days_left() >= 0
+
+func _id_status_text() -> String:
+	var left := _id_days_left()
+	if left < 0:
+		return "البطاقة القومية منتهية — جدّدها من السجل المدني"
+	if left == 0:
+		return "البطاقة القومية تنتهي النهاردة"
+	if left <= 3:
+		return "البطاقة القومية تنتهي بعد " + ar_num(str(left)) + " يوم"
+	return "البطاقة القومية سارية — فاضل " + ar_num(str(left)) + " يوم"
+
+func _renew_id() -> void:
+	stats["id_expiry"] = day + 60
+	stats["id_renewed_day"] = day
+	_save()
+	_show_toast("البطاقة اتجددت. سارية ٦٠ يوم من النهاردة.", 4.5)
+
+func _goal() -> Dictionary:
+	if not bool(stats.get("has_car", false)):
+		return {"title": "هدفك: عربية بـ٨٥٬٠٠٠", "target": 85000}
+	var cv := int(stats.get("car_value", 0))
+	if cv < 85000:
+		return {"title": "هدفك: عربيتك " + ar_money(cv) + " — فاضل " + ar_money(85000 - cv), "target": 85000, "have": cv}
+	var need := 0
+	if not bool(stats.get("car_license", false)):
+		need += 1200
+	if not bool(stats.get("insurance", false)):
+		need += 2400
+	if not bool(stats.get("license", false)):
+		need += 600
+	if need > 0:
+		return {"title": "هدفك: رخصة وتأمين العربية", "target": need}
+	return {"title": "هدفك: عربية أحسن من دي — ٢٢٠٬٠٠٠", "target": 220000}
+
+func _update_hud() -> void:
+	var h := int(clock_min / 60.0) % 24
+	var m := int(clock_min) % 60
+	var suffix := "ص" if h < 12 else "م"
+	var h12 := h % 12
+	if h12 == 0:
+		h12 = 12
+	lbl_clock.text = ar_num("%d:%02d" % [h12, m]) + " " + suffix
+	lbl_date.text = "اليوم " + ar_num(str(day)) + "، " + day_names[(day - 1) % 7]
+	if lbl_mission != null:
+		var m1 := "» اذهب إلى الشركة"
+		var m2 := "• أكمل المطلوبة"
+		var m3 := "• تعلم تقنية جديدة"
+		if stats.has("next_story") and str(stats["next_story"]) != "":
+			m1 = "» كمّل اللي في إيدك"
+		for c in COMPANIES:
+			var cid2 := String(c["id"])
+			var site: Vector3 = COMPANY_SITES[cid2]
+			var lbl2 := String(c["name"])
+			var ist := _interview_state(cid2)
+			if ist == "early" or ist == "ontime" or ist == "late":
+				lbl2 = "مقابلة " + _interview_when_text() + " — " + lbl2
+			var dup := false
+			for t in targets:
+				if String(t["id"]) == "co_" + cid2:
+					dup = true
+					break
+			if not dup:
+				targets.append({"id": "co_" + cid2, "label": lbl2, "pos": site})
+		if bool(stats.get("has_car", false)):
+			m1 = "» اشتري عربية أحسن"
+			m2 = "• عربية فيات ١٢٨"
+		lbl_mission.text = m1 + "\n" + m2 + "\n" + m3
+	lbl_money.text = ar_money(int(stats["money"])) + " ج.م"
+	lbl_level.text = "المستوى " + ar_num(str(1 + int(xp / 100)))
+	for k in bars.keys():
+		bars[k].set_ratio(float(stats[k]) / 100.0)
+	if lbl_wanted:
+		var wp: Control = lbl_wanted.get_parent()
+		if police != null and police.level > 0:
+			wp.visible = true
+			lbl_wanted.text = "مطلوب " + ar_num(str(police.level)) + " / ٥ — نجوم " + "★".repeat(police.level)
+		else:
+			wp.visible = false
+	if lbl_id:
+		var left := _id_days_left()
+		lbl_id.text = _id_status_text()
+		lbl_id.add_theme_color_override("font_color", Color("#f0a0a0") if left < 0 else (Color("#f5d08a") if left <= 3 else Color("#d8e6f0")))
+	if goal_panel:
+		var g := _goal()
+		var target := int(g["target"])
+		var have := int(stats["money"])
+		if g.has("have"):
+			have = int(g["have"])
+		var left := maxi(0, target - have)
+		goal_title.text = str(g["title"])
+		goal_bar.set_ratio(clampf(float(have) / float(target), 0.0, 1.0))
+		if left <= 0:
+			goal_sub.text = "معاك " + ar_money(have) + " من " + ar_money(target) + " — الهدف خلص، روح اشتري"
+		else:
+			goal_sub.text = "معاك " + ar_money(have) + " من " + ar_money(target) + " — فاضل " + ar_money(left)
+	if drive_panel:
+		drive_panel.visible = driving
+		if driving and vehicle:
+			lbl_speed.text = ar_num(str(int(round(vehicle.speed_kmh())))) + " كم/س"
+			fuel_bar.set_ratio(vehicle.fuel)
+	if driving:
+		lbl_prompt.text = "سواقة · اضغط تفاعل تنزل من العربية"
+		btn_interact.visible = true
+		return
+	if near_target.is_empty():
+		lbl_prompt.text = ""
+		btn_interact.visible = false
+	else:
+		lbl_prompt.text = near_target["label"] + " · اضغط تفاعل"
+		btn_interact.visible = true
+
+func _show_toast(txt: String, secs := 3.0) -> void:
+	lbl_toast.text = txt
+	var bg: Control = lbl_toast.get_meta("bg")
+	var tw := create_tween()
+	tw.tween_property(bg, "modulate:a", 1.0, 0.25)
+	tw.tween_interval(secs)
+	tw.tween_property(bg, "modulate:a", 0.0, 0.5)
+
+# ============ التفاعل ============
+func _setup_targets() -> void:
+	if location == "home":
+		targets = [
+			{"id": "bed", "label": "السرير", "pos": Vector3(-2.4, 0.6, -2.15)},
+			{"id": "computer", "label": "الكمبيوتر", "pos": Vector3(-2.95, 1.0, 0.15)},
+			{"id": "door", "label": "الباب", "pos": Vector3(2.15, 1.0, 2.9)},
+			{"id": "mom", "label": "أمك", "pos": Vector3(2.2, 1.1, 0.9)},
+			{"id": "couch", "label": "اقعد على الكنبة", "pos": Vector3(-1.5, 0.75, 2.30)},
+			{"id": "bathroom", "label": "الحمام", "pos": Vector3(1.95, 1.0, -0.55)},
+			{"id": "notes", "label": "ملاحظات تخصصك", "pos": Vector3(-1.75, 1.0, 1.05)},
+		]
+	elif location == "shop":
+		targets = [
+			{"id": "buy_food", "label": "أكل (٣٥ ج.م)", "pos": Vector3(-2.25, 1.0, -1.10)},
+			{"id": "buy_drink", "label": "مياه (٨ ج.م)", "pos": Vector3(4.4, 1.0, -1.9)},
+			{"id": "cashier", "label": "الكاشير", "pos": Vector3(3.55, 1.05, 2.27)},
+			{"id": "shop_exit", "label": "باب البقالة", "pos": Vector3(0, 1.1, 3.7)},
+		]
+	elif location == "cafe":
+		targets = [
+			{"id": "cafe_tea", "label": "شاي (٥ ج.م)", "pos": Vector3(-1.6, 1.0, -4.0)},
+			{"id": "cafe_sit", "label": "اقعد شوية", "pos": Vector3(0.2, 0.7, -1.5)},
+			{"id": "cafe_talk", "label": "الأسطى رجب", "pos": Vector3(0.0, 1.1, -4.9)},
+			{"id": "cafe_exit", "label": "باب القهوة", "pos": Vector3(0, 1.1, 5.6)},
+		]
+	elif location == "civil":
+		targets = [
+			{"id": "civil_queue", "label": "الطابور (تجديد البطاقة)", "pos": Vector3(-1.2, 1.0, -3.4)},
+			{"id": "civil_skip", "label": "تعدّي الطابور", "pos": Vector3(2.6, 1.0, -2.4)},
+			{"id": "civil_ask", "label": "الموظف", "pos": Vector3(-1.2, 1.1, -5.6)},
+			{"id": "civil_exit", "label": "باب المكتب", "pos": Vector3(0, 1.1, 7.8)},
+		]
+	elif location == "mosque":
+		targets = [
+			{"id": "mosque_pray", "label": "صلّي ركعتين", "pos": Vector3(0.0, 0.9, -4.4)},
+			{"id": "mosque_sit", "label": "اقعد تهدّي", "pos": Vector3(-3.6, 0.7, -1.2)},
+			{"id": "mosque_exit", "label": "باب الجامع", "pos": Vector3(0, 1.1, 7.4)},
+		]
+	elif location == "garage":
+		targets = [
+			{"id": "garage_fix", "label": "صلّح العربية (١٥٠ ج.م)", "pos": Vector3(0.0, 1.0, 0.2)},
+			{"id": "garage_work", "label": "شغل يوم في الورشة", "pos": Vector3(0.0, 1.1, -5.4)},
+			{"id": "garage_exit", "label": "باب الورشة", "pos": Vector3(0, 1.1, 7.0)},
+		]
+	elif location == "office":
+		targets = [
+			{"id": "work_pc", "label": "كمبيوتر الشغل", "pos": Vector3(-2.6, 1.0, -0.6)},
+			{"id": "manager", "label": "المدير", "pos": Vector3(5.2, 1.1, -1.45)},
+			{"id": "office_exit", "label": "باب الشركة", "pos": Vector3(0, 1.1, 4.7)},
+		]
+	else:
+		targets = [
+			{"id": "home_door", "label": "باب الشقة", "pos": Vector3(-4.2, 1.1, -3.9)},
+			{"id": "tech_door", "label": "شركة TechNova", "pos": Vector3(3.5, 1.1, -3.9)},
+			{"id": "shop_door", "label": "البقالة", "pos": Vector3(10.9, 1.1, -3.9)},
+			{"id": "bus_stop", "label": "موقف الأتوبيس", "pos": Vector3(-1.6, 1.0, -1.35)},
+			{"id": "dealer", "label": "معرض العربيات", "pos": Vector3(14.0, 1.0, -2.6)},
+			{"id": "traffic", "label": "المرور (رخصة وتأمين)", "pos": Vector3(17.6, 1.0, -2.6)},
+			{"id": "pump", "label": "بنزين (٢٥ ج.م)", "pos": Vector3(20.6, 1.1, -1.75)},
+			{"id": "cafe_door", "label": "قهوة الأسطى رجب", "pos": Vector3(24.5, 1.1, -3.9)},
+			{"id": "garage_door", "label": "ورشة الأسطى سيد", "pos": Vector3(31.0, 1.1, -3.9)},
+			{"id": "mosque_door", "label": "جامع الرحمة", "pos": Vector3(38.0, 1.1, -3.9)},
+			{"id": "market", "label": "سوق الخضار", "pos": Vector3(47.4, 1.1, -4.2)},
+			{"id": "civil_door", "label": "السجل المدني", "pos": Vector3(54.0, 1.1, -3.9)},
+		]
+		if bool(stats.get("has_car", false)):
+			targets.append({"id": "car", "label": "اركب العربية", "pos": Vector3(6.50, 1.0, 1.35)})
+		if _is_night() and int(stats.get("night_day", 0)) != day:
+			targets.append({"id": "deal", "label": "كريم", "pos": Vector3(9.6, 1.0, -1.9)})
+
+func _find_target() -> void:
+	near_target = {}
+	if driving:
+		return
+	var best := 2.4
+	var fwd := -player.transform.basis.z
+	for t in targets:
+		var to: Vector3 = t["pos"] - player.global_position
+		var flat := Vector3(to.x, 0, to.z)
+		var dist := flat.length()
+		if dist < best and fwd.dot(flat.normalized()) > 0.35:
+			best = dist
+			near_target = t
+	# أبواب الشركات: تظهر من ٣ متر حتى لو مش بصّ عليها (الميعاد بيبدأ من الباب)
+	if near_target.is_empty():
+		var near_co := 3.0
+		for t in targets:
+			if not String(t["id"]).begins_with("co_"):
+				continue
+			var to2: Vector3 = t["pos"] - player.global_position
+			var d2 := Vector3(to2.x, 0, to2.z).length()
+			if d2 < near_co:
+				near_co = d2
+				near_target = t
+
+var notes_layer: CanvasLayer
+
+func _open_notes() -> void:
+	if notes_layer != null:
+		return
+	var spec := String(stats.get("spec", "data"))
+	var bank: Array = Array(QBANK.BANK.get(spec, QBANK.BANK["data"]))
+	notes_layer = CanvasLayer.new()
+	notes_layer.layer = 6
+	add_child(notes_layer)
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	notes_layer.add_child(root)
+	var dim := ColorRect.new()
+	dim.color = Color(0.03, 0.05, 0.08, 0.97)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(dim)
+	_label(root, "ملاحظات " + String(stats.get("spec_name", "")), font_b, 26, Color("#ffc940"), Vector2(0, 18), Vector2(1280, 34), true, HORIZONTAL_ALIGNMENT_CENTER)
+	_label(root, "ذاكرت ملاحظاتك — أسئلة المقابلة هتبقى من اللي قرأته", font_r, 15, Color("#9fb4d8"), Vector2(0, 54), Vector2(1280, 22), true, HORIZONTAL_ALIGNMENT_CENTER)
+	var scroll := ScrollContainer.new()
+	scroll.position = Vector2(84, 96)
+	scroll.size = Vector2(1112, 490)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	root.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.custom_minimum_size = Vector2(1070, 0)
+	list.add_theme_constant_override("separation", 10)
+	scroll.add_child(list)
+	for i in mini(10, bank.size()):
+		var q: Array = bank[i]
+		var opts: Array = q[1]
+		var right := int(q[2])
+		var row := Panel.new()
+		row.custom_minimum_size = Vector2(1070, 74)
+		row.add_theme_stylebox_override("panel", _panel_style(Color("#16233d"), 10, Color(1, 1, 1, 0.05)))
+		list.add_child(row)
+		_label(row, String(q[0]), font_b, 17, Color("#f6f0e4"), Vector2(14, 8), Vector2(1042, 26), true, HORIZONTAL_ALIGNMENT_RIGHT)
+		_label(row, "✓ " + String(opts[right]), font_r, 16, Color("#7fe0a0"), Vector2(14, 38), Vector2(1070, 26), true, HORIZONTAL_ALIGNMENT_RIGHT)
+	stats["studied_notes"] = true
+	stats["study_day"] = day
+	clock_min += 40.0
+	_show_toast("ذاكرت ٤٠ دقيقة — الأسئلة بقت من الملاحظات", 3.0)
+	var close := Button.new()
+	close.text = "قفل"
+	close.add_theme_font_override("font", font_b)
+	close.add_theme_font_size_override("font_size", 20)
+	close.add_theme_color_override("font_color", Color("#12203a"))
+	close.add_theme_stylebox_override("normal", _panel_style(Color("#ffc940"), 12))
+	close.anchor_left = 0.5
+	close.anchor_right = 0.5
+	close.offset_left = -90
+	close.offset_right = 90
+	close.offset_top = 622
+	close.offset_bottom = 670
+	close.pressed.connect(func():
+		controls_locked = false
+		if notes_layer != null:
+			notes_layer.queue_free()
+			notes_layer = null)
+	root.add_child(close)
+	controls_locked = true
+	await get_tree().create_timer(0.1).timeout
+
+func _interact() -> void:
+	if police_open or mug_open:
+		return
+	if driving:
+		_exit_car()
+		return
+	if near_target.is_empty() or controls_locked:
+		return
+	match near_target["id"]:
+		"bed":
+			_do_sleep()
+		"computer":
+			_open_work()
+		"door":
+			_go_to("street")
+		"home_door":
+			_go_to("home")
+		"tech_door":
+			if _interview_state("technova") == "ontime" or _interview_state("technova") == "late" or _interview_state("technova") == "early":
+				_arrive_company("technova")
+			else:
+				_go_to("office")
+		"work_pc":
+			_open_work()
+		"couch":
+			_sit_down()
+		"bathroom":
+			_enter_bathroom()
+		"notes":
+			_open_notes()
+		_:
+			if String(near_target["id"]).begins_with("co_"):
+				_arrive_company(String(near_target["id"]).substr(3))
+		"mom":
+			_morning_story()
+		"manager":
+			if _flag("work_yes") and not _flag("raise_done"):
+				_set_flag("raise_done")
+				_open_story("boss_raise")
+			elif not _flag("manager_talked"):
+				_set_flag("manager_talked")
+				_open_story("manager")
+			else:
+				_show_toast("المدير: كمّل شغل، وأنا ورايا حاجات.", 3.5)
+		"office_exit":
+			_go_to("street")
+		"shop_door":
+			_go_to("shop")
+		"cafe_door":
+			_go_to("cafe")
+		"garage_door":
+			_go_to("garage")
+		"cafe_exit":
+			_go_to("street")
+		"garage_exit":
+			_go_to("street")
+		"mosque_door":
+			_go_to("mosque")
+		"market":
+			_buy("خضار وفاكهة", 30, 20, 5)
+		"civil_door":
+			_go_to("civil")
+		"civil_exit":
+			_go_to("street")
+		"civil_ask":
+			_show_toast("الموظف: البطاقة المنتهية بتتجدد من شباك ٢. الورق: البطاقة القديمة وصورة ورقم قومي. والطابور واقف.", 5.0)
+		"civil_skip":
+			_civil_skip_queue()
+		"mosque_exit":
+			_go_to("street")
+		"mosque_pray":
+			stats["energy"] = minf(100.0, float(stats["energy"]) + 12.0)
+			stats["mood"] = minf(100.0, float(stats.get("mood", 60.0)) + 10.0)
+			clock_min += 20.0
+			_show_toast("صليت ركعتين. الدنيا بقت أهدى شوية.", 3.8)
+			_save()
+		"mosque_sit":
+			stats["mood"] = minf(100.0, float(stats.get("mood", 60.0)) + 6.0)
+			clock_min += 12.0
+			_show_toast("قعدت في الهدوء. دماغك صفيت.", 3.5)
+		"cafe_tea":
+			_buy("شاي", 5, 4, 2)
+		"cafe_sit":
+			if float(stats["energy"]) > 96.0:
+				_show_toast("مش محتاج تقعد، الطاقة مليانة.", 3.0)
+			else:
+				stats["energy"] = minf(100.0, float(stats["energy"]) + 18.0)
+				clock_min += 25.0
+				_show_toast("قعدت تشرب شاي وتسمع دوشة القهوة. الطاقة زادت.", 3.5)
+		"cafe_talk":
+			_set_flag("cafe_talked")
+			_show_toast("الأسطى رجب: الشغل في الورشة كتير اليومين دول، لو عايز يومية زيادة عدّي على سيد.", 4.5)
+		"garage_work":
+			_garage_day_work()
+		"garage_fix":
+			_garage_fix_car()
+		"buy_food":
+			_buy("أكل", 35, 22, 4)
+		"buy_drink":
+			_buy("مياه", 8, 4, 6)
+		"cashier":
+			if crime == null:
+				crime = Crime.new()
+			if not crime.shop_taken:
+				_open_shop_panel()
+			elif spent_today <= 0:
+				_show_toast("الكاشير: لسه ما اشتريتش حاجة النهاردة.", 3.0)
+			else:
+				_show_toast("الكاشير: مشترياتك النهاردة " + ar_num(str(spent_today)) + " جنيه. شكرًا.", 3.5)
+		"shop_exit":
+			_go_to("street")
+		"bus_stop":
+			_bus_wait()
+		"deal":
+			stats["night_day"] = day
+			_night_story()
+		"dealer":
+			_open_dealer_panel()
+		"traffic":
+			_open_doc_panel()
+		"car":
+			_enter_car()
+		"pump":
+			_buy_fuel()
+
+func _civil_skip_queue() -> void:
+	clock_min += 45.0
+	stats["mood"] = maxf(0.0, float(stats["mood"]) - 8.0)
+	if police != null:
+		police.heat = maxf(0.0, police.heat + 0.8)
+		police.level = police.level_for(police.heat)
+	_show_toast("حاولت تعدّي حد. الراجل اللي قدامك زقّك وقال «استنى دورك»، والموظف شافك. رجعت آخر الطابور وضيّعت ٤٥ دقيقة.", 5.0)
+	_save()
+
+func _sit_down() -> void:
+	sitting = true
+	cam.position.y = 0.28
+	stats["energy"] = minf(100.0, float(stats["energy"]) + 10.0)
+	stats["mood"] = minf(100.0, float(stats["mood"]) + 6.0)
+	clock_min += 10.0
+	_show_toast("قعدت على الكنبة. رجلك بترتاح، والدنيا بقت أهدى. اتحرك عشان تقوم.", 4.0)
+
+func _enter_bathroom() -> void:
+	player.position = Vector3(2.35, 0.86, -1.85)
+	yaw = 0.0
+	player.rotation.y = 0.0
+	_show_toast("الحمام. حنفية ومراية وسيراميك.", 3.0)
+
+# ============ السجن ============
+func _sentence_years() -> float:
+	if police != null and police.level >= 5:
+		return 2.0
+	if police != null and police.level >= 4:
+		return 1.0
+	return 0.25
+
+func _bail_cost() -> int:
+	return 3000 + 1000 * (police.level if police != null else 1)
+
+func _start_prison() -> void:
+	var years := _sentence_years()
+	stats["sentence_years"] = years
+	_open_story("court_sentence")
+	if int(stats["money"]) >= _bail_cost():
+		# معاك فلوس: المحامي بيقولك ينفع كفالة
+		pass
+
+func _serve_sentence() -> void:
+	var years := float(stats.get("sentence_years", 2.0))
+	controls_locked = true
+	var tw := create_tween()
+	tw.tween_property(fade_rect, "color:a", 1.0, 0.8)
+	await get_tree().create_timer(1.1).timeout
+	var days_jailed := int(years * 365.0)
+	day += days_jailed
+	clock_min = 8.0 * 60.0
+	# الفلوس: غرامة تسيب الحساب صفر
+	var fine := mini(int(stats["money"]), 2500)
+	stats["money"] = maxi(0, int(stats["money"]) - fine)
+	# الشغل بيروح
+	stats["fired"] = true
+	stats["job"] = false
+	task_index = 0
+	# الصحة والحالة
+	stats["health"] = maxf(12.0, float(stats["health"]) - 34.0)
+	stats["energy"] = maxf(10.0, float(stats["energy"]) - 40.0)
+	stats["mood"] = maxf(6.0, float(stats["mood"]) - 28.0)
+	# الإيجار
+	var rent := 1800 * int(years * 12.0)
+	stats["rent_owed"] = int(stats.get("rent_owed", 0)) + rent
+	if int(stats["money"]) < rent:
+		stats["homeless"] = true
+	# الأهل والجيران
+	_set_flag("mom_disappointed")
+	_set_flag("neighbors_off")
+	_set_flag("karim_gone")
+	_save()
+	_show_toast("مرت " + (ar_num(str(int(years))) + " سنة" if years >= 1 else ar_num("شهر")) + " جوه.", 6.0)
+	await get_tree().create_timer(1.6).timeout
+	var tw2 := create_tween()
+	tw2.tween_property(fade_rect, "color:a", 0.0, 0.7)
+	await get_tree().create_timer(0.9).timeout
+	controls_locked = false
+	_go_to("home")
+	var losses := [
+		"الشغل: اترفدت وانت جوه. خلاص، هتدور من الأول.",
+		"الفلوس: غرامة " + ar_money(fine) + " جنيه، والحساب فضي.",
+		"الإيجار: عليك " + ar_money(rent) + " جنيه متأخرات.",
+		"أمك: عرفت. مبقتش تبصلك زي الأول.",
+		"الجيران: سمعتك في الحي بقت وحشة، ومش هيسلفوك.",
+		"كريم: مش موجود. ومش عايز يعرفك.",
+	]
+	for i in losses.size():
+		await get_tree().create_timer(2.2).timeout
+		_show_toast(str(losses[i]), 4.5)
+	await get_tree().create_timer(2.0).timeout
+	if bool(stats.get("homeless", false)):
+		_show_toast("ومعاكش تتطلع إيجار. الشقة اتأجرت لحد تاني — مفيش بيت ترجع له.", 6.0)
+
+func _garage_day_work() -> void:
+	if int(stats.get("garage_work_day", -1)) == day:
+		_show_toast("الأسطى سيد: خلاص النهاردة، تعالى بكرة.", 3.5)
+		return
+	stats["garage_work_day"] = day
+	var pay := 120
+	stats["money"] = int(stats["money"]) + pay
+	stats["energy"] = maxf(0.0, float(stats["energy"]) - 18.0)
+	clock_min += 120.0
+	_show_toast("اشتغلت مع الأسطى سيد ساعتين. خدت " + ar_money(pay) + " جنيه.", 4.0)
+	_save()
+
+func _garage_fix_car() -> void:
+	if not bool(stats.get("has_car", false)):
+		_show_toast("الأسطى سيد: هات العربية الأول يا معلم.", 3.5)
+		return
+	var price := 150
+	if int(stats["money"]) < price:
+		_show_toast("معاكش ١٥٠ جنيه.", 3.2)
+		return
+	stats["money"] = int(stats["money"]) - price
+	if vehicle:
+		vehicle.fuel = 1.0
+	_show_toast("الأسطى سيد ظبط العربية وغير الزيت. دفعت " + ar_money(price) + " جنيه.", 4.0)
+	_save()
+
+func _buy_fuel() -> void:
+	var price := 25
+	if int(stats["money"]) < price:
+		_show_toast("معاكش ٢٥ جنيه للبنزين.", 3.2)
+		return
+	if vehicle and vehicle.fuel >= 0.98:
+		_show_toast("التانك مليان أصلاً.", 3.0)
+		return
+	stats["money"] = int(stats["money"]) - price
+	spent_today += price
+	if vehicle:
+		vehicle.refuel(1.0)
+		car_fuel = 1.0
+	_save()
+	_show_toast("فوّلت العربية. التانك مليان.", 3.2)
+
+func _buy(item: String, price: int, energy_up: int, mood_up: int) -> void:
+	if int(stats["money"]) < price:
+		_show_toast("معاكش فلوس كفاية لـ" + item + ". محتاج " + ar_num(str(price)) + " جنيه.", 3.5)
+		return
+	stats["money"] = int(stats["money"]) - price
+	stats["energy"] = min(100.0, float(stats["energy"]) + energy_up)
+	stats["mood"] = min(100.0, float(stats["mood"]) + mood_up)
+	spent_today += price
+	_save()
+	_show_toast("اشتريت " + item + " بـ" + ar_num(str(price)) + " جنيه. اتفضل.", 3.5)
+
+func _do_sleep() -> void:
+	controls_locked = true
+	var tw := create_tween()
+	tw.tween_property(fade_rect, "color:a", 1.0, 0.45)
+	await get_tree().create_timer(0.6).timeout
+	var slept := 8.0 * 60.0
+	clock_min += slept
+	while clock_min >= 24.0 * 60.0:
+		clock_min -= 24.0 * 60.0
+		day += 1
+		spent_today = 0
+		_id_daily_warning()
+		_check_interview_no_show()
+		if int(stats.get("installment_left", 0)) > 0:
+			var inst := int(stats["installment"])
+			stats["money"] = maxi(0, int(stats["money"]) - inst)
+			stats["installment_left"] = int(stats["installment_left"]) - 1
+			_show_toast("قسط العربية اتخصم: " + ar_money(inst) + " جنيه. فاضل " + ar_num(str(int(stats["installment_left"]))) + " قسط.", 4.5)
+			_save()
+	stats["energy"] = min(100.0, float(stats["energy"]) + 46.0)
+	stats["health"] = min(100.0, float(stats["health"]) + 6.0)
+	stats["mood"] = min(100.0, float(stats["mood"]) + 8.0)
+	await get_tree().create_timer(0.9).timeout
+	await get_tree().create_timer(0.35).timeout
+	var tw2 := create_tween()
+	tw2.tween_property(fade_rect, "color:a", 0.0, 0.5)
+	controls_locked = false
+	_save()
+	_show_toast("نمت ٨ ساعات. الطاقة زادت والوقت عدّى.", 3.5)
+
+# ============ شاشة الكود ============
+func _open_work() -> void:
+	if work_layer:
+		return
+	controls_locked = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	current_task = Tasks.get_task(task_index)
+	run_ok = false
+	work_layer = CanvasLayer.new()
+	work_layer.layer = 5
+	add_child(work_layer)
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	work_layer.add_child(root)
+
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.58)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(dim)
+
+	var panel := Panel.new()
+	panel.add_theme_stylebox_override("panel", _panel_style(Color("#0e1a22"), 20, Color(1, 1, 1, 0.12)))
+	panel.anchor_left = 0.5
+	panel.anchor_right = 0.5
+	panel.anchor_top = 0.5
+	panel.anchor_bottom = 0.5
+	panel.offset_left = -470
+	panel.offset_right = 470
+	panel.offset_top = -290
+	panel.offset_bottom = 290
+	root.add_child(panel)
+
+	_label(panel, "مهمة من المدير", font_b, 20, Color("#e8ac5c"), Vector2(24, 12), Vector2(880, 28))
+	_label(panel, String(current_task["title"]), font_b, 26, Color("#f6f0e4"), Vector2(24, 40), Vector2(880, 36))
+	var brief := _label(panel, String(current_task["brief"]), font_r, 17, Color("#b9c4c9"), Vector2(24, 78), Vector2(880, 52))
+	brief.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	brief.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+
+	editor = TextEdit.new()
+	editor.text = String(current_task["starter"])
+	if font_m:
+		editor.add_theme_font_override("font", font_m)
+	editor.add_theme_font_size_override("font_size", 19)
+	editor.add_theme_color_override("font_color", Color("#e6f0f2"))
+	editor.add_theme_color_override("background_color", Color("#0a141b"))
+	editor.add_theme_color_override("caret_color", Color("#8fd0c8"))
+	editor.position = Vector2(330, 138)
+	editor.size = Vector2(580, 244)
+	editor.text_direction = Control.TEXT_DIRECTION_LTR
+	editor.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	panel.add_child(editor)
+
+	var outp := Panel.new()
+	outp.add_theme_stylebox_override("panel", _panel_style(Color("#0a141b"), 12, Color(1, 1, 1, 0.08)))
+	outp.position = Vector2(24, 138)
+	outp.size = Vector2(290, 244)
+	panel.add_child(outp)
+	out_label = _label(outp, "المخرجات هتظهر هنا بعد ما تشغّل.", font_m, 16, Color("#9fb3b8"), Vector2(12, 10), Vector2(266, 224))
+	out_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	out_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+
+	var run := Button.new()
+	run.text = "شغّل الكود"
+	if font_b:
+		run.add_theme_font_override("font", font_b)
+	run.add_theme_font_size_override("font_size", 22)
+	run.add_theme_color_override("font_color", Color("#12222c"))
+	run.add_theme_stylebox_override("normal", _panel_style(Color("#8fd0c8"), 14))
+	run.add_theme_stylebox_override("hover", _panel_style(Color("#a5ddd6"), 14))
+	run.add_theme_stylebox_override("pressed", _panel_style(Color("#6fb3ad"), 14))
+	run.position = Vector2(616, 404)
+	run.size = Vector2(288, 66)
+	run.pressed.connect(_run_code)
+	panel.add_child(run)
+
+	var submit := Button.new()
+	submit.text = "سلّم المهمة"
+	if font_b:
+		submit.add_theme_font_override("font", font_b)
+	submit.add_theme_font_size_override("font_size", 22)
+	submit.add_theme_color_override("font_color", Color("#12222c"))
+	submit.add_theme_stylebox_override("normal", _panel_style(Color("#e8c88f"), 14))
+	submit.add_theme_stylebox_override("hover", _panel_style(Color("#f0d7a6"), 14))
+	submit.add_theme_stylebox_override("pressed", _panel_style(Color("#d0b078"), 14))
+	submit.position = Vector2(330, 404)
+	submit.size = Vector2(270, 66)
+	submit.pressed.connect(_submit)
+	panel.add_child(submit)
+
+	var close := Button.new()
+	close.text = "اقفل"
+	if font_b:
+		close.add_theme_font_override("font", font_b)
+	close.add_theme_font_size_override("font_size", 22)
+	close.add_theme_color_override("font_color", Color("#f6f0e4"))
+	close.add_theme_stylebox_override("normal", _panel_style(Color(1, 1, 1, 0.12), 14))
+	close.add_theme_stylebox_override("hover", _panel_style(Color(1, 1, 1, 0.2), 14))
+	close.add_theme_stylebox_override("pressed", _panel_style(Color(1, 1, 1, 0.08), 14))
+	close.position = Vector2(24, 404)
+	close.size = Vector2(180, 66)
+	close.pressed.connect(_close_work)
+	panel.add_child(close)
+
+func _run_code() -> void:
+	var runner = PyRunner.new()
+	var res: Dictionary = runner.run(editor.text)
+	var lines: Array = res["output"]
+	if res["ok"]:
+		run_ok = true
+		if lines.is_empty():
+			out_label.text = "الكود اشتغل، بس مفيش طباعة."
+		else:
+			out_label.text = "المخرجات:\n" + "\n".join(lines)
+		out_label.add_theme_color_override("font_color", Color("#bfe6bd"))
+	else:
+		run_ok = false
+		out_label.text = "خطأ في السطر " + ar_num(str(int(res["line"]))) + ":\n" + String(res["error"])
+		out_label.add_theme_color_override("font_color", Color("#f08a86"))
+
+func _submit() -> void:
+	if not run_ok:
+		_show_toast("شغّل الكود الأول، وبعد ما يشتغل من غير أخطاء سلّم.", 3.5)
+		return
+	var runner = PyRunner.new()
+	var res: Dictionary = runner.run(editor.text)
+	var got: Array = []
+	for l in res["output"]:
+		got.append(String(l).strip_edges())
+	var want: Array = current_task["expected"]
+	var passed: bool = bool(res["ok"]) and got.size() == want.size()
+	if passed:
+		for i in want.size():
+			if got[i] != String(want[i]):
+				passed = false
+	if passed:
+		stats["money"] = int(stats["money"]) + int(current_task["reward"])
+		if salary_day != day:
+			salary_day = day
+			var wage := 473 if _flag("raise") else 450
+			stats["money"] = int(stats["money"]) + wage
+			_show_toast("يومية النهاردة +" + ar_money(wage) + " جنيه. المهمة +" + ar_money(int(current_task["reward"])) + " جنيه.", 4.5)
+		xp += int(current_task["xp"])
+		task_index = min(task_index + 1, Tasks.count() - 1)
+		_save()
+		_show_toast("تم التسليم. +" + ar_num(str(int(current_task["reward"]))) + " جنيه، و+" + ar_num(str(int(current_task["xp"]))) + " خبرة.", 4.0)
+		_close_work()
+	else:
+		var want_txt := " ، ".join(want)
+		var got_txt := " ، ".join(got) if got.size() > 0 else "مفيش طباعة"
+		out_label.text = "الاختبار مش ناجح.\nالمطلوب: " + want_txt + "\nاللي طلع: " + got_txt
+		out_label.add_theme_color_override("font_color", Color("#e8ac5c"))
+
+func _save() -> void:
+	SaveSystem.save_state({
+		"money": int(stats["money"]),
+		"xp": xp,
+		"day": day,
+		"clock": clock_min,
+		"energy": int(stats["energy"]),
+		"health": int(stats["health"]),
+		"mood": int(stats["mood"]),
+		"task_index": task_index,
+		"spent_today": spent_today,
+		"graphics": graphics_quality,
+		"has_car": bool(stats.get("has_car", false)),
+		"license": bool(stats.get("license", false)),
+		"car_license": bool(stats.get("car_license", false)),
+		"insurance": bool(stats.get("insurance", false)),
+		"car_name": str(stats.get("car_name", "")),
+		"car_kind": str(stats.get("car_kind", "corolla")),
+		"flags": stats.get("flags", {}),
+		"night_day": int(stats.get("night_day", 0)),
+		"installment": int(stats.get("installment", 0)),
+		"installment_left": int(stats.get("installment_left", 0)),
+		"salary_day": salary_day,
+		"car_fuel": car_fuel,
+		"id_expiry": int(stats.get("id_expiry", 0)),
+		"id_no": str(stats.get("id_no", "")),
+	})
+
+func _load() -> void:
+	var s: Dictionary = SaveSystem.load_state()
+	if s.is_empty():
+		return
+	stats["money"] = int(s.get("money", 2500))
+	xp = int(s.get("xp", 0))
+	day = int(s.get("day", 1))
+	clock_min = float(s.get("clock", 480.0))
+	stats["energy"] = int(s.get("energy", 62))
+	stats["health"] = int(s.get("health", 84))
+	stats["mood"] = int(s.get("mood", 70))
+	task_index = int(s.get("task_index", 0))
+	spent_today = int(s.get("spent_today", 0))
+	graphics_quality = clampi(int(s.get("graphics", 1)), 0, 2)
+	stats["has_car"] = bool(s.get("has_car", false))
+	stats["license"] = bool(s.get("license", false))
+	stats["car_license"] = bool(s.get("car_license", false))
+	stats["insurance"] = bool(s.get("insurance", false))
+	stats["car_name"] = str(s.get("car_name", ""))
+	stats["car_kind"] = str(s.get("car_kind", "corolla"))
+	stats["flags"] = s.get("flags", {})
+	stats["night_day"] = int(s.get("night_day", 0))
+	stats["installment"] = int(s.get("installment", 0))
+	stats["installment_left"] = int(s.get("installment_left", 0))
+	salary_day = int(s.get("salary_day", 0))
+	car_fuel = clampf(float(s.get("car_fuel", 1.0)), 0.0, 1.0)
+	car_pos = Vector3(float(s.get("car_x", 6.50)), 0.34, float(s.get("car_z", 1.35)))
+	stats["id_expiry"] = int(s.get("id_expiry", 0))
+	stats["id_no"] = str(s.get("id_no", ""))
+
+func _close_work() -> void:
+	if work_layer:
+		work_layer.queue_free()
+		work_layer = null
+	controls_locked = false
+
+# ============ autopilot للتصوير ============
+func _setup_autopilot() -> void:
+	DirAccess.make_dir_recursive_absolute("/downloads/shots")
+	ap_steps = [
+		{"t": 0.6, "do": "look", "yaw": 0.72, "pitch": -0.05},
+		{"t": 0.8, "do": "walkto", "p": Vector3(1.15, 0, 1.15), "stop": 0.4},
+		{"t": 2.0, "do": "look", "yaw": 0.45, "pitch": -0.04},
+		{"t": 3.0, "do": "look", "yaw": 1.05, "pitch": -0.05},
+		{"t": 4.0, "do": "shot", "p": "/downloads/shots/01-room.png"},
+		{"t": 4.3, "do": "look", "yaw": 1.62, "pitch": -0.12},
+		{"t": 4.5, "do": "walkto", "p": Vector3(-0.2, 0, 0.85), "stop": 0.5},
+		{"t": 6.2, "do": "shot", "p": "/downloads/shots/02-bed.png"},
+		{"t": 2.6, "do": "tp", "p": Vector3(0.0, 0.86, 0.3)},
+		{"t": 3.6, "do": "shot", "p": "/downloads/shots/00-skip.png"},
+		{"t": 4.2, "do": "tpoff"},
+		{"t": 4.5, "do": "look", "yaw": 0.0, "pitch": -0.02},
+		{"t": 6.5, "do": "act", "a": "bed"},
+		{"t": 8.4, "do": "shot", "p": "/downloads/shots/03-slept.png"},
+		{"t": 8.7, "do": "look", "yaw": -1.55, "pitch": -0.06},
+		{"t": 8.9, "do": "walkto", "p": Vector3(0.9, 0, 0.55), "stop": 0.5},
+		{"t": 10.6, "do": "shot", "p": "/downloads/shots/04-desk.png"},
+		{"t": 10.9, "do": "act", "a": "computer"},
+		{"t": 12.0, "do": "shot", "p": "/downloads/shots/05-work.png"},
+		{"t": 12.3, "do": "setcode"},
+		{"t": 12.6, "do": "run"},
+		{"t": 13.8, "do": "shot", "p": "/downloads/shots/06-run.png"},
+		{"t": 14.1, "do": "submit"},
+		{"t": 15.4, "do": "shot", "p": "/downloads/shots/07-reward.png"},
+		{"t": 15.6, "do": "close"},
+		{"t": 15.7, "do": "look", "yaw": 3.05, "pitch": -0.04},
+		{"t": 15.9, "do": "walkto", "p": Vector3(1.6, 0, 1.55), "stop": 0.5},
+		{"t": 17.3, "do": "act", "a": "door"},
+		{"t": 19.2, "do": "shot", "p": "/downloads/shots/08-street.png"},
+		{"t": 19.5, "do": "look", "yaw": -1.23, "pitch": -0.02},
+		{"t": 20.4, "do": "shot", "p": "/downloads/shots/09-street-look.png"},
+		{"t": 20.7, "do": "walkto", "p": Vector3(3.5, 0, -1.4), "stop": 0.6},
+		{"t": 22.6, "do": "look", "yaw": 0.0, "pitch": -0.05},
+		{"t": 23.2, "do": "act", "a": "tech_door"},
+		{"t": 24.6, "do": "shot", "p": "/downloads/shots/10-office.png"},
+		{"t": 25.0, "do": "look", "yaw": 0.58, "pitch": -0.03},
+		{"t": 25.3, "do": "walkto", "p": Vector3(-2.6, 0, 0.6), "stop": 0.55},
+		{"t": 25.6, "do": "look", "yaw": -0.59, "pitch": 0.06},
+		{"t": 25.9, "do": "walkto", "p": Vector3(0.2, 0, 2.6), "stop": 0.5},
+		{"t": 27.0, "do": "shot", "p": "/downloads/shots/11-sign-a.png"},
+		{"t": 27.2, "do": "look", "yaw": 0.26, "pitch": 0.22},
+		{"t": 27.4, "do": "walkto", "p": Vector3(5.6, 0, -3.4), "stop": 0.5},
+		{"t": 28.2, "do": "shot", "p": "/downloads/shots/11-sign-b.png"},
+		{"t": 27.4, "do": "shot", "p": "/downloads/shots/11-desk.png"},
+		{"t": 29.6, "do": "act", "a": "work_pc"},
+		{"t": 30.6, "do": "shot", "p": "/downloads/shots/12-work.png"},
+		{"t": 31.4, "do": "close"},
+		{"t": 31.6, "do": "act", "a": "office_exit"},
+		{"t": 33.0, "do": "look", "yaw": -1.5, "pitch": -0.02},
+		{"t": 33.2, "do": "walkto", "p": Vector3(10.9, 0, -1.4), "stop": 0.6},
+		{"t": 38.4, "do": "look", "yaw": 0.0, "pitch": -0.05},
+		{"t": 38.8, "do": "act", "a": "shop_door"},
+		{"t": 40.2, "do": "shot", "p": "/downloads/shots/13-shop.png"},
+		{"t": 40.5, "do": "look", "yaw": 0.49, "pitch": -0.05},
+		{"t": 40.8, "do": "walkto", "p": Vector3(-2.25, 0, -0.4), "stop": 0.7},
+		{"t": 42.6, "do": "shot", "p": "/downloads/shots/14-shelf.png"},
+		{"t": 42.9, "do": "act", "a": "buy_food"},
+		{"t": 43.4, "do": "shot", "p": "/downloads/shots/15-buy.png"},
+		{"t": 45.0, "do": "quit"},
+	]
+
+func _run_autopilot(delta: float) -> void:
+	ap_t += delta
+	if ap_walk_to != null:
+		var to: Vector3 = ap_walk_to - player.global_position
+		to.y = 0.0
+		if to.length() < ap_stop:
+			move_input = Vector2.ZERO
+			ap_walk_to = null
+		else:
+			var d := to.normalized()
+			var fwd := Vector3(-sin(yaw), 0.0, -cos(yaw))
+			var right := Vector3(cos(yaw), 0.0, -sin(yaw))
+			move_input = Vector2(d.dot(right), -d.dot(fwd))
+	while ap_i < ap_steps.size() and ap_t >= float(ap_steps[ap_i]["t"]):
+		var s: Dictionary = ap_steps[ap_i]
+		ap_i += 1
+		match s["do"]:
+			"look":
+				ap_yaw_target = s["yaw"]
+				ap_pitch_target = s["pitch"]
+			"walkto":
+				ap_walk_to = s["p"]
+				ap_stop = float(s["stop"])
+			"mapcam":
+				if ceil_mi:
+					ceil_mi.visible = false
+				map_cam = Camera3D.new()
+				map_cam.position = Vector3(0.0, 8.6, 0.25)
+				map_cam.rotation_degrees = Vector3(-90, 0, 0)
+				map_cam.fov = 62
+				add_child(map_cam)
+				map_cam.current = true
+			"mapcamoff":
+				if map_cam:
+					map_cam.queue_free()
+					map_cam = null
+				if ceil_mi:
+					ceil_mi.visible = true
+				cam.current = true
+			"tp":
+				map_view = true
+				if ceil_mi:
+					ceil_mi.visible = false
+				player.position = s["p"]
+			"tpoff":
+				map_view = false
+				if ceil_mi:
+					ceil_mi.visible = true
+			"act":
+				near_target = {"id": s["a"], "label": ""}
+				_interact()
+			"shot":
+				_take_shot(s["p"])
+			"close":
+				_close_work()
+			"setcode":
+				if editor:
+					editor.text = "for i in range(1, 6):\n    print(i)\n"
+			"run":
+				_run_code()
+			"submit":
+				_submit()
+			"quit":
+				get_tree().quit()
+
+func _take_shot(path: String) -> void:
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	img.save_png(path)
+	print("shot: ", path)
