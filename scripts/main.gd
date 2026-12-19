@@ -1338,7 +1338,7 @@ func _show_cv_screen() -> void:
 		"cv_exp": ar_num(str(int(stats.get("experience", 0)))) + " سنة خبرة",
 		"cv_skills_txt": sk_txt,
 	}
-	var fy := 34.0
+	var fy := 30.0
 	for f in [["cv_name", "الاسم"], ["cv_edu", "التعليم"], ["cv_exp", "الخبرات"], ["cv_skills_txt", "المهارات"]]:
 		var key := String(f[0])
 		_label(ep, String(f[1]), font_r, 14, Color("#8fa2bd"), Vector2(12, fy), Vector2(392, 18), true, HORIZONTAL_ALIGNMENT_RIGHT)
@@ -1355,11 +1355,11 @@ func _show_cv_screen() -> void:
 		le.add_theme_stylebox_override("normal", _panel_style(Color("#0e1c30"), 10, Color(1, 1, 1, 0.16)))
 		le.add_theme_stylebox_override("focus", _panel_style(Color("#12233a"), 10, Color("#3f9be0")))
 		le.alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		le.position = Vector2(12, fy + 19)
+		le.position = Vector2(12, fy + 21)
 		le.size = Vector2(392, 30)
 		ep.add_child(le)
 		cv_fields[key] = le
-		fy += 50.0
+		fy += 55.0
 	var sv := Button.new()
 	sv.text = "احفظ بياناتك"
 	sv.add_theme_font_override("font", font_b)
@@ -1368,7 +1368,7 @@ func _show_cv_screen() -> void:
 	sv.add_theme_stylebox_override("normal", _panel_style(Color("#4fc47a"), 12))
 	sv.add_theme_stylebox_override("hover", _panel_style(Color("#63d98c"), 12))
 	sv.add_theme_stylebox_override("pressed", _panel_style(Color("#3fae68"), 12))
-	sv.position = Vector2(12, fy - 4)
+	sv.position = Vector2(12, fy + 2)
 	sv.size = Vector2(392, 40)
 	sv.pressed.connect(_save_cv_fields)
 	ep.add_child(sv)
