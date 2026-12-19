@@ -52,6 +52,8 @@ var lbl_prompt: Label
 var lbl_toast: Label
 var fade_rect: ColorRect
 var btn_interact: Button
+var ctx_glyph: Control
+var ctx_label: Label
 var joy_base: Panel
 var joy_knob: Panel
 
@@ -314,6 +316,79 @@ func _tile_tex(base: Color, grout: Color) -> ImageTexture:
 	var t := ImageTexture.create_from_image(img)
 	_mtex[key] = t
 	return t
+
+# منظر برا الشباك: سما بتدرج + شمس + سيلويت عمارات — بدل السواد
+func _window_view_tex() -> ImageTexture:
+	if _mtex.has("winview"):
+		return _mtex["winview"]
+	var w := 256
+	var h := 256
+	var img := _img(w, h)
+	for y in h:
+		var t := float(y) / float(h - 1)
+		var c := Color("#9fd0ef").lerp(Color("#f7e3bd"), t * t)
+		for x in w:
+			img.set_pixel(x, y, c)
+	# شمس
+	for y in h:
+		for x in w:
+			var dx := float(x) - 196.0
+			var dy := float(y) - 66.0
+			var d := sqrt(dx * dx + dy * dy)
+			if d < 34.0:
+				var g: float = clampf(1.0 - d / 34.0, 0.0, 1.0)
+				var base := img.get_pixel(x, y)
+				img.set_pixel(x, y, base.lerp(Color(1.0, 0.96, 0.82), g * 0.9))
+	# سيلويت عمارات
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4411
+	var x2 := 0
+	while x2 < w:
+		var bw: int = rng.randi_range(18, 34)
+		var bh: int = rng.randi_range(40, 96)
+		var top := h - bh
+		var tone := Color("#7d93a8").lerp(Color("#5d7286"), rng.randf())
+		for yy in range(top, h):
+			for xx in range(x2, mini(x2 + bw, w)):
+				img.set_pixel(xx, yy, tone)
+		# شبابيك مضيئة
+		for wy in range(top + 6, h - 6, 9):
+			for wx in range(x2 + 4, mini(x2 + bw - 3, w), 8):
+				if rng.randf() > 0.45:
+					img.set_pixel(wx, wy, Color("#ffe9b0"))
+		x2 += bw + rng.randi_range(2, 6)
+	_mtex["winview"] = ImageTexture.create_from_image(img)
+	return _mtex["winview"]
+
+# لوحة فنية متولّدة للحيطة (مش مستطيل مسطح)
+func _art_tex() -> ImageTexture:
+	if _mtex.has("art1"):
+		return _mtex["art1"]
+	var w := 192
+	var h := 128
+	var img := _img(w, h)
+	for y in h:
+		var t := float(y) / float(h - 1)
+		var c := Color("#3a5f8a").lerp(Color("#e8b878"), t)
+		for x in w:
+			img.set_pixel(x, y, c)
+	# شمس
+	for y in h:
+		for x in w:
+			var dx := float(x) - 138.0
+			var dy := float(y) - 44.0
+			if sqrt(dx * dx + dy * dy) < 18.0:
+				img.set_pixel(x, y, Color("#ffe9a8"))
+	# تلال
+	for x in w:
+		var hill := int(92.0 + sin(float(x) * 0.035) * 12.0)
+		for y in range(hill, h):
+			img.set_pixel(x, y, Color("#2f4a3a"))
+		var hill2 := int(106.0 + sin(float(x) * 0.022 + 1.7) * 9.0)
+		for y in range(hill2, h):
+			img.set_pixel(x, y, Color("#1f3328"))
+	_mtex["art1"] = ImageTexture.create_from_image(img)
+	return _mtex["art1"]
 
 func _texmat(tex: Texture2D, c: Color, scale := 1.0, rough := 0.75, metal := 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -1590,8 +1665,11 @@ func _home_details() -> void:
 	# سجادة صغيرة عند الباب
 	_det_box(st, Vector3(1.8, 0.025, 2.35), Vector3(1.0, 0.02, 0.7), Color("#8a5a4a"))
 	# مروحة سقف
-	_det_box(st, Vector3(-0.4, 2.62, 0.6), Vector3(0.44, 0.05, 0.44), Color("#d8d2c4"))
-	_det_box(st, Vector3(-0.4, 2.56, 0.6), Vector3(0.12, 0.12, 0.12), Color("#8f8a7e"))
+	_det_box(st, Vector3(-0.4, 2.66, 0.6), Vector3(0.16, 0.10, 0.16), Color("#8f8a7e"))
+	_det_box(st, Vector3(-0.4, 2.58, 0.6), Vector3(0.24, 0.09, 0.24), Color("#cfc9bb"))
+	for fa in 4:
+		var ang := float(fa) * PI * 0.5
+		_det_box(st, Vector3(-0.4 + cos(ang) * 0.42, 2.58, 0.6 + sin(ang) * 0.42), Vector3(0.62, 0.02, 0.20), Color("#ded8c8"))
 	# لمبة واحدة في السقف
 	_det_box(st, Vector3(0.6, 2.62, -0.4), Vector3(0.05, 0.30, 0.05), Color("#5a5a5a"))
 	_det_box(st, Vector3(0.6, 2.44, -0.4), Vector3(0.16, 0.14, 0.16), Color("#fff2c8"))
@@ -1603,9 +1681,9 @@ func _home_details() -> void:
 	_det_box(st, Vector3(-3.05, 0.55, 1.35), Vector3(0.10, 0.10, 0.10), Color("#e8e8e8"))
 	_det_box(st, Vector3(-2.6, 0.12, 1.35), Vector3(1.0, 0.02, 0.03), Color("#2a2a2c"))
 	# هدوم على حبل قدام الشباك
-	_det_box(st, Vector3(-1.6, 2.05, -2.9), Vector3(1.3, 0.02, 0.02), Color("#b8b0a0"))
-	_det_box(st, Vector3(-1.9, 1.86, -2.9), Vector3(0.34, 0.40, 0.03), cloth)
-	_det_box(st, Vector3(-1.45, 1.90, -2.9), Vector3(0.28, 0.32, 0.03), Color("#8fa6b8"))
+	_det_box(st, Vector3(-2.55, 2.05, -2.9), Vector3(0.9, 0.015, 0.015), Color("#c8c0b0"))
+	_det_box(st, Vector3(-2.72, 1.87, -2.9), Vector3(0.26, 0.34, 0.02), Color("#e8e2d6"))
+	_det_box(st, Vector3(-2.36, 1.90, -2.9), Vector3(0.22, 0.28, 0.02), Color("#9fb8cc"))
 	# أطباق وحلة على الرف
 	_det_box(st, Vector3(3.05, 1.62, -2.98), Vector3(0.24, 0.03, 0.24), Color("#e8e2d2"))
 	_det_box(st, Vector3(2.62, 1.60, -2.98), Vector3(0.16, 0.05, 0.16), Color("#cfd8dc"))
@@ -1714,32 +1792,79 @@ func _build_home() -> void:
 	box(world, Vector3(-3.28, 0.50, 0.15), Vector3(0.34, 0.60, 1.30), Color("#8a6a4a"))
 	box(world, Vector3(-3.24, 0.95, 0.15), Vector3(0.08, 0.62, 1.10), Color("#1e2428"), false)
 	box(world, Vector3(-3.19, 0.95, 0.15), Vector3(0.02, 0.52, 1.00), Color("#22323a"), false, true)
-	# ساعة حيطة
-	box(world, Vector3(0.2, 2.25, -3.08), Vector3(1.30, 0.62, 0.06), Color("#8a6a3a"), false)
-	box(world, Vector3(0.2, 2.25, -3.04), Vector3(1.18, 0.50, 0.04), Color("#1d3a2a"), false)
-	box(world, Vector3(0.2, 2.25, -3.02), Vector3(1.00, 0.10, 0.02), Color("#d8b868"), false)
-	box(world, Vector3(0.2, 2.13, -3.02), Vector3(0.80, 0.06, 0.02), Color("#d8b868"), false)
-	box(world, Vector3(-1.35, 2.05, -3.08), Vector3(0.42, 0.42, 0.05), Color("#f3ecdd"), false)
-	box(world, Vector3(-1.35, 2.05, -3.05), Vector3(0.32, 0.32, 0.02), Color("#2a3036"), false)
+	# لوحة فنية بإطار خشب على الحيطة
+	boxm(world, Vector3(0.2, 2.25, -3.09), Vector3(1.34, 0.66, 0.05), _texmat(_wood_tex(Color("#6b4a2a"), 0.4), Color("#ffffff"), 3.0, 0.55), false)
+	boxm(world, Vector3(0.2, 2.25, -3.06), Vector3(1.14, 0.48, 0.02), _texmat(_art_tex(), Color("#ffffff"), 1.0, 0.55), false)
+	# ساعة حيطة حقيقية: قرص + عقارب
+	var clk := MeshInstance3D.new()
+	var ccm := CylinderMesh.new()
+	ccm.top_radius = 0.20
+	ccm.bottom_radius = 0.20
+	ccm.height = 0.05
+	clk.mesh = ccm
+	clk.material_override = _mat(Color("#f6f1e4"))
+	clk.position = Vector3(-1.35, 2.05, -3.12)
+	clk.rotation.x = PI * 0.5
+	world.add_child(clk)
+	box(world, Vector3(-1.35, 2.12, -3.10), Vector3(0.02, 0.10, 0.01), Color("#2a3036"), false)
+	box(world, Vector3(-1.29, 2.05, -3.10), Vector3(0.09, 0.02, 0.01), Color("#2a3036"), false)
 	# مطبخ صغير: رفوف وحلة
 	box(world, Vector3(2.95, 1.55, -3.02), Vector3(1.5, 0.06, 0.34), Color("#c9b58a"), false)
 	for jx in [2.45, 3.35]:
 		box(world, Vector3(jx, 1.70, -3.02), Vector3(0.22, 0.24, 0.22), Color("#b8c2c6"), false)
 	box(world, Vector3(2.35, 1.72, -3.02), Vector3(0.26, 0.20, 0.24), Color("#9aa6ab"), false)
 
+	# حوائط بلاستر بتكستشر (مش لون مسطح) + حافة خشب تحت (وزرة)
+	var wall_m := _texmat(preload("res://assets/street/plaster.png"), Color("#f7f0e4"), 1.6, 0.92)
 	# الحيطة الشمال (يسار): السرير والمكتب عليها
-	box(world, Vector3(-W - 0.1, H / 2, 0), Vector3(0.2, H, D * 2), Color("#f2ece0"))
+	boxm(world, Vector3(-W - 0.1, H / 2, 0), Vector3(0.2, H, D * 2), wall_m)
 	# الحيطة اليمين (فيها الحمام)
-	box(world, Vector3(W + 0.1, H / 2, 0), Vector3(0.2, H, D * 2), Color("#f2ece0"))
+	boxm(world, Vector3(W + 0.1, H / 2, 0), Vector3(0.2, H, D * 2), wall_m)
 	# الحيطة القدام (فيها الباب يمين)
-	box(world, Vector3(-1.05, H / 2, D + 0.1), Vector3(4.9, H, 0.2), Color("#f2ece0"))
-	box(world, Vector3(3.0, H / 2, D + 0.1), Vector3(1.0, H, 0.2), Color("#f2ece0"))
-	box(world, Vector3(1.95, 2.45, D + 0.1), Vector3(1.1, 0.7, 0.2), Color("#f2ece0"), false)
+	boxm(world, Vector3(-1.05, H / 2, D + 0.1), Vector3(4.9, H, 0.2), wall_m)
+	boxm(world, Vector3(3.0, H / 2, D + 0.1), Vector3(1.0, H, 0.2), wall_m)
+	boxm(world, Vector3(1.95, 2.45, D + 0.1), Vector3(1.1, 0.7, 0.2), wall_m, false)
 	# الحيطة العلوية: شباك في النص
-	box(world, Vector3(-2.83, H / 2, -D - 0.1), Vector3(1.35, H, 0.2), Color("#f2ece0"))
-	box(world, Vector3(1.23, H / 2, -D - 0.1), Vector3(4.55, H, 0.2), Color("#f2ece0"))
-	box(world, Vector3(-1.6, 0.42, -D - 0.1), Vector3(1.1, 0.84, 0.2), Color("#f2ece0"))
-	box(world, Vector3(-1.6, 2.53, -D - 0.1), Vector3(1.1, 0.54, 0.2), Color("#f2ece0"))
+	boxm(world, Vector3(-2.83, H / 2, -D - 0.1), Vector3(1.35, H, 0.2), wall_m)
+	boxm(world, Vector3(1.23, H / 2, -D - 0.1), Vector3(4.55, H, 0.2), wall_m)
+	boxm(world, Vector3(-1.6, 0.42, -D - 0.1), Vector3(1.1, 0.84, 0.2), wall_m)
+	boxm(world, Vector3(-1.6, 2.53, -D - 0.1), Vector3(1.1, 0.54, 0.2), wall_m)
+	# وزرة خشب + كرانيش
+	var skirt := _texmat(_wood_tex(Color("#6d4a30"), 0.35), Color("#ffffff"), 3.0, 0.6)
+	boxm(world, Vector3(-W + 0.02, 0.09, 0), Vector3(0.06, 0.18, D * 2), skirt, false)
+	boxm(world, Vector3(W - 0.02, 0.09, 0), Vector3(0.06, 0.18, D * 2), skirt, false)
+	boxm(world, Vector3(0, 0.09, -D + 0.02), Vector3(W * 2, 0.18, 0.06), skirt, false)
+	boxm(world, Vector3(0, 0.09, D - 0.02), Vector3(W * 2, 0.18, 0.06), skirt, false)
+	boxm(world, Vector3(0, H - 0.06, -D + 0.03), Vector3(W * 2, 0.08, 0.07), _mat(Color("#e8dfcd")), false)
+	boxm(world, Vector3(0, H - 0.06, D - 0.03), Vector3(W * 2, 0.08, 0.07), _mat(Color("#e8dfcd")), false)
+	# المنظر اللي برا الشباك + زجاج + شمس داخلة
+	var view := boxm(world, Vector3(-1.6, 1.6, -D - 0.45), Vector3(1.30, 1.44, 0.04), _texmat(_window_view_tex(), Color("#ffffff"), 1.0, 0.9), false)
+	var vm: StandardMaterial3D = view.material_override
+	vm.emission_enabled = true
+	vm.emission = Color("#cfe4f5")
+	vm.emission_energy_multiplier = 0.55
+	var glass := boxm(world, Vector3(-1.6, 1.6, -D - 0.10), Vector3(1.14, 1.30, 0.02), _texmat(preload("res://assets/street/glass.png"), Color(0.80, 0.90, 1.0, 0.28), 1.0, 0.04, 0.5), false)
+	var gm: StandardMaterial3D = glass.material_override
+	gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	gm.albedo_color.a = 0.30
+	gm.metallic_specular = 0.9
+	var sun := OmniLight3D.new()
+	sun.position = Vector3(-1.6, 1.7, -D + 0.5)
+	sun.light_color = Color("#ffe7c4")
+	sun.light_energy = 1.5
+	sun.omni_range = 7.0
+	sun.omni_attenuation = 1.2
+	sun.shadow_enabled = false
+	world.add_child(sun)
+	# بقعة الشمس على الأرض
+	var patch := boxm(world, Vector3(-1.35, 0.028, -1.9), Vector3(1.5, 0.006, 1.5), _texmat(_fabric_tex(Color("#fff0cf")), Color(1.0, 0.94, 0.80, 0.55), 1.4, 1.0), false)
+	var pm: StandardMaterial3D = patch.material_override
+	pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pm.albedo_color.a = 0.5
+	# ستارة على جنب
+	boxm(world, Vector3(-2.32, 1.62, -D + 0.06), Vector3(0.34, 1.5, 0.05), _texmat(_fabric_tex(Color("#b9a27f")), Color("#ffffff"), 2.0, 0.95), false)
+	boxm(world, Vector3(-0.88, 1.62, -D + 0.06), Vector3(0.34, 1.5, 0.05), _texmat(_fabric_tex(Color("#b9a27f")), Color("#ffffff"), 2.0, 0.95), false)
+	boxm(world, Vector3(-1.6, 2.44, -D + 0.04), Vector3(1.9, 0.05, 0.05), _mat(Color("#5c6470")), false)
 	# حلق الشباك + فواصل (بتدي شكل البقعة على الأرض)
 	box(world, Vector3(-1.6, 0.9, -D - 0.02), Vector3(1.24, 0.08, 0.16), Color("#efe6d6"), false)
 	box(world, Vector3(-1.6, 2.28, -D - 0.02), Vector3(1.24, 0.08, 0.16), Color("#efe6d6"), false)
@@ -1758,9 +1883,17 @@ func _build_home() -> void:
 	for j in 5:
 		box(world, Vector3(2.3, 0.032, -3.05 + j * 0.53), Vector3(2.3, 0.03, 0.02), Color("#8fb3c6"), false)
 	# حوائط الحمام (فيها فتحة باب في الحيطة الرأسية)
-	box(world, Vector3(bx, H / 2, -2.35), Vector3(0.16, H, 1.7), Color("#e7eef0"))
+	var bath_m := _texmat(_tile_tex(Color("#dfeaee"), Color("#b9ccd4")), Color("#ffffff"), 2.4, 0.35)
+	boxm(world, Vector3(bx, H / 2, -2.35), Vector3(0.16, H, 1.7), bath_m)
+	boxm(world, Vector3(bx - 0.10, 1.35, -2.30), Vector3(0.05, 0.05, 0.9), _mat(Color("#b8c4c8")), false)
+	boxm(world, Vector3(bx - 0.12, 1.15, -2.05), Vector3(0.04, 0.45, 0.5), _texmat(_fabric_tex(Color("#e8e2d6")), Color("#ffffff"), 2.0, 0.95), false)
 	box(world, Vector3(bx, 2.4, -1.0), Vector3(0.16, 0.8, 0.6), Color("#e7eef0"), false)
-	box(world, Vector3(2.3, H / 2, bz), Vector3(2.3, H, 0.16), Color("#e7eef0"))
+	boxm(world, Vector3(2.3, H / 2, bz), Vector3(2.3, H, 0.16), bath_m)
+	# مراية وحاملة فوطة على حيطة الحمام
+	boxm(world, Vector3(2.62, 1.55, bz + 0.10), Vector3(0.72, 0.90, 0.04), _mat(Color("#8fb0c0")), false)
+	boxm(world, Vector3(2.62, 1.55, bz + 0.13), Vector3(0.64, 0.82, 0.02), _texmat(preload("res://assets/street/glass.png"), Color(0.75, 0.85, 0.92), 1.0, 0.05, 0.85), false)
+	boxm(world, Vector3(3.05, 1.30, bz + 0.14), Vector3(0.06, 0.06, 0.06), _mat(Color("#b8c4c8")), false)
+	boxm(world, Vector3(3.05, 1.10, bz + 0.16), Vector3(0.34, 0.36, 0.03), _texmat(_fabric_tex(Color("#e8e2d6")), Color("#ffffff"), 2.0, 0.95), false)
 	# باب الحمام (مفتوح للجوه)
 	box(world, Vector3(bx, 1.0, -1.12), Vector3(0.07, 2.0, 0.8), Color("#a9743f"), false)
 	box(world, Vector3(bx - 0.06, 1.0, -0.82), Vector3(0.05, 0.05, 0.05), Color("#d8c48a"), false)
@@ -1822,6 +1955,15 @@ func _build_home() -> void:
 	_bevel(box(world, Vector3(1.1, 0.5, 2.05), Vector3(0.22, 0.5, 0.85), Color("#8f9599"), false), preload("res://assets/furniture/sofa_arm.glb"))
 	_bevel(box(world, Vector3(-0.55, 0.5, 1.95), Vector3(0.5, 0.14, 0.5), Color("#3f6ea8"), false), preload("res://assets/furniture/sofa_cushion.glb"))
 	_bevel(box(world, Vector3(0.55, 0.5, 1.95), Vector3(0.5, 0.14, 0.5), Color("#3f6ea8"), false), preload("res://assets/furniture/sofa_cushion.glb"))
+
+	# ===== دولاب جوه الشقة على الحيطة اليمين =====
+	var ward_m := _texmat(_wood_tex(Color("#8a6a48"), 0.30), Color("#ffffff"), 3.0, 0.55)
+	boxm(world, Vector3(W - 0.35, 1.05, 0.55), Vector3(0.62, 2.1, 1.9), ward_m)
+	boxm(world, Vector3(W - 0.68, 1.05, -0.20), Vector3(0.04, 1.98, 0.92), _mat(Color("#7d5f40")), false)
+	boxm(world, Vector3(W - 0.68, 1.05, 0.72), Vector3(0.04, 1.98, 0.92), _mat(Color("#7d5f40")), false)
+	boxm(world, Vector3(W - 0.70, 1.05, 0.26), Vector3(0.05, 0.30, 0.05), _mat(Color("#d8c48a")), false)
+	boxm(world, Vector3(W - 0.70, 1.05, 0.68), Vector3(0.05, 0.30, 0.05), _mat(Color("#d8c48a")), false)
+	boxm(world, Vector3(W - 0.35, 2.14, 0.55), Vector3(0.70, 0.09, 2.0), _mat(Color("#6d5334")), false)
 
 	# ===== الباب: تحت يمين، بيفتح لجوه =====
 	var door_ang := 0.9
@@ -6817,26 +6959,42 @@ func _build_hud() -> void:
 	joy_area.add_child(joy_knob)
 	_set_knob(Vector2.ZERO)
 
-	# زرار التفاعل
+	# أيقونة التفاعل السياقية: بتظهر بس جنب الحاجة، وشكلها بيقول الفعل
 	btn_interact = Button.new()
-	btn_interact.text = "تفاعل"
-	if font_b:
-		btn_interact.add_theme_font_override("font", font_b)
-	btn_interact.add_theme_font_size_override("font_size", 24)
-	btn_interact.add_theme_color_override("font_color", Color("#12222c"))
-	btn_interact.add_theme_stylebox_override("normal", _panel_style(Color(0.95, 0.91, 0.83, 0.92), 18, Color(1, 1, 1, 0.3)))
-	btn_interact.add_theme_stylebox_override("pressed", _panel_style(Color(0.75, 0.9, 0.87, 0.95), 18))
-	btn_interact.add_theme_stylebox_override("hover", _panel_style(Color(0.97, 0.94, 0.87, 0.95), 18))
+	btn_interact.flat = true
+	btn_interact.focus_mode = Control.FOCUS_NONE
 	btn_interact.anchor_left = 1.0
 	btn_interact.anchor_right = 1.0
 	btn_interact.anchor_top = 1.0
 	btn_interact.anchor_bottom = 1.0
-	btn_interact.offset_left = -206
-	btn_interact.offset_right = -30
-	btn_interact.offset_top = -140
-	btn_interact.offset_bottom = -52
+	btn_interact.offset_left = -140
+	btn_interact.offset_right = -24
+	btn_interact.offset_top = -170
+	btn_interact.offset_bottom = -54
 	btn_interact.pressed.connect(_interact)
 	btn_interact.visible = false
+	var ctx_bg := Panel.new()
+	var cbs := _panel_style(Color(0.05, 0.10, 0.16, 0.90), 58, Color("#49d6ff"))
+	cbs.border_width_left = 2
+	cbs.border_width_top = 2
+	cbs.border_width_right = 2
+	cbs.border_width_bottom = 2
+	cbs.shadow_color = Color(0.29, 0.84, 1.0, 0.35)
+	cbs.shadow_size = 14
+	cbs.shadow_offset = Vector2(0, 3)
+	ctx_bg.add_theme_stylebox_override("panel", cbs)
+	ctx_bg.position = Vector2(8, 0)
+	ctx_bg.size = Vector2(108, 108)
+	ctx_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	btn_interact.add_child(ctx_bg)
+	ctx_glyph = Control.new()
+	ctx_glyph.set_script(load("res://scripts/hud_icon.gd"))
+	ctx_glyph.position = Vector2(30, 30)
+	ctx_glyph.size = Vector2(48, 48)
+	ctx_glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ctx_bg.add_child(ctx_glyph)
+	ctx_glyph.setup("hand", Color("#eaf4ff"))
+	ctx_label = _label(ctx_bg, "", font_b, 14, Color("#cfe6ff"), Vector2(0, 80), Vector2(108, 22), true, HORIZONTAL_ALIGNMENT_CENTER)
 	_build_police_panel(root)
 	_build_mug_panel(root)
 	_build_store_panel(root)
@@ -7023,15 +7181,20 @@ func _update_hud() -> void:
 			lbl_speed.text = ar_num(str(int(round(vehicle.speed_kmh())))) + " كم/س"
 			fuel_bar.set_ratio(vehicle.fuel)
 	if driving:
-		lbl_prompt.text = "سواقة · اضغط تفاعل تنزل من العربية"
+		lbl_prompt.text = "سواقة"
 		btn_interact.visible = not police_open and not mug_open
+		ctx_glyph.setup("car", Color("#ffd479"))
+		ctx_label.text = "انزل"
 		return
 	if near_target.is_empty():
 		lbl_prompt.text = ""
 		btn_interact.visible = false
 	else:
-		lbl_prompt.text = near_target["label"] + " · اضغط تفاعل"
+		lbl_prompt.text = String(near_target["label"])
 		btn_interact.visible = true
+		var c: Array = _ctx_for(String(near_target["id"]))
+		ctx_glyph.setup(String(c[0]), Color("#9fe8ff"))
+		ctx_label.text = String(c[1])
 
 func _show_toast(txt: String, secs := 3.0) -> void:
 	lbl_toast.text = txt
@@ -7113,6 +7276,45 @@ func _setup_targets() -> void:
 			targets.append({"id": "car", "label": "اركب العربية", "pos": Vector3(6.50, 1.0, 1.35)})
 		if _is_night() and int(stats.get("night_day", 0)) != day:
 			targets.append({"id": "deal", "label": "كريم", "pos": Vector3(9.6, 1.0, -1.9)})
+
+# شكل الأيقونة السياقية وكلمة الفعل حسب اللي اللاعب واقف جنبه
+func _ctx_for(id: String) -> Array:
+	match id:
+		"bed":
+			return ["sleep", "نام"]
+		"couch", "cafe_sit":
+			return ["sit", "اقعد"]
+		"buy_food":
+			return ["eat", "كل"]
+		"buy_drink", "cafe_tea":
+			return ["drink", "اشرب"]
+		"computer":
+			return ["code", "اشتغل"]
+		"notes":
+			return ["book", "اقرا"]
+		"mom", "cafe_talk":
+			return ["talk", "اتكلم"]
+		"bathroom":
+			return ["door", "دخول"]
+		"door", "shop_exit", "cafe_door", "garage_door", "mosque_door", "civil_door":
+			return ["door", "ادخل"]
+		"car":
+			return ["car", "اركب"]
+		"pump":
+			return ["fuel", "بنزين"]
+		"dealer":
+			return ["money", "المعرض"]
+		"traffic":
+			return ["car", "المرور"]
+		"market":
+			return ["bag", "اشتري"]
+		"deal":
+			return ["money", "كريم"]
+	if id.begins_with("co_"):
+		return ["door", "ادخل"]
+	if id.begins_with("bus"):
+		return ["bus", "استنى"]
+	return ["hand", "تفاعل"]
 
 func _find_target() -> void:
 	near_target = {}

@@ -100,3 +100,41 @@ func _draw() -> void:
 			draw_arc(c + Vector2(0, -s * 0.20), s * 0.22, 0.0, PI, 16, tint, maxf(1.5, s * 0.07))
 			draw_rect(Rect2(c + Vector2(-s * 0.06, -s * 0.06), Vector2(s * 0.12, s * 0.22)), tint)
 			draw_rect(Rect2(c + Vector2(-s * 0.22, s * 0.16), Vector2(s * 0.44, s * 0.12)), tint)
+		"sit":
+			draw_circle(c + Vector2(-s * 0.06, -s * 0.30), s * 0.13, tint)
+			draw_line(c + Vector2(-s * 0.06, -s * 0.16), c + Vector2(-s * 0.06, s * 0.10), tint, maxf(1.8, s * 0.10))
+			draw_line(c + Vector2(-s * 0.06, s * 0.10), c + Vector2(s * 0.24, s * 0.10), tint, maxf(1.8, s * 0.10))
+			draw_line(c + Vector2(s * 0.24, s * 0.10), c + Vector2(s * 0.24, s * 0.40), tint, maxf(1.8, s * 0.10))
+			draw_line(c + Vector2(-s * 0.06, s * 0.10), c + Vector2(-s * 0.06, s * 0.40), tint, maxf(1.8, s * 0.10))
+		"eat":
+			draw_arc(c + Vector2(0, s * 0.10), s * 0.30, 0.0, PI, 22, tint, maxf(1.6, s * 0.08))
+			draw_line(c + Vector2(-s * 0.30, s * 0.10), c + Vector2(s * 0.30, s * 0.10), tint, maxf(1.6, s * 0.08))
+			draw_line(c + Vector2(s * 0.34, -s * 0.34), c + Vector2(s * 0.34, s * 0.10), tint, maxf(1.4, s * 0.07))
+			draw_line(c + Vector2(-s * 0.36, -s * 0.34), c + Vector2(-s * 0.36, s * 0.10), tint, maxf(1.4, s * 0.07))
+		"drink":
+			draw_rect(Rect2(c + Vector2(-s * 0.20, -s * 0.20), Vector2(s * 0.40, s * 0.54)), tint, false, maxf(1.6, s * 0.08))
+			draw_line(c + Vector2(s * 0.06, -s * 0.20), c + Vector2(s * 0.24, -s * 0.42), tint, maxf(1.4, s * 0.07))
+		"talk":
+			draw_rect(Rect2(c + Vector2(-s * 0.40, -s * 0.34), Vector2(s * 0.52, s * 0.36)), tint, false, maxf(1.5, s * 0.07))
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.24, s * 0.02), c + Vector2(-s * 0.24, s * 0.20), c + Vector2(-s * 0.06, s * 0.02)]), tint)
+			draw_rect(Rect2(c + Vector2(-s * 0.02, -s * 0.06), Vector2(s * 0.40, s * 0.30)), tint, false, maxf(1.5, s * 0.07))
+		"door":
+			draw_rect(Rect2(c + Vector2(-s * 0.26, -s * 0.40), Vector2(s * 0.52, s * 0.80)), tint, false, maxf(1.6, s * 0.08))
+			draw_circle(c + Vector2(s * 0.14, s * 0.02), s * 0.055, tint)
+		"car":
+			draw_rect(Rect2(c + Vector2(-s * 0.40, -s * 0.06), Vector2(s * 0.80, s * 0.24)), tint)
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.24, -s * 0.06), c + Vector2(-s * 0.14, -s * 0.28), c + Vector2(s * 0.16, -s * 0.28), c + Vector2(s * 0.26, -s * 0.06)]), tint)
+			draw_circle(c + Vector2(-s * 0.22, s * 0.22), s * 0.10, tint)
+			draw_circle(c + Vector2(s * 0.22, s * 0.22), s * 0.10, tint)
+		"bus":
+			draw_rect(Rect2(c + Vector2(-s * 0.36, -s * 0.34), Vector2(s * 0.72, s * 0.58)), tint, false, maxf(1.6, s * 0.08))
+			draw_line(c + Vector2(-s * 0.36, -s * 0.04), c + Vector2(s * 0.36, -s * 0.04), tint, maxf(1.4, s * 0.07))
+			draw_circle(c + Vector2(-s * 0.20, s * 0.30), s * 0.07, tint)
+			draw_circle(c + Vector2(s * 0.20, s * 0.30), s * 0.07, tint)
+		"fuel":
+			draw_rect(Rect2(c + Vector2(-s * 0.30, -s * 0.36), Vector2(s * 0.44, s * 0.72)), tint, false, maxf(1.6, s * 0.08))
+			draw_arc(c + Vector2(s * 0.16, -s * 0.02), s * 0.18, -PI * 0.5, PI * 0.5, 14, tint, maxf(1.5, s * 0.07))
+			draw_line(c + Vector2(s * 0.16, s * 0.16), c + Vector2(s * 0.16, s * 0.34), tint, maxf(1.5, s * 0.07))
+		"hand":
+			draw_arc(c, s * 0.40, 0.0, TAU, 30, tint, maxf(1.6, s * 0.08))
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.10, -s * 0.26), c + Vector2(s * 0.24, 0), c + Vector2(-s * 0.10, s * 0.26)]), tint)
