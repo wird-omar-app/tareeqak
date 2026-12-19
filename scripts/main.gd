@@ -3755,11 +3755,215 @@ func _build_street() -> void:
 
 # ============ امتداد الشارع: عمارات على الجانبين لمسافة السواقة ============
 # آخر الشارع: صف مباني قاطع + سور وشجر — عشان الشارع ميكملش في الفراغ
+	_street_shops()
+	_street_haze()
 	_merge_static(world, "street")
 	_collapse_all(world, "street")
 	_optimize_draw(world, "street")
 	if OS.has_environment("AUDIT"):
 		_audit_overlaps("street")
+
+
+# ============ دكانة الشارع: يافطات ومظلات وحاجات على الرصيف ============
+# كل حاجة هنا ليها شكلها الحقيقي: المظلة شرايط مش لوح، البرطمان أسطوانة، الكرتونة ليها شرايط،
+# الأنبوبة أسطوانة بقبة، التكييف بفتحات وشبكة، الغسيل قطع متدلّية مش مربعات مرسومة.
+const SHOP_NAMES := [
+	["بقالة سيد", "#b3261e", "#f2ece0"],
+	["عطارة النور", "#1f6f4a", "#f4d35e"],
+	["مخبز أبو شادي", "#c2571f", "#f7e7ce"],
+	["فول وفلافل", "#a8161b", "#f2f0ea"],
+	["مكتبة الأمل", "#1d4e89", "#e8eef5"],
+	["كوافير نادية", "#8e2f6e", "#f0d9e8"],
+	["جزارة رجب", "#7a1c1c", "#f0e3d2"],
+	["خضار وفاكهة", "#2f7d32", "#f6e7a8"],
+	["صيدلية الشفاء", "#0f7b6c", "#eef6f4"],
+	["أدوات منزلية", "#5b4636", "#efe6d8"],
+]
+
+func _mat_plain(col: Color, unshaded := false) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.roughness = 0.88
+	m.metallic = 0.0
+	if unshaded:
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	return m
+
+# مظلة شرايط مخططة: شرايط مايلة، وحدّ خارجي متكرّم
+func _awning(x: float, y: float, z: float, w: float, c1: Color, c2: Color, side := 1.0) -> void:
+	var n := int(round(w / 0.34))
+	if n < 3:
+		n = 3
+	var sw := w / float(n)
+	for i in n:
+		var col := c1 if i % 2 == 0 else c2
+		var cx: float = x - w * 0.5 + sw * (float(i) + 0.5)
+		box(world, Vector3(cx, y, z + side * 0.42), Vector3(sw * 0.98, 0.055, 0.92), col, false, false, Vector3(side * 0.22, 0, 0))
+		box(world, Vector3(cx, y - 0.16, z + side * 0.86), Vector3(sw * 0.98, 0.30, 0.05), col.darkened(0.08), false)
+	# عمودين
+	for sx in [-1.0, 1.0]:
+		cyl(world, Vector3(x + sx * (w * 0.5 - 0.10), 1.45, z + side * 0.88), 0.035, 2.9, Color("#8d8f8a"))
+
+func _shop_board(x: float, y: float, z: float, w: float, title: String, col: Color, side := 1.0) -> void:
+	box(world, Vector3(x, y, z + side * 0.06), Vector3(w + 0.22, 0.62, 0.10), Color("#2b2f2e"), false)
+	box(world, Vector3(x, y, z + side * 0.12), Vector3(w, 0.50, 0.05), col, false)
+	var lb := Label3D.new()
+	lb.text = title
+	lb.font = font_b
+	lb.font_size = 88
+	# نصغّر الحجم لحد ما الكلام يدخل جوّه اللوحة
+	var px := 0.0060
+	var est := float(title.length()) * 88.0 * px * 0.52
+	if est > w * 0.88:
+		px = px * (w * 0.88) / est
+	lb.pixel_size = px
+	lb.width = 0
+	lb.modulate = Color("#fff6e2")
+	lb.position = Vector3(x, y, z + side * 0.16)
+	lb.rotation.y = 0.0 if side > 0 else PI
+	world.add_child(lb)
+
+# تكييف على الحيطة: جسم بفتحات وشبكة وخرطوم
+func _ac_unit(pos: Vector3, side := 1.0) -> void:
+	box(world, Vector3(pos.x, pos.y, pos.z + side * 0.20), Vector3(0.86, 0.56, 0.40), Color("#dcd9d0"), false)
+	box(world, Vector3(pos.x, pos.y, pos.z + side * 0.41), Vector3(0.74, 0.44, 0.03), Color("#c3c0b6"), false)
+	for i in 4:
+		box(world, Vector3(pos.x, pos.y - 0.16 + i * 0.11, pos.z + side * 0.43), Vector3(0.66, 0.045, 0.02), Color("#9a978f"), false)
+	box(world, Vector3(pos.x + 0.34, pos.y - 0.34, pos.z + side * 0.18), Vector3(0.06, 0.42, 0.06), Color("#b0aca2"), false)
+
+# حبل غسيل: قطع ملوّنة متدلّية (شكلها مش مربع مصمت)
+func _laundry(x: float, y: float, z: float, w: float) -> void:
+	cyl(world, Vector3(x, y, z), 0.008, w, Color("#8a8378"), false).rotation = Vector3(0, 0, PI * 0.5)
+	var cols := [Color("#d94f4f"), Color("#4f79d9"), Color("#e8d24a"), Color("#e9e9e2"), Color("#6fbf73"), Color("#d98a4f")]
+	var n := 6
+	for i in n:
+		var cx: float = x - w * 0.42 + w * 0.84 * float(i) / float(n - 1)
+		var c: Color = cols[i % cols.size()]
+		var h := 0.34 + 0.16 * float(i % 3)
+		box(world, Vector3(cx, y - h * 0.5 - 0.03, z + 0.02), Vector3(0.26, h, 0.02), c, false)
+		box(world, Vector3(cx, y - h * 0.30, z + 0.03), Vector3(0.26, 0.05, 0.015), c.darkened(0.18), false)
+
+func _crate(pos: Vector3, col: Color, rot := Vector3.ZERO) -> void:
+	box(world, pos, Vector3(0.52, 0.34, 0.36), col, false, false, rot)
+	box(world, pos + Vector3(0, 0.01, 0), Vector3(0.545, 0.06, 0.385), col.darkened(0.22), false, false, rot)
+	for sx in [-0.14, 0.14]:
+		box(world, pos + Vector3(sx, 0.0, 0.0), Vector3(0.035, 0.35, 0.37), col.darkened(0.3), false, false, rot)
+
+func _jar(pos: Vector3, col: Color, h := 0.26) -> void:
+	cyl(world, pos + Vector3(0, h * 0.5, 0), 0.085, h, col)
+	cyl(world, pos + Vector3(0, h + 0.03, 0), 0.045, 0.06, Color("#8d6a3f"))
+
+func _gas_cylinder(pos: Vector3) -> void:
+	cyl(world, pos + Vector3(0, 0.32, 0), 0.17, 0.64, Color("#2f6fc4"))
+	var cap := _sm()
+	var mi := MeshInstance3D.new()
+	mi.mesh = cap
+	mi.material_override = _mat_plain(Color("#2f6fc4"))
+	mi.scale = Vector3(0.17, 0.10, 0.17)
+	mi.position = pos + Vector3(0, 0.64, 0)
+	world.add_child(mi)
+	cyl(world, pos + Vector3(0, 0.72, 0), 0.045, 0.10, Color("#9aa0a6"))
+	cyl(world, pos + Vector3(0, 0.78, 0), 0.075, 0.035, Color("#4a4f55"))
+
+func _plant_pot(pos: Vector3) -> void:
+	cyl(world, pos + Vector3(0, 0.15, 0), 0.17, 0.30, Color("#a9603f"))
+	cyl(world, pos + Vector3(0, 0.31, 0), 0.19, 0.04, Color("#8d4c31"))
+	var m := _sm()
+	m.radial_segments = 8
+	m.rings = 5
+	for o in [Vector3(0, 0.55, 0), Vector3(-0.13, 0.45, 0.06), Vector3(0.12, 0.48, -0.05)]:
+		var mi := MeshInstance3D.new()
+		mi.mesh = m
+		mi.material_override = _mat_plain(Color("#4f7a3f"))
+		mi.scale = Vector3(0.22, 0.20, 0.22)
+		mi.position = pos + o
+		world.add_child(mi)
+
+func _wood_chair(pos: Vector3, rot_y := 0.0) -> void:
+	var b := Basis(Vector3.UP, rot_y)
+	box(world, pos + b * Vector3(0, 0.44, 0), Vector3(0.40, 0.05, 0.40), Color("#8b6134"), false, false, Vector3(0, rot_y, 0))
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			box(world, pos + b * Vector3(sx * 0.16, 0.22, sz * 0.16), Vector3(0.045, 0.44, 0.045), Color("#7a552c"), false, false, Vector3(0, rot_y, 0))
+	box(world, pos + b * Vector3(0, 0.66, -0.17), Vector3(0.40, 0.42, 0.045), Color("#8b6134"), false, false, Vector3(0, rot_y, 0))
+
+func _street_shops() -> void:
+	# الجانب الشمالي: واجهات الدكاكين — يافطة + مظلة + حاجات على الرصيف
+	var x := -40.0
+	var i := 0
+	while x < 58.0:
+		var d = SHOP_NAMES[i % SHOP_NAMES.size()]
+		var c1 := Color(String(d[1]))
+		var c2 := Color(String(d[2]))
+		var w := 4.6 if i % 3 != 0 else 3.6
+		# واجهة المحل: فتحة غامقة وزجاج ودرج
+		box(world, Vector3(x, 1.30, -4.34), Vector3(w, 2.60, 0.10), Color("#3b3f3d"), false)
+		box(world, Vector3(x, 1.28, -4.27), Vector3(w * 0.78, 2.10, 0.05), Color("#8fb3ba"), false)
+		box(world, Vector3(x, 1.28, -4.25), Vector3(0.07, 2.10, 0.03), Color("#5f6b6c"), false)
+		box(world, Vector3(x, 0.10, -4.10), Vector3(w * 0.9, 0.20, 0.50), Color("#b9b2a2"), false)
+		_shop_board(x, 3.42, -4.36, w * 0.92, String(d[0]), c1)
+		_awning(x, 2.92, -4.36, w * 0.94, c1, c2)
+		# حاجات على الرصيف
+		_crate(Vector3(x - w * 0.38, 0.22, -3.55), Color("#a9713f"))
+		if i % 2 == 0:
+			_crate(Vector3(x - w * 0.38, 0.56, -3.55), Color("#8e5f34"), Vector3(0, 0.12, 0))
+			_crate(Vector3(x - w * 0.38 + 0.06, 0.90, -3.55), Color("#b57c47"), Vector3(0, -0.08, 0))
+		else:
+			_jar(Vector3(x - w * 0.42, 0.0, -3.62), Color("#c9752f"), 0.30)
+			_jar(Vector3(x - w * 0.24, 0.0, -3.66), Color("#4f8a5b"), 0.26)
+		if i % 3 == 0:
+			_gas_cylinder(Vector3(x + w * 0.40, 0.0, -3.62))
+		if i % 2 == 1:
+			_wood_chair(Vector3(x + w * 0.30, 0.0, -3.30), 0.4)
+		_plant_pot(Vector3(x + w * 0.46, 0.0, -4.02))
+		# تكييف فوق اليافطة وغسيل على البلكونة
+		if i % 2 == 0:
+			_ac_unit(Vector3(x + 1.1, 3.95, -4.42), 1.0)
+		else:
+			_laundry(x, 5.35, -4.30, w * 0.9)
+		x += w + 2.6
+		i += 1
+	# الجانب الجنوبي: يافطات ومظلات على الواجهة المقابلة
+	for spec in [[-15.0, 4], [0.0, 5], [13.0, 6]]:
+		var x2: float = spec[0]
+		var i2: int = spec[1]
+		var d2 = SHOP_NAMES[i2 % SHOP_NAMES.size()]
+		var s1 := Color(String(d2[1]))
+		var s2 := Color(String(d2[2]))
+		_shop_board(x2, 3.30, 9.46, 3.2, String(d2[0]), s1, -1.0)
+		_awning(x2, 2.86, 9.46, 3.2, s1, s2, -1.0)
+		_crate(Vector3(x2 - 0.9, 0.22, 8.72), Color("#9c6a3c"))
+		_plant_pot(Vector3(x2 + 1.3, 0.0, 8.78))
+		_ac_unit(Vector3(x2 - 1.4, 4.10, 9.50), -1.0)
+	# الرصيف: حدّ واضح بينه وبين الأسفلت
+	for cz in [-2.30, 7.05]:
+		box(world, Vector3(0, 0.10, cz), Vector3(246.0, 0.20, 0.24), Color("#cfc9ba"), false)
+		box(world, Vector3(0, 0.19, cz + (0.14 if cz > 0.0 else -0.14)), Vector3(246.0, 0.05, 0.10), Color("#b5ae9e"), false)
+
+# ضباب أقرب + سحاب: الشارع بيبان له عمق بدل ما يقطع فجأة
+func _street_haze() -> void:
+	if env_ref != null:
+		env_ref.fog_density = 0.0125
+		env_ref.fog_light_color = Color("#c8c2b4")
+	var puff := _sm()
+	puff.radial_segments = 10
+	puff.rings = 5
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4242
+	for c in 9:
+		var cx: float = rng.randf_range(-260.0, 260.0)
+		var cz: float = rng.randf_range(-220.0, 120.0)
+		var cy: float = rng.randf_range(58.0, 92.0)
+		var sc: float = rng.randf_range(11.0, 26.0)
+		for k in 3:
+			var mi := MeshInstance3D.new()
+			mi.mesh = puff
+			var m := _mat_plain(Color("#fbfaf6"), true)
+			mi.material_override = m
+			mi.scale = Vector3(sc * rng.randf_range(0.7, 1.3), sc * 0.34, sc * rng.randf_range(0.6, 1.1))
+			mi.position = Vector3(cx + rng.randf_range(-sc, sc), cy + rng.randf_range(-3.0, 3.0), cz + rng.randf_range(-sc, sc))
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			world.add_child(mi)
 
 func _build_street_end() -> void:
 	var tones := [Color("#c2a189"), Color("#93a89b"), Color("#b6a184"), Color("#cfc3a4"), Color("#a7b0a0"), Color("#b0715c")]
@@ -5559,7 +5763,7 @@ func _exit_car() -> void:
 	car_fuel = vehicle.fuel
 	car_pos = vehicle.global_position
 	cam.top_level = false
-	cam.position = Vector3(0, 0.56, 0)
+	cam.position = Vector3(0, TP_CAM_Y, TP_CAM_Z)
 	cam.rotation = Vector3(pitch, 0, 0)
 	var out := vehicle.global_position + vehicle.global_transform.basis.x * -2.3
 	player.global_position = Vector3(out.x, 0.86, out.z)
@@ -7428,6 +7632,167 @@ func _bt_taper_box_uv(st: SurfaceTool, base: Vector3, size_bottom: Vector2, size
 			_uv_add(st, p, n, cu, color)
 
 # ============ اللاعب ============
+# كاميرا التالت-بيرسون: ورا اللاعب بشوية وبصّالة على ضهره
+const TP_CAM_Y := 1.68
+const TP_CAM_Z := 4.05
+
+var body_root: Node3D
+var body_arm_l: Node3D
+var body_arm_r: Node3D
+var body_leg_l: Node3D
+var body_leg_r: Node3D
+var walk_phase := 0.0
+
+func _pm_mesh(mesh: PrimitiveMesh, col: Color) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.roughness = 0.86
+	m.metallic = 0.0
+	m.metallic_specular = 0.12
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	return mi
+
+func _pm_capsule(r: float, h: float, col: Color) -> MeshInstance3D:
+	var c := CapsuleMesh.new()
+	c.radius = r
+	c.height = h
+	c.radial_segments = 16
+	c.rings = 6
+	return _pm_mesh(c, col)
+
+func _pm_sphere(r: float, col: Color) -> MeshInstance3D:
+	var s := SphereMesh.new()
+	s.radius = r
+	s.height = r * 2.0
+	s.radial_segments = 20
+	s.rings = 10
+	return _pm_mesh(s, col)
+
+# جسم اللاعب: هودي كحلي، جينز، جزمة بيضا، شعر أسود — **من غير أي ملامح للوش**
+func _build_player_body() -> void:
+	const SKIN := Color("#c08a5f")
+	const HAIR := Color("#141210")
+	const HOODIE := Color("#2b3a55")
+	const HOODIE_D := Color("#22304a")
+	const JEANS := Color("#3c5878")
+	const SHOE := Color("#eeece4")
+	const BAG := Color("#2c3a4e")
+	body_root = Node3D.new()
+	body_root.name = "Body"
+	body_root.position = Vector3(0, -0.86, 0)   # الأرجل بتبدأ من الأرض
+	player.add_child(body_root)
+	# الجزمة + الرجل + الفخذ
+	for s in [-1.0, 1.0]:
+		var leg := Node3D.new()
+		leg.position = Vector3(0.105 * s, 0.90, 0.0)
+		body_root.add_child(leg)
+		var shoe := _pm_sphere(0.5, SHOE)
+		shoe.scale = Vector3(0.20, 0.14, 0.46)
+		shoe.position = Vector3(0, -0.845, -0.045)
+		leg.add_child(shoe)
+		var sole := _pm_sphere(0.5, Color("#cfcdc4"))
+		sole.scale = Vector3(0.21, 0.07, 0.48)
+		sole.position = Vector3(0, -0.875, -0.045)
+		leg.add_child(sole)
+		var thigh := _pm_capsule(0.093, 0.86, JEANS)
+		thigh.position = Vector3(0, -0.44, 0)
+		leg.add_child(thigh)
+		if s < 0.0:
+			body_leg_l = leg
+		else:
+			body_leg_r = leg
+	# الحوض والوسط
+	var hips := _pm_sphere(0.5, JEANS)
+	hips.scale = Vector3(0.40, 0.34, 0.30)
+	hips.position = Vector3(0, 0.92, 0)
+	body_root.add_child(hips)
+	# الهودي — صدر مدوّر وأكتاف
+	var torso := _pm_capsule(0.175, 0.66, HOODIE)
+	torso.position = Vector3(0, 1.20, 0)
+	body_root.add_child(torso)
+	var chest := _pm_sphere(0.5, HOODIE)
+	chest.scale = Vector3(0.46, 0.40, 0.32)
+	chest.position = Vector3(0, 1.24, 0.01)
+	body_root.add_child(chest)
+	var shoulders := _pm_sphere(0.5, HOODIE)
+	shoulders.scale = Vector3(0.52, 0.22, 0.30)
+	shoulders.position = Vector3(0, 1.40, 0)
+	body_root.add_child(shoulders)
+	# كاب الهودي ورا الرقبة
+	var hood := _pm_sphere(0.5, HOODIE_D)
+	hood.scale = Vector3(0.34, 0.26, 0.22)
+	hood.position = Vector3(0, 1.45, 0.13)
+	body_root.add_child(hood)
+	# الشنطة على الضهر
+	var bag := _pm_sphere(0.5, BAG)
+	bag.scale = Vector3(0.32, 0.40, 0.20)
+	bag.position = Vector3(0, 1.17, 0.165)
+	body_root.add_child(bag)
+	var bag_pocket := _pm_sphere(0.5, Color("#26303f"))
+	bag_pocket.scale = Vector3(0.24, 0.18, 0.09)
+	bag_pocket.position = Vector3(0, 1.10, 0.235)
+	body_root.add_child(bag_pocket)
+	# الذراعين
+	for s in [-1.0, 1.0]:
+		var arm := Node3D.new()
+		arm.position = Vector3(0.225 * s, 1.39, 0.0)
+		body_root.add_child(arm)
+		var upper := _pm_capsule(0.068, 0.64, HOODIE)
+		upper.position = Vector3(0.01 * s, -0.30, 0)
+		arm.add_child(upper)
+		var hand := _pm_sphere(0.5, SKIN)
+		hand.scale = Vector3(0.11, 0.15, 0.13)
+		hand.position = Vector3(0.01 * s, -0.635, 0)
+		arm.add_child(hand)
+		if s < 0.0:
+			body_arm_l = arm
+		else:
+			body_arm_r = arm
+	# الرقبة والراس والشعر — الوش من غير ملامح خالص
+	var neck := _pm_capsule(0.052, 0.13, SKIN)
+	neck.position = Vector3(0, 1.475, 0)
+	body_root.add_child(neck)
+	var head := _pm_sphere(0.116, SKIN)
+	head.scale = Vector3(0.94, 1.06, 0.98)
+	head.position = Vector3(0, 1.605, -0.005)
+	body_root.add_child(head)
+	var hair := _pm_sphere(0.122, HAIR)
+	hair.scale = Vector3(1.0, 0.92, 1.02)
+	hair.position = Vector3(0, 1.638, 0.016)
+	body_root.add_child(hair)
+	var hair_back := _pm_sphere(0.5, HAIR)
+	hair_back.scale = Vector3(0.22, 0.20, 0.15)
+	hair_back.position = Vector3(0, 1.60, 0.075)
+	body_root.add_child(hair_back)
+
+# مشية اللاعب: أرجل وأذرع بتتأرجح، والجسم بيتهزّ خفيف
+func _animate_body(delta: float, walking: bool, speed_scale: float) -> void:
+	if body_root == null:
+		return
+	body_root.visible = not driving
+	if driving:
+		return
+	if walking:
+		walk_phase += delta * 7.4 * clampf(speed_scale, 0.35, 1.6)
+	else:
+		walk_phase = lerpf(walk_phase, round(walk_phase / PI) * PI, clampf(delta * 9.0, 0.0, 1.0))
+	var sw := sin(walk_phase) * (0.52 if walking else 0.0)
+	if body_leg_l:
+		body_leg_l.rotation.x = sw
+	if body_leg_r:
+		body_leg_r.rotation.x = -sw
+	if body_arm_l:
+		body_arm_l.rotation.x = -sw * 0.72
+		body_arm_l.rotation.z = -0.06
+	if body_arm_r:
+		body_arm_r.rotation.x = sw * 0.72
+		body_arm_r.rotation.z = 0.06
+	var bob := absf(sin(walk_phase)) * 0.022 if walking else 0.0
+	body_root.position.y = -0.86 + bob
+
 func _build_player() -> void:
 	player = CharacterBody3D.new()
 	player.position = Vector3(0.5, 0.86, 2.0)
@@ -7438,12 +7803,13 @@ func _build_player() -> void:
 	cs.shape = cap
 	player.add_child(cs)
 	cam = Camera3D.new()
-	cam.position = Vector3(0, 0.56, 0)
-	cam.fov = 74.0
+	cam.position = Vector3(0, TP_CAM_Y, TP_CAM_Z)
+	cam.fov = 68.0
 	cam.near = 0.05
 	player.add_child(cam)
 	add_child(player)
 	player.rotation.y = yaw
+	_build_player_body()
 
 const DOOR_IDS := ["door", "home_door", "shop_door", "cafe_door", "garage_door", "mosque_door", "civil_door", "office_exit", "shop_exit", "cafe_exit", "garage_exit", "mosque_exit", "civil_exit", "tech_door"]
 var _door_cool := 0.0
@@ -7506,17 +7872,18 @@ func _physics_process(delta: float) -> void:
 		var world_dir := player.transform.basis * dir
 		if sitting and dir.length() > 0.1:
 			sitting = false
-			cam.position.y = 0.56
+			cam.position = Vector3(0, TP_CAM_Y, TP_CAM_Z)
 		player.velocity.x = world_dir.x * speed
 		player.velocity.z = world_dir.z * speed
 	else:
 		player.velocity.x = 0
 		player.velocity.z = 0
+	var walking: bool = (not driving) and (not controls_locked) and Vector2(move_input.x, move_input.y).length() > 0.15
 	if sfx:
-		var walking: bool = (not driving) and (not controls_locked) and Vector2(move_input.x, move_input.y).length() > 0.15
 		sfx.tick(delta, walking)
 		sfx.tick_ambient(delta, location == "street" and not driving)
 		sfx.set_engine(driving)
+	_animate_body(delta, walking, 1.0)
 	if not driving:
 		if not player.is_on_floor():
 			player.velocity.y -= 14.0 * delta
@@ -7524,7 +7891,7 @@ func _physics_process(delta: float) -> void:
 			player.velocity.y = -0.1
 		player.move_and_slide()
 		player.rotation.y = yaw
-		cam.rotation.x = pitch
+		cam.rotation.x = pitch - 0.07
 	if map_view:
 		cam.global_position = Vector3(0.0, 8.8, 0.25)
 		cam.global_rotation = Vector3(-PI / 2.0, 0.0, 0.0)
@@ -7752,25 +8119,24 @@ func _label(parent: Control, txt: String, f: Font, size: int, col: Color, pos: V
 # الكاميرا ما تدخلش جوه أي مجسم: لو مكانها جوه حاجة، نرفعها لحد ما تبقى بره
 var _cam_probe: SphereShape3D
 func _camera_safety() -> void:
-	if cam == null or player == null or map_view:
+	if cam == null or player == null or map_view or driving:
 		return
-	if _cam_probe == null:
-		_cam_probe = SphereShape3D.new()
-		_cam_probe.radius = 0.14
-	var base_y := 0.56
+	var want_y := TP_CAM_Y
 	if sitting:
-		base_y = 0.30
+		want_y = 1.05
+	var want_z := TP_CAM_Z
+	# لو في حيطة ورا اللاعب، الكاميرا تتقرّب منه بدل ما تدخل في الطوب
 	var space := get_world_3d().direct_space_state
-	var params := PhysicsShapeQueryParameters3D.new()
-	params.shape = _cam_probe
-	params.exclude = [player.get_rid()]
-	var y := base_y
-	for i in 8:
-		params.transform = Transform3D(Basis(), player.global_position + Vector3(0, y, 0))
-		if space.intersect_shape(params, 1).is_empty():
-			break
-		y += 0.12
-	cam.position.y = lerpf(cam.position.y, y, 0.35)
+	var ray := PhysicsRayQueryParameters3D.new()
+	ray.from = player.global_position + Vector3(0, want_y, 0)
+	ray.to = player.global_position + player.transform.basis * Vector3(0, want_y, want_z)
+	ray.exclude = [player.get_rid()]
+	var hit := space.intersect_ray(ray)
+	if not hit.is_empty():
+		var d: float = (hit["position"] - player.global_position).length()
+		want_z = clampf(d - 0.30, 0.55, TP_CAM_Z)
+	var target := Vector3(0, want_y, want_z)
+	cam.position = cam.position.lerp(target, clampf(get_physics_process_delta_time() * 9.0, 0.0, 1.0))
 
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
@@ -8427,15 +8793,15 @@ func _update_hud() -> void:
 		lbl_mission.text = m1 + "\n" + m2 + "\n" + m3
 	lbl_money.text = ar_money(int(stats["money"])) + " ج.م"
 	if lbl_money_v2 != null:
-		lbl_money_v2.text = ar_money(int(stats["money"]))
+		lbl_money_v2.text = "\u200e" + _thousands(int(stats["money"])) + "\u200e"
 	if hud_v2_food_bar != null:
 		var fv: float = float(stats["health"])
 		hud_v2_food_bar.set_ratio(fv / 100.0)
-		hud_v2_food_lbl.text = "\u200e" + ar_num(str(int(fv))) + " / ١٠٠"
+		hud_v2_food_lbl.text = "\u200e" + str(int(fv)) + " / 100\u200e"
 	if hud_v2_energy_bar != null:
 		var ev: float = float(stats["energy"])
 		hud_v2_energy_bar.set_ratio(ev / 100.0)
-		hud_v2_energy_lbl.text = "\u200e" + ar_num(str(int(ev))) + " / ١٠٠"
+		hud_v2_energy_lbl.text = "\u200e" + str(int(ev)) + " / 100\u200e"
 	lbl_level.text = "المستوى " + ar_num(str(1 + int(xp / 100)))
 	for k in bars.keys():
 		bars[k].set_ratio(float(stats[k]) / 100.0)
@@ -8867,7 +9233,7 @@ func _civil_skip_queue() -> void:
 
 func _sit_down() -> void:
 	sitting = true
-	cam.position.y = 0.28
+	cam.position = Vector3(0, 1.05, 2.6)
 	stats["energy"] = minf(100.0, float(stats["energy"]) + 10.0)
 	stats["mood"] = minf(100.0, float(stats["mood"]) + 6.0)
 	clock_min += 10.0
@@ -9974,3 +10340,15 @@ func _hud_v2_settings() -> void:
 		gfx_panel.visible = not gfx_panel.visible
 func _hud_v2_pause() -> void:
 	get_tree().paused = not get_tree().paused
+
+# فاصلة الآلاف للأرقام اللاتينية في الواجهة (المرجع بيكتب 3,750)
+func _thousands(n: int) -> String:
+	var t := str(absi(n))
+	var out := ""
+	var c := 0
+	for i in range(t.length() - 1, -1, -1):
+		out = t[i] + out
+		c += 1
+		if c % 3 == 0 and i > 0:
+			out = "," + out
+	return ("-" if n < 0 else "") + out
