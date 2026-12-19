@@ -4181,11 +4181,42 @@ func _fade_timeout() -> void:
 func _go_to(loc: String) -> void:
 	if controls_locked or loc == location:
 		return
+	# المشهد مبني ومحفوظ؟ نبدّل الظهور بس — مفيش بناء ومفيش شاشة سودة ولا تعليقة
+	if _worlds.has(loc) and is_instance_valid(_worlds[loc]):
+		_log("GO -> %s (cached)" % loc)
+		if world != null and is_instance_valid(world):
+			world.visible = false
+			_worlds[location] = world
+		world = _worlds[loc]
+		world.visible = true
+		location = loc
+		if loc == "home":
+			home_door_mi = _home_door_ref
+			if home_door_mi != null and is_instance_valid(home_door_mi):
+				home_door_mi.rotation.y = HOME_DOOR_OPEN
+		elif loc == "street":
+			home_door_mi = null
+		daylight.visible = loc != "home" and loc != "shop"
+		daylight.light_specular = 0.0 if loc == "street" else 0.5
+		daylight.light_energy = 0.85 if loc == "street" else 1.15
+		_apply_time_of_day(true)
+		player.position = Vector3(-4.6, 0.86, -1.3) if loc == "street" else Vector3(0.6, 0.86, 0.35)
+		yaw = -1.5 if loc == "street" else 0.0
+		player.velocity = Vector3.ZERO
+		player.rotation.y = yaw
+		_spawn_check(loc)
+		_setup_targets()
+		ap_yaw_target = yaw
+		ap_pitch_target = pitch
+		if sfx:
+			sfx.set_street(loc == "street")
+		controls_locked = false
+		return
 	controls_locked = true
 	_log("GO -> " + loc)
 	_wd("go:" + loc + ":fade")
 	if fade_lbl:
-		fade_lbl.text = "بيتحمّل…"
+		fade_lbl.text = "بجهّز المكان…"
 		fade_lbl.visible = true
 	if sfx:
 		sfx.play_door()
@@ -4206,22 +4237,30 @@ func _go_to(loc: String) -> void:
 		_door_tw.kill()
 	_door_tw = null
 	home_door_mi = null
+	var kept_world := false
 	if world:
-		world.queue_free()
+		# بنحتفظ بالمشهد بدل ما نحرره: البناء هو اللي بيعمل التعليقة والشاشة السودة
+		world.visible = false
+		_worlds[location] = world
+		if location == "home":
+			_home_door_ref = home_door_mi
+		kept_world = true
 		world = null
-	# أي حاجة كانت جوه الشارع القديم بقت متحررة — لازم تتصفر وإلا الكود بيمسك مرجع ميت
-	police_car = null
-	_police_pos_ready = false
-	police_lights.clear()
-	vehicle = null
-	traffic = null
-	bus_body = null
-	mugger = null
-	refl_probe = null
-	ceil_mi = null
+	if not kept_world:
+		# المشهد القديم اتحرر فعلاً — لازم المراجع تتصفر
+		police_car = null
+		_police_pos_ready = false
+		police_lights.clear()
+		vehicle = null
+		traffic = null
+		bus_body = null
+		mugger = null
+		refl_probe = null
+		ceil_mi = null
 	_wd("go:" + loc + ":build")
 	location = loc
-	npcs.clear()
+	if not kept_world:
+		npcs.clear()
 	daylight.visible = loc != "home" and loc != "shop"
 	_apply_time_of_day(true)
 	daylight.light_specular = 0.0 if loc == "street" else 0.5
@@ -7409,6 +7448,9 @@ func _build_player() -> void:
 const DOOR_IDS := ["door", "home_door", "shop_door", "cafe_door", "garage_door", "mosque_door", "civil_door", "office_exit", "shop_exit", "cafe_exit", "garage_exit", "mosque_exit", "civil_exit", "tech_door"]
 var _door_cool := 0.0
 var home_door_mi: MeshInstance3D = null
+# المشاهد المبنية بتتحفظ هنا: الخروج والدخول بيبقى تبديل ظهور، مش بناء من الصفر
+var _worlds := {}
+var _home_door_ref: MeshInstance3D = null
 var _door_tw: Tween = null
 const HOME_DOOR_OPEN := 0.9
 
@@ -8250,7 +8292,8 @@ func _build_hud() -> void:
 
 	# تعتيم للنوم
 	fade_rect = ColorRect.new()
-	fade_rect.color = Color(0, 0, 0, 0)
+	# مش أسود: كحلي غامق بلون اللعبة، عشان الشاشة ما تبقاش «سودة» وقت التحميل
+	fade_rect.color = Color(0.05, 0.09, 0.16, 0.0)
 	fade_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fade_rect.visible = false
