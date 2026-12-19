@@ -65,7 +65,7 @@ func _dump_meshes() -> void:
 				var ctr: Vector2 = vp * 0.5
 				var area: float = max(0.0, mx.x - mn.x) * max(0.0, mx.y - mn.y)
 				var cover: float = area / (vp.x * vp.y)
-				if gt.origin.distance_to(m.cam.global_position) < 9.5 and ab.size.x > 0.7 and ab.size.y > 0.7 and ab.size.z < 0.6:
+				if gt.origin.distance_to(m.cam.global_position) < 7.0 and ab.size.x > 0.35 and ab.size.y > 0.25:
 					print("CENTERMESH %s pos=%s size=%s dist=%.1f cover=%.2f" % [c.name, gt.origin, ab.size, gt.origin.distance_to(m.cam.global_position), cover])
 				var aabb: AABB = c.mesh.get_aabb()
 				var g: Vector3 = c.global_transform.origin

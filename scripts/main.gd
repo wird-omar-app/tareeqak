@@ -203,6 +203,7 @@ func _audit_overlaps(tag: String) -> void:
 						continue
 					items.append(ab)
 	var hits := 0
+	var furn_hits := 0
 	var n_items := items.size()
 	for i in n_items:
 		var a: AABB = items[i]
@@ -217,6 +218,11 @@ func _audit_overlaps(tag: String) -> void:
 			# الأرضيات والحيطان الضخمة مش تقاطع، ده طبيعي
 			if a.size.x * a.size.z > 45.0 or b.size.x * b.size.z > 45.0:
 				continue
+			# المساحات المدمجة (بلاكات الأسفلت/المباني المدمجة) مش قطع أثاث
+			var va0: float = a.size.x * a.size.y * a.size.z
+			var vb0: float = b.size.x * b.size.y * b.size.z
+			if va0 > 400.0 or vb0 > 400.0:
+				continue
 			# احتواء: الجسم جوه صندوق أوسع منه (قشرة الأوضة) مش تقاطع
 			var va: float = a.size.x * a.size.y * a.size.z
 			var vb: float = b.size.x * b.size.y * b.size.z
@@ -226,6 +232,24 @@ func _audit_overlaps(tag: String) -> void:
 			if inter.size.y < 0.06:
 				continue
 			hits += 1
+			# فلتر الأثاث: القطعتين صغيرتين (أقل من ٨ م³) — ده الرقم اللي يهم
+			var ca: Vector3 = a.get_center()
+			var cb: Vector3 = b.get_center()
+			var near_facade := false
+			if tag == "street":
+				# حليات الشبابيك والأبواب جوه واجهات المباني مش أثاث — الواجهات على z≈-4.4 و z≈9.5
+				var fa := absf(ca.z + 4.4) < 0.9 or absf(ca.z - 9.5) < 0.9
+				var fb := absf(cb.z + 4.4) < 0.9 or absf(cb.z - 9.5) < 0.9
+				near_facade = fa and fb
+			# تداخل حقيقي: القطعتين من نفس الحجم تقريبًا (فرق أقل من ١٠×) والتقاطع
+			# أكتر من ١٥٪ من الصغيرة. ده بيستثني حليات الشبابيك المدموجة في الحيطة.
+			var real := maxf(va0, vb0) <= 10.0 * minf(va0, vb0) and v > 0.15 * minf(va0, vb0)
+			if va0 < 8.0 and vb0 < 8.0 and not near_facade and real:
+				furn_hits += 1
+				if furn_hits <= 25:
+					_log("FURNHIT %s v=%.3f A[%.2f,%.2f,%.2f|%.2f,%.2f,%.2f] B[%.2f,%.2f,%.2f|%.2f,%.2f,%.2f]" % [tag, v,
+						a.position.x, a.position.y, a.position.z, a.size.x, a.size.y, a.size.z,
+						b.position.x, b.position.y, b.position.z, b.size.x, b.size.y, b.size.z])
 			if hits <= 60:
 				_log("AABBHIT %s v=%.3f A[%.2f,%.2f,%.2f|%.2f,%.2f,%.2f] B[%.2f,%.2f,%.2f|%.2f,%.2f,%.2f]" % [tag, v,
 					a.position.x, a.position.y, a.position.z, a.size.x, a.size.y, a.size.z,
@@ -244,7 +268,7 @@ func _audit_overlaps(tag: String) -> void:
 					if blocked <= 6:
 						_log("SPAWN HIT %s [%.2f,%.2f,%.2f|%.2f,%.2f,%.2f]" % [tag, ab2.position.x, ab2.position.y, ab2.position.z, ab2.size.x, ab2.size.y, ab2.size.z])
 		_log("SPAWN %s pos=%s blocked=%d" % [tag, pp, blocked])
-	_log("AUDIT %s meshes=%d hits=%d" % [tag, n_items, hits])
+	_log("AUDIT %s meshes=%d hits=%d furn=%d" % [tag, n_items, hits, furn_hits])
 
 var _wd_last := ""
 func _wd(step: String) -> void:
@@ -2362,7 +2386,7 @@ func _build_home() -> void:
 	_asset_collision(Vector3(-2.41, 0.22, -2.15), Vector3(2.02, 0.44, 1.46))
 	_asset_collision(Vector3(-3.36, 0.48, -2.15), Vector3(0.14, 0.96, 1.44))
 	# كومودينو عند راس السرير
-	box(world, Vector3(-3.05, 0.26, -0.95), Vector3(0.55, 0.52, 0.55), Color("#9c6a44"))
+	box(world, Vector3(-3.05, 0.26, -1.15), Vector3(0.55, 0.52, 0.55), Color("#9c6a44"))
 
 	# ===== المكتب والكمبيوتر: على الحيطة الشمال تحت السرير =====
 	_bevel(boxm(world, Vector3(-2.95, 0.72, 0.15), Vector3(0.95, 0.07, 2.0), _texmat(_wood_tex(Color("#7d5533"), 0.4), Color("#ffffff"), 4.0, 0.55)), preload("res://assets/furniture/desktop.glb"))
@@ -2396,6 +2420,12 @@ func _build_home() -> void:
 	box(world, Vector3(-2.1, 0.2, 0.15), Vector3(0.09, 0.4, 0.09), Color("#4a4f52"), false)
 	cyl(world, Vector3(-2.1, 0.05, 0.15), 0.26, 0.05, Color("#4a4f52"), false)
 
+	# كوليدرات الأثاث: جسم واحد لكل قطعة (مش جسم لكل تفصيلة)
+	_asset_collision(Vector3(-2.95, 0.36, 0.15), Vector3(0.95, 0.72, 2.0))      # المكتب
+	_asset_collision(Vector3(W - 0.35, 1.05, 0.55), Vector3(0.62, 2.10, 1.90))   # الدولاب
+	_asset_collision(Vector3(-3.05, 0.26, -1.15), Vector3(0.55, 0.52, 0.55))     # الكومودينو
+	_asset_collision(Vector3(-2.10, 0.25, 0.15), Vector3(0.55, 0.50, 0.55))      # كرسي المكتب
+
 	# ===== الكنبة: تحت في النص، رمادي بمسندين أزرق =====
 	_bevel(boxm(world, Vector3(0.0, 0.22, 2.1), Vector3(2.4, 0.44, 0.9), _texmat(_fabric_tex(Color("#9aa0a4")), Color("#ffffff"), 2.0, 0.95)), preload("res://assets/furniture/sofa_base.glb"))
 	_bevel(box(world, Vector3(0.0, 0.52, 2.4), Vector3(2.4, 0.6, 0.3), Color("#8f9599")), preload("res://assets/furniture/sofa_back.glb"))
@@ -2403,6 +2433,9 @@ func _build_home() -> void:
 	_bevel(box(world, Vector3(1.1, 0.5, 2.05), Vector3(0.22, 0.5, 0.85), Color("#8f9599"), false), preload("res://assets/furniture/sofa_arm.glb"))
 	_bevel(box(world, Vector3(-0.55, 0.5, 1.95), Vector3(0.5, 0.14, 0.5), Color("#3f6ea8"), false), preload("res://assets/furniture/sofa_cushion.glb"))
 	_bevel(box(world, Vector3(0.55, 0.5, 1.95), Vector3(0.5, 0.14, 0.5), Color("#3f6ea8"), false), preload("res://assets/furniture/sofa_cushion.glb"))
+
+	_asset_collision(Vector3(0.0, 0.30, 2.10), Vector3(2.40, 0.60, 0.90))        # الكنبة
+	_asset_collision(Vector3(-1.30, 0.19, 1.35), Vector3(1.10, 0.38, 0.60))      # ترابيزة القهوة
 
 	# ===== دولاب جوه الشقة على الحيطة اليمين =====
 	var ward_m := _texmat(_wood_tex(Color("#8a6a48"), 0.30), Color("#ffffff"), 3.0, 0.55)
@@ -4682,17 +4715,20 @@ var bus_timer := 0.0
 const BUS_FARE := 5
 
 func _build_bus_stop() -> void:
+	# المحطة كانت على ٣ متر من نقطة بداية اللاعب وقافلة الكادر كله (مين ١٩ ديسمبر)
+	# اتزحزحت ١٢م في +X: بعيدة عن مسار الكاميرا ولسه على نفس الرصيف.
+	var BX := 10.4
 	var metal := Color("#4a5a60")
 	var roof := Color("#2f6b6a")
-	box(world, Vector3(-1.6, 0.06, -1.35), Vector3(3.2, 0.12, 1.5), Color("#b9b2a2"), false)
-	for px in [-2.9, -0.3]:
+	box(world, Vector3(BX, 0.06, -1.35), Vector3(3.2, 0.12, 1.5), Color("#b9b2a2"), false)
+	for px in [BX - 1.3, BX + 1.3]:
 		box(world, Vector3(px, 1.30, -1.35), Vector3(0.10, 2.6, 0.10), metal, false)
-	box(world, Vector3(-1.6, 2.66, -1.35), Vector3(3.1, 0.10, 1.6), roof, false)
-	box(world, Vector3(-1.6, 2.58, -1.35), Vector3(3.0, 0.06, 1.5), Color("#d8e2de"), false)
-	box(world, Vector3(-1.6, 0.46, -1.95), Vector3(2.6, 0.10, 0.42), Color("#8a6a4a"), false)
-	for px in [-2.7, -0.5]:
+	box(world, Vector3(BX, 2.66, -1.35), Vector3(3.1, 0.10, 1.6), roof, false)
+	box(world, Vector3(BX, 2.58, -1.35), Vector3(3.0, 0.06, 1.5), Color("#d8e2de"), false)
+	box(world, Vector3(BX, 0.46, -1.95), Vector3(2.6, 0.10, 0.42), Color("#8a6a4a"), false)
+	for px in [BX - 1.1, BX + 1.1]:
 		box(world, Vector3(px, 0.24, -1.95), Vector3(0.10, 0.44, 0.36), metal, false)
-	box(world, Vector3(-3.05, 1.62, -1.20), Vector3(0.06, 0.60, 0.90), Color("#1f4f7a"), false)
+	box(world, Vector3(BX - 1.45, 1.62, -1.20), Vector3(0.06, 0.60, 0.90), Color("#1f4f7a"), false)
 	var sign := Label3D.new()
 	sign.text = "موقف"
 	sign.font_size = 64
@@ -4700,7 +4736,7 @@ func _build_bus_stop() -> void:
 	sign.width = 0
 	sign.modulate = Color("#f2f4f0")
 	sign.outline_size = 6
-	sign.position = Vector3(-3.05, 1.62, -1.14)
+	sign.position = Vector3(BX - 1.45, 1.62, -1.14)
 	sign.rotation.y = PI * 0.5
 	world.add_child(sign)
 
@@ -4771,7 +4807,7 @@ func _bus_tick(delta: float) -> void:
 		return
 	bus_waiting = false
 	if location == "street" and world != null:
-		bus_body = _make_traffic_vehicle("bus", -1.6, 1.55, 1)
+		bus_body = _make_traffic_vehicle("bus", 10.4, 1.55, 1)
 		world.add_child(bus_body)
 	_open_bus_panel()
 
@@ -7940,7 +7976,7 @@ func _setup_targets() -> void:
 			{"id": "home_door", "label": "باب الشقة", "pos": Vector3(-4.2, 1.1, -3.9)},
 			{"id": "tech_door", "label": "شركة TechNova", "pos": Vector3(3.5, 1.1, -3.9)},
 			{"id": "shop_door", "label": "البقالة", "pos": Vector3(10.9, 1.1, -3.9)},
-			{"id": "bus_stop", "label": "موقف الأتوبيس", "pos": Vector3(-1.6, 1.0, -1.35)},
+			{"id": "bus_stop", "label": "موقف الأتوبيس", "pos": Vector3(10.4, 1.0, -1.35)},
 			{"id": "dealer", "label": "معرض العربيات", "pos": Vector3(14.0, 1.0, -2.6)},
 			{"id": "traffic", "label": "المرور (رخصة وتأمين)", "pos": Vector3(17.6, 1.0, -2.6)},
 			{"id": "pump", "label": "بنزين (٢٥ ج.م)", "pos": Vector3(20.6, 1.1, -1.75)},
