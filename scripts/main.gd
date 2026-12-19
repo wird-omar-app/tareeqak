@@ -19,6 +19,7 @@ const PyRunner = preload("res://systems/py_runner.gd")
 const LessonScreen = preload("res://scripts/lesson_screen.gd")
 const Lessons = preload("res://data/lessons.gd")
 const BuildFlags = preload("res://data/build_flags.gd")
+const CrashLog = preload("res://systems/crash_log.gd")
 var lesson_scr: Control = null
 var lesson_done: Array = [true, false, false, false, false, false]
 var lesson_idx: int = 0
@@ -88,6 +89,8 @@ var drive_panel: Panel
 var lbl_speed: Label
 var fuel_bar: Control
 var start_root: Control
+var crashed_last_time := false
+var crash_layer: CanvasLayer
 var gfx_buttons := {}
 var btn_gfx: Button
 var targets := []
@@ -126,6 +129,8 @@ func _ready() -> void:
 		APP_VER, DisplayServer.window_get_size(), get_viewport().get_visible_rect().size,
 		DisplayServer.screen_get_size(), DisplayServer.screen_get_scale(),
 		DisplayServer.screen_get_dpi(), ProjectSettings.get_setting("rendering/renderer/rendering_method", "?")])
+	crashed_last_time = CrashLog.start_session()
+	CrashLog.note("boot", CrashLog.device_line())
 	_wd("ready:start")
 	get_viewport().size_changed.connect(_on_viewport_resized)
 	_fill_company_sites()
@@ -170,6 +175,7 @@ func _log(msg: String) -> void:
 	f.store_line(line)
 	f.flush()
 	f.close()
+	CrashLog.note("app", msg)
 
 # ===== تدقيق تقاطع الـAABB (يتنادى بعد كل بناء لما AUDIT=1) =====
 # فحص نقطة البداية بعد ما اللاعب يتحط: لازم مفيش مجسم بيلامس كبسولته
@@ -959,6 +965,117 @@ func _build_start() -> void:
 	_label(start_root, "v" + APP_VER, font_r, 13, Color("#5b6d85"), Vector2(14, 6), Vector2(90, 20))
 	spec_foot = _label(start_root, "التخصص بيحدد مهامك وشركاتك — بس تقدر تتعلم تخصص تاني بعدين", font_r, 15, Color("#8fa2bd"), Vector2(0, 660), Vector2(vw0, 24), true, HORIZONTAL_ALIGNMENT_CENTER)
 	_layout_spec_cards()
+	_build_crash_ui()
+
+# زرار سجل الأعطال + بانر لو الجلسة اللي فاتت قفلت فجأة
+func _build_crash_ui() -> void:
+	if start_root == null:
+		return
+	var b := Button.new()
+	b.text = "سجل الأعطال"
+	b.add_theme_font_override("font", font_r)
+	b.add_theme_font_size_override("font_size", 15)
+	b.add_theme_color_override("font_color", Color("#cfe0f5"))
+	b.add_theme_stylebox_override("normal", _panel_style(Color("#1a2a44"), 10, Color(1, 1, 1, 0.22)))
+	b.add_theme_stylebox_override("hover", _panel_style(Color("#243a5c"), 10, Color("#3f9be0")))
+	b.add_theme_stylebox_override("pressed", _panel_style(Color("#132238"), 10, Color("#3f9be0")))
+	var vsz := get_viewport().get_visible_rect().size
+	b.position = Vector2(14, vsz.y - 52)
+	b.size = Vector2(160, 38)
+	b.pressed.connect(_open_crash_panel)
+	start_root.add_child(b)
+	if crashed_last_time:
+		var vp := get_viewport().get_visible_rect().size
+		var warn := Panel.new()
+		warn.add_theme_stylebox_override("panel", _panel_style(Color("#4a1620"), 12, Color("#e0555f")))
+		warn.position = Vector2(vp.x * 0.5 - 330.0, vp.y - 104.0)
+		warn.size = Vector2(660, 42)
+		warn.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		start_root.add_child(warn)
+		_label(warn, "المرة اللي فاتت اللعبة قفلت فجأة — دوس «سجل الأعطال» وابعت اللوج", font_b, 15, Color("#ffd9d9"), Vector2(8, 5), Vector2(644, 32), true, HORIZONTAL_ALIGNMENT_CENTER)
+
+func _open_crash_panel() -> void:
+	if crash_layer != null:
+		return
+	crash_layer = CanvasLayer.new()
+	crash_layer.layer = 14
+	add_child(crash_layer)
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	crash_layer.add_child(root)
+	var veil := ColorRect.new()
+	veil.color = Color(0, 0, 0, 0.78)
+	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(veil)
+	var vp := get_viewport().get_visible_rect().size
+	var cw: float = minf(920.0, vp.x - 40.0)
+	var ch: float = minf(600.0, vp.y - 60.0)
+	var card := Panel.new()
+	card.add_theme_stylebox_override("panel", _panel_style(Color("#101d2e"), 18, Color("#3f9be0")))
+	card.position = Vector2((vp.x - cw) * 0.5, (vp.y - ch) * 0.5)
+	card.size = Vector2(cw, ch)
+	root.add_child(card)
+	_label(card, "سجل الأعطال", font_b, 22, Color("#ffc940"), Vector2(16, 12), Vector2(cw - 32, 30), true, HORIZONTAL_ALIGNMENT_RIGHT)
+	_label(card, "انسخ الكلام ده وابعته على واتساب — أول سطر فيه نوع الجهاز وإصدار اللعبة", font_r, 14, Color("#9fb3c8"), Vector2(16, 44), Vector2(cw - 32, 24), true, HORIZONTAL_ALIGNMENT_RIGHT)
+	var box := Panel.new()
+	box.add_theme_stylebox_override("panel", _panel_style(Color("#0a1526"), 12, Color(1, 1, 1, 0.12)))
+	box.position = Vector2(16, 74)
+	box.size = Vector2(cw - 32, ch - 150)
+	card.add_child(box)
+	var txt := RichTextLabel.new()
+	txt.bbcode_enabled = false
+	txt.scroll_active = true
+	txt.autowrap_mode = TextServer.AUTOWRAP_OFF
+	if font_m:
+		txt.add_theme_font_override("normal_font", font_m)
+	txt.add_theme_font_size_override("normal_font_size", 13)
+	txt.add_theme_color_override("default_color", Color("#cfe0f5"))
+	txt.text_direction = Control.TEXT_DIRECTION_LTR
+	txt.position = Vector2(10, 8)
+	txt.size = Vector2(cw - 52, ch - 166)
+	var tail_txt := CrashLog.tail(80)
+	txt.text = tail_txt
+	box.add_child(txt)
+	var copy := Button.new()
+	copy.text = "انسخ السجل"
+	copy.add_theme_font_override("font", font_b)
+	copy.add_theme_font_size_override("font_size", 17)
+	copy.add_theme_stylebox_override("normal", _panel_style(Color("#1f9d45"), 10))
+	copy.add_theme_stylebox_override("hover", _panel_style(Color("#28b352"), 10))
+	copy.position = Vector2(16, ch - 64)
+	copy.size = Vector2(240, 46)
+	copy.pressed.connect(func():
+		DisplayServer.clipboard_set(tail_txt)
+		_show_toast("السجل اتنسخ — الصقه في واتساب وابعته.", 4.0))
+	card.add_child(copy)
+	var clr := Button.new()
+	clr.text = "امسح السجل"
+	clr.add_theme_font_override("font", font_r)
+	clr.add_theme_font_size_override("font_size", 16)
+	clr.add_theme_stylebox_override("normal", _panel_style(Color("#2a3d55"), 10, Color(1, 1, 1, 0.18)))
+	clr.position = Vector2(268, ch - 64)
+	clr.size = Vector2(180, 46)
+	clr.pressed.connect(func():
+		CrashLog.clear()
+		CrashLog.note("app", "السجل اتمسح من عند اللاعب")
+		txt.text = CrashLog.tail(80))
+	card.add_child(clr)
+	var close := Button.new()
+	close.text = "إقفال"
+	close.add_theme_font_override("font", font_b)
+	close.add_theme_font_size_override("font_size", 17)
+	close.add_theme_stylebox_override("normal", _panel_style(Color("#1b3350"), 10, Color(1, 1, 1, 0.18)))
+	close.position = Vector2(cw - 176, ch - 64)
+	close.size = Vector2(160, 46)
+	close.pressed.connect(func():
+		if crash_layer != null:
+			crash_layer.queue_free()
+			crash_layer = null)
+	card.add_child(close)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_PREDELETE:
+		CrashLog.end_session()
 
 # شبكة التخصصات بتتحسب من مقاس الشاشة الحقيقي (مش ١٢٨٠ ثابتة) وبتتوسّط
 func _layout_spec_cards() -> void:

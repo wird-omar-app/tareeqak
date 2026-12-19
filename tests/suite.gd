@@ -4,6 +4,7 @@ const SaveSystem = preload("res://systems/save_system.gd")
 const Economy = preload("res://systems/economy.gd")
 const PlacesData = preload("res://data/places.gd")
 const LessonsData = preload("res://data/lessons.gd")
+const CrashLog = preload("res://systems/crash_log.gd")
 var m
 var t := 0.0
 var st := 0
@@ -16,6 +17,8 @@ var run_res: Dictionary = {}
 func _initialize() -> void:
 	# ملف حفظ مؤقت — الاختبار عمره ما يلمس حفظ اللاعب الحقيقي
 	SaveSystem.path_override = "user://test_save.json"
+	CrashLog.path_override = "user://test_logs"
+	CrashLog.clear()
 	SaveSystem.wipe()
 	root.size = Vector2i(1280, 720)
 	root.content_scale_size = Vector2i(1280, 720)
@@ -236,6 +239,18 @@ func _process(delta: float) -> bool:
 				bad_p += 1
 		_ok("كل درس ٥ أسئلة بإجابة صح وتفسير", bad_q == 0, "مشاكل=" + str(bad_q))
 		_ok("كل درس مشروع بخطوط متوقعة", bad_p == 0, "مشاكل=" + str(bad_p))
+		CrashLog.note("test", "سطر تجريبي من الاختبار")
+		_ok("سجل الأعطال بيكتب ويقرا", CrashLog.tail(5).contains("سطر تجريبي من الاختبار"), CrashLog.log_path())
+		CrashLog.end_session()
+		_ok("مفيش علم كراش بعد قفل نظيف", not FileAccess.file_exists(CrashLog.flag_path()))
+		var cf := FileAccess.open(CrashLog.flag_path(), FileAccess.WRITE)
+		if cf != null:
+			cf.store_string("x")
+			cf.close()
+		_ok("بيكتشف إن الجلسة اللي فاتت قفلت", CrashLog.start_session())
+		_ok("سطر الجهاز فيه نوع النظام", CrashLog.device_line().contains("os="), CrashLog.device_line())
+		CrashLog.clear()
+		_ok("مسح السجل شغال", CrashLog.tail(3).contains("مفيش سجل"), CrashLog.tail(3))
 		_ok("الدروس مختلفة ومش مكررة", ids.size() == 3 and ids[0] != ids[1] and ids[1] != ids[2], str(ids))
 		var fails := 0
 		for r in results:
