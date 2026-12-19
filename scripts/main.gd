@@ -1809,68 +1809,97 @@ func _build_home_exterior() -> void:
 	var brick := _texmat(preload("res://assets/street/brick.png"), Color("#c49a86"), 3.0, 0.9)
 	var asphalt := _texmat(preload("res://assets/street/stone.png"), Color("#3b3f42"), 12.0, 0.85)
 	var walk := _texmat(_tile_tex(Color("#c9c4b8"), Color("#a8a294")), Color("#ffffff"), 5.0, 0.75)
-	boxm(world, Vector3(0, y0 - 0.12, -9.6), Vector3(40, 0.24, 11.2), asphalt, false)
-	boxm(world, Vector3(0, y0 - 0.05, -3.95), Vector3(40, 0.12, 1.2), walk, false)
-	boxm(world, Vector3(0, y0 - 0.05, -15.6), Vector3(40, 0.12, 1.3), walk, false)
-	for lx in range(-18, 19, 3):
+	# رصيف + أسفلت + رصيف مقابل
+	boxm(world, Vector3(0, y0 - 0.05, -4.0), Vector3(46, 0.12, 1.4), walk, false)
+	boxm(world, Vector3(0, y0 - 0.12, -9.6), Vector3(46, 0.24, 9.6), asphalt, false)
+	boxm(world, Vector3(0, y0 - 0.05, -15.0), Vector3(46, 0.12, 1.6), walk, false)
+	for lx in range(-22, 23, 3):
 		box(world, Vector3(lx, y0 + 0.01, -9.6), Vector3(1.4, 0.012, 0.14), Color("#e6e0c8"), false)
-	var facades := [[-9.6, 9.0, 7.6, brick], [-0.2, 8.4, 6.4, plaster], [9.2, 9.4, 8.4, brick]]
-	for f in facades:
-		var fx: float = f[0]
-		var fw: float = f[1]
-		var fh: float = f[2]
-		var fm: Material = f[3]
-		boxm(world, Vector3(fx, y0 + fh * 0.5, -18.4), Vector3(fw, fh, 3.6), fm)
-		box(world, Vector3(fx, y0 + 1.5, -16.5), Vector3(fw - 1.4, 2.6, 0.12), Color("#26313a"), false)
-		box(world, Vector3(fx, y0 + 3.0, -16.35), Vector3(fw - 0.7, 0.42, 0.34), Color("#8c2f2f"), false)
-		for row in 3:
+	# ===== ٣ عمارات كاملة قدام الشباك (من الأرضي للسطح) =====
+	var buildings := [[-11.0, 13.0, 13.4, brick, "بقالة النور", Color("#8c2f2f")],
+		[0.0, 12.0, 12.2, plaster, "صيدلية الشفاء", Color("#1f6b4a")],
+		[11.0, 13.0, 14.6, brick, "كافيه الأسطة", Color("#8a5a2a")]]
+	for b in buildings:
+		var bx: float = b[0]
+		var bw: float = b[1]
+		var bh: float = b[2]
+		var bm: Material = b[3]
+		var shop_name: String = b[4]
+		var awn: Color = b[5]
+		var face := -17.2
+		boxm(world, Vector3(bx, y0 + bh * 0.5, face - 2.0), Vector3(bw, bh, 4.0), bm)
+		# سقف: بارة + خزانين مية + دش
+		box(world, Vector3(bx, y0 + bh + 0.22, face - 2.0), Vector3(bw + 0.3, 0.44, 4.3), Color("#cbbfa8"), false)
+		for tx in [-bw * 0.22, bw * 0.24]:
+			cyl(world, Vector3(bx + tx, y0 + bh + 0.9, face - 2.4), 0.55, 0.9, Color("#d8d4c6"))
+			box(world, Vector3(bx + tx, y0 + bh + 1.4, face - 2.4), Vector3(1.0, 0.10, 0.10), Color("#9aa0a4"), false)
+		# الدور الأرضي: محلين + مدخل عمارة
+		box(world, Vector3(bx, y0 + 1.6, face + 0.06), Vector3(bw - 1.0, 3.0, 0.12), Color("#22303a"), false)
+		box(world, Vector3(bx, y0 + 3.1, face + 0.18), Vector3(bw - 0.8, 0.34, 0.30), awn, false)
+		box(world, Vector3(bx, y0 + 0.06, face + 0.55), Vector3(bw - 0.8, 0.12, 0.9), Color("#b9b2a2"), false)
+		box(world, Vector3(bx + bw * 0.40, y0 + 1.15, face + 0.10), Vector3(1.0, 2.3, 0.14), Color("#5a3f28"), false)
+		box(world, Vector3(bx + bw * 0.40, y0 + 1.15, face + 0.18), Vector3(0.80, 2.0, 0.06), Color("#2d3f4a"), false)
+		var sign_lb := Label3D.new()
+		sign_lb.text = shop_name
+		sign_lb.font = font_b
+		sign_lb.font_size = 64
+		sign_lb.pixel_size = 0.0055
+		sign_lb.width = 0
+		sign_lb.modulate = Color("#fff3d6")
+		sign_lb.position = Vector3(bx, y0 + 3.55, face + 0.22)
+		world.add_child(sign_lb)
+		# الأدوار: ٤ أدوار × شبابيك وبلكونات
+		for fl in 4:
+			var fy := y0 + 4.9 + float(fl) * 2.5
 			for col in 3:
-				var wx := fx - fw * 0.30 + float(col) * fw * 0.30
-				var wy := y0 + 4.6 + float(row) * 2.5
-				box(world, Vector3(wx, wy, -16.56), Vector3(1.28, 1.46, 0.10), Color("#374a56"), false)
-				box(world, Vector3(wx, wy + 0.80, -16.54), Vector3(1.5, 0.12, 0.18), Color("#d2c9b6"), false)
-				box(world, Vector3(wx, wy - 0.80, -16.52), Vector3(1.5, 0.10, 0.28), Color("#b8ae9c"), false)
-				if row == 1:
-					box(world, Vector3(wx, wy - 1.02, -16.32), Vector3(1.5, 0.10, 0.7), Color("#b0a794"), false)
-					for bx in [-0.68, 0.68]:
-						box(world, Vector3(wx + bx, wy - 0.52, -16.06), Vector3(0.05, 0.96, 0.05), Color("#8d8478"), false)
-	# عمود نور في الرصيف
-	cyl(world, Vector3(-3.4, y0 + 2.4, -4.7), 0.09, 4.8, Color("#5d666c"))
-	box(world, Vector3(-3.4, y0 + 4.76, -5.2), Vector3(0.10, 0.10, 1.1), Color("#5d666c"), false)
-	box(world, Vector3(-3.4, y0 + 4.68, -5.7), Vector3(0.36, 0.16, 0.5), Color("#d8d2c2"), false)
+				var wx := bx - bw * 0.30 + float(col) * bw * 0.30
+				box(world, Vector3(wx, fy, face + 0.02), Vector3(1.24, 1.44, 0.10), Color("#374a56"), false)
+				box(world, Vector3(wx, fy + 0.78, face + 0.06), Vector3(1.46, 0.12, 0.18), Color("#d2c9b6"), false)
+				box(world, Vector3(wx, fy - 0.78, face + 0.08), Vector3(1.46, 0.10, 0.26), Color("#b8ae9c"), false)
+				if (fl + col) % 2 == 0:
+					box(world, Vector3(wx, fy - 1.05, face + 0.42), Vector3(1.5, 0.10, 0.8), Color("#b0a794"), false)
+					for rx in [-0.68, 0.68]:
+						box(world, Vector3(wx + rx, fy - 0.55, face + 0.80), Vector3(0.05, 1.0, 0.05), Color("#8d8478"), false)
+					box(world, Vector3(wx, fy - 0.55, face + 0.80), Vector3(1.4, 0.05, 0.05), Color("#8d8478"), false)
+				else:
+					box(world, Vector3(wx + 0.55, fy - 0.45, face + 0.16), Vector3(0.5, 0.42, 0.28), Color("#cfcac0"), false)
+	# عمود نور قريب من الكادر
+	cyl(world, Vector3(-4.6, y0 + 2.4, -4.9), 0.09, 4.8, Color("#5d666c"))
+	box(world, Vector3(-4.6, y0 + 4.76, -5.4), Vector3(0.10, 0.10, 1.1, ), Color("#5d666c"), false)
+	box(world, Vector3(-4.6, y0 + 4.68, -5.9), Vector3(0.36, 0.16, 0.5), Color("#d8d2c2"), false)
 	var sl := OmniLight3D.new()
-	sl.position = Vector3(-3.4, y0 + 4.55, -5.7)
+	sl.position = Vector3(-4.6, y0 + 4.55, -5.9)
 	sl.light_color = Color("#ffe0a8")
 	sl.light_energy = 0.9
-	sl.omni_range = 9.0
+	sl.omni_range = 10.0
 	sl.shadow_enabled = false
 	world.add_child(sl)
-	# عربيات واقفة على الرصيف
-	_car(Vector3(-4.8, y0, -5.9), Color("#8f2f2f"), PI * 0.5)
-	_car(Vector3(3.2, y0, -5.9), Color("#2f4f8f"), PI * 0.5)
-	# شجرة على الرصيف المقابل
-	cyl(world, Vector3(-1.0, y0 + 1.3, -15.0), 0.16, 2.6, Color("#6b4f34"))
-	for tp in [Vector3(-1.0, y0 + 3.0, -15.0), Vector3(-1.7, y0 + 2.5, -15.0), Vector3(-0.3, y0 + 2.6, -15.0)]:
-		var crown := MeshInstance3D.new()
-		var sm2 := SphereMesh.new()
-		sm2.radius = 1.0
-		sm2.height = 1.7
-		crown.mesh = sm2
-		crown.material_override = _mat(Color("#4d6b3f"))
-		crown.position = tp
-		world.add_child(crown)
-	# عربيات ماشية في الشارع
-	var m1 := _car(Vector3(-14.0, y0, -7.5), Color("#d8d2c2"), PI * 0.5)
+	# شجرتين على الرصيف المقابل
+	for tp in [Vector3(-5.2, 0, -15.2), Vector3(6.4, 0, -15.2)]:
+		cyl(world, Vector3(tp.x, y0 + 1.4, tp.z), 0.16, 2.8, Color("#6b4f34"))
+		for k in 3:
+			var crown := MeshInstance3D.new()
+			var sm2 := SphereMesh.new()
+			sm2.radius = 1.05
+			sm2.height = 1.8
+			crown.mesh = sm2
+			crown.material_override = _mat(Color("#4d6b3f").darkened(0.06 * float(k)))
+			crown.position = Vector3(tp.x + float(k) * 0.5 - 0.5, y0 + 3.1 + float(k) * 0.35, tp.z)
+			world.add_child(crown)
+	# عربيات واقفة + ماشية في الشارع
+	_car(Vector3(-5.4, y0, -6.0), Color("#8f2f2f"), PI * 0.5)
+	_car(Vector3(4.6, y0, -6.0), Color("#2f4f8f"), PI * 0.5)
+	var m1 := _car(Vector3(-16.0, y0, -8.4), Color("#d8d2c2"), PI * 0.5)
 	if m1 != null:
 		var t1 := create_tween()
 		t1.set_loops()
-		t1.tween_property(m1, "position:x", 14.0, 12.0).from(-14.0)
-	var m2 := _car(Vector3(14.0, y0, -10.2), Color("#3a3f44"), -PI * 0.5)
+		t1.tween_property(m1, "position:x", 16.0, 13.0).from(-16.0)
+	var m2 := _car(Vector3(16.0, y0, -11.2), Color("#3a3f44"), -PI * 0.5)
 	if m2 != null:
 		var t2 := create_tween()
 		t2.set_loops()
-		t2.tween_property(m2, "position:x", -14.0, 14.0).from(14.0)
-	# شمس برا الشباك
+		t2.tween_property(m2, "position:x", -16.0, 15.0).from(16.0)
+	# شمس برا
 	var sun2 := DirectionalLight3D.new()
 	sun2.light_color = Color("#ffeacb")
 	sun2.light_energy = 0.8
