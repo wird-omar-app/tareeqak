@@ -6605,9 +6605,6 @@ func _interact() -> void:
 			_enter_bathroom()
 		"notes":
 			_open_notes()
-		_:
-			if String(near_target["id"]).begins_with("co_"):
-				_arrive_company(String(near_target["id"]).substr(3))
 		"mom":
 			_morning_story()
 		"manager":
@@ -6699,6 +6696,9 @@ func _interact() -> void:
 			_enter_car()
 		"pump":
 			_buy_fuel()
+		_:
+			if String(near_target["id"]).begins_with("co_"):
+				_arrive_company(String(near_target["id"]).substr(3))
 
 func _civil_skip_queue() -> void:
 	clock_min += 45.0
