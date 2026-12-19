@@ -6146,6 +6146,23 @@ func _build_player() -> void:
 	add_child(player)
 	player.rotation.y = yaw
 
+const DOOR_IDS := ["door", "home_door", "shop_door", "cafe_door", "garage_door", "mosque_door", "civil_door", "office_exit", "shop_exit", "cafe_exit", "garage_exit", "mosque_exit", "civil_exit", "tech_door"]
+var _door_cool := 0.0
+
+# الأبواب بتفتح باللمس: أول ما تدخل في الباب بجسمك بيفتح على طول، من غير زرار
+func _auto_doors(delta: float) -> void:
+	_door_cool = maxf(0.0, _door_cool - delta)
+	if _door_cool > 0.0 or driving or controls_locked:
+		return
+	if police_open or mug_open or store_panel != null and store_panel.visible:
+		return
+	if near_target.is_empty():
+		return
+	if not DOOR_IDS.has(String(near_target["id"])):
+		return
+	_door_cool = 1.5
+	_interact()
+
 func _physics_process(delta: float) -> void:
 	_police_update(delta)
 	_mug_update(delta)
@@ -6206,6 +6223,7 @@ func _physics_process(delta: float) -> void:
 		cam.global_rotation = Vector3(-PI / 2.0, 0.0, 0.0)
 
 	_find_target()
+	_auto_doors(delta)
 	_update_hud()
 
 func _process(delta: float) -> void:
