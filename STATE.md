@@ -657,3 +657,9 @@
 - **شاشة الدرس طولي**: الكارت بقى على قد المحتوى (`content_h = clamp(vh*0.19, 430, 520)`) والمجموعة بتتوسّط، وكود الشرح محدود بـ٤٢٠ بكسل بدل ما ياخد الشاشة كلها. شريط المخرجات ظاهر في الشرح والكود والتشغيل والمشروع، ومخفي في الاختبار بس.
 - **GitHub Release** `trial-1.49` على ريبو `tareeqak` فيه `simulator-programming-life-trial-1.49.apk` (٤٠ ميجا) — لينك مباشر: https://github.com/wird-omar-app/tareeqak/releases/download/trial-1.49/simulator-programming-life-trial-1.49.apk — اتأكدت إن التحميل بيدي نفس الملف بنفس الهاش (٢٩acc285…).
 - **الاختبار: ٦٤/٦٤**.
+
+## ١٢:٥٤ — APK ١٫٥٠ + Release trial-1.50
+- **كارت اللاعب في الـHUD**: كان فيه شريط غامق فاضي تحته (offset_bottom ١٢٤ → ١٠٨) — اتشال من غير أي تغيير في شكل الـHUD.
+- **APK ١٫٥٠**: كاملة + تجريبية، versionCode ٦٩، موقّعين بنفس المفتاح، zipalign ناجح، ٤٠ ميجا.
+- **Release `trial-1.50`**: https://github.com/wird-omar-app/tareeqak/releases/download/trial-1.50/simulator-programming-life-trial-1.50.apk — الهاش متطابق بعد التنزيل.
+- **الكادر `lp50_explain.png`** مصوّر من نفس الشجرة اللي بنت ١٫٥٠.

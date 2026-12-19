@@ -10215,7 +10215,7 @@ func _hud_v2() -> void:
 		card.offset_left = 20
 		card.offset_top = 18
 		card.offset_right = 420
-		card.offset_bottom = 124
+		card.offset_bottom = 108
 		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var cs2 := _panel_style(Color(0.10, 0.14, 0.24, 0.92), 26, Color(1, 1, 1, 0.10))
 		cs2.shadow_color = Color(0, 0, 0, 0.35)

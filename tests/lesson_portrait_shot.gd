@@ -9,7 +9,7 @@ func _initialize() -> void:
 	m = load("res://scenes/main.tscn").instantiate()
 	root.add_child(m)
 func _shot(n: String) -> void:
-	root.get_viewport().get_texture().get_image().save_png("/downloads/shots/lp_%s.png" % n)
+	root.get_viewport().get_texture().get_image().save_png("/downloads/shots/lp50_%s.png" % n)
 	print("shot lp_", n)
 func _process(delta: float) -> bool:
 	t += delta
