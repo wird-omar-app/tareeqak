@@ -5232,6 +5232,45 @@ func _payment_complete() -> void:
 	_save()
 
 # الاشتراك: مكافأة يومية مرة واحدة في اليوم
+# جايزة أحسن موظف: كل ٣٠ يوم، لو خلّصت مهام كفاية، بتاخد جايزة واحدة من ٣ (فلوس/عربية/شقة).
+# الترتيب مقروء للاعب: عدد المهام اللي سلّمتها في الشهر هو المقياس.
+const AWARD_EVERY_DAYS := 30
+const AWARD_NEED_POINTS := 15
+const AWARD_CASH := 100000
+
+func _award_progress() -> int:
+	return int(stats.get("perf_points", 0))
+
+func _award_check() -> void:
+	if day < AWARD_EVERY_DAYS:
+		return
+	if int(stats.get("award_day", 0)) >= day:
+		return
+	if _award_progress() < AWARD_NEED_POINTS:
+		return
+	stats["award_day"] = day
+	stats["perf_points"] = 0
+	var n := int(stats.get("awards", 0))
+	var kind: String = ["cash", "car", "home"][n % 3]
+	if kind == "car" and not bool(stats.get("has_car", false)):
+		stats["has_car"] = true
+		stats["car_kind"] = "corolla"
+		stats["car_name"] = "تويوتا كورولا"
+		stats["car_value"] = 48000
+		car_pos = Vector3(6.50, 0.34, 1.35)
+		# لو اللاعب واقف في الشارع دلوقتي، ننزّل العربية على طول قدام البيت
+		if location == "street" and world != null and vehicle == null:
+			_build_vehicle(Vector3(6.50, 0.015, 1.55), 4.36)
+		_show_toast("جايزة أحسن موظف: الشركة إدتك عربية! نزلت قصاد البيت. شوف كارت هدفك.", 6.0)
+	elif kind == "home":
+		stats["home_tier"] = int(stats.get("home_tier", 0)) + 1
+		_show_toast("جايزة أحسن موظف: شقة أحسن! اتأجرتلك شقة أكبر.", 6.0)
+	else:
+		stats["money"] = int(stats["money"]) + AWARD_CASH
+		_show_toast("جايزة أحسن موظف: " + ar_money(AWARD_CASH) + " جنيه نزلوا حسابك.", 6.0)
+	stats["awards"] = n + 1
+	_save()
+
 func _sub_daily_tick() -> void:
 	if not _sub_active():
 		return
@@ -6105,6 +6144,7 @@ func _physics_process(delta: float) -> void:
 		_id_daily_warning()
 		_check_interview_no_show()
 		_sub_daily_tick()
+		_award_check()
 		if int(stats.get("installment_left", 0)) > 0:
 			var inst := int(stats["installment"])
 			stats["money"] = maxi(0, int(stats["money"]) - inst)
@@ -7443,6 +7483,7 @@ func _submit() -> void:
 			stats["money"] = int(stats["money"]) + wage
 			_show_toast("يومية النهاردة +" + ar_money(wage) + " جنيه. المهمة +" + ar_money(int(current_task["reward"])) + " جنيه.", 4.5)
 		xp += int(current_task["xp"])
+		stats["perf_points"] = int(stats.get("perf_points", 0)) + 1
 		task_index = min(task_index + 1, Tasks.count() - 1)
 		_save()
 		_show_toast("تم التسليم. +" + ar_num(str(int(current_task["reward"]))) + " جنيه، و+" + ar_num(str(int(current_task["xp"]))) + " خبرة.", 4.0)
@@ -7481,6 +7522,10 @@ func _save() -> void:
 		"id_no": str(stats.get("id_no", "")),
 		"sub_until_day": int(stats.get("sub_until_day", 0)),
 		"sub_claim_day": int(stats.get("sub_claim_day", -1)),
+		"perf_points": int(stats.get("perf_points", 0)),
+		"award_day": int(stats.get("award_day", 0)),
+		"awards": int(stats.get("awards", 0)),
+		"home_tier": int(stats.get("home_tier", 0)),
 	})
 
 func _load() -> void:
