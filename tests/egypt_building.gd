@@ -91,7 +91,14 @@ func _cloth(parent: Node3D, kind: String, top: Vector3, col: Color) -> void:
 		"tee":
 			var w := 0.46
 			var h := 0.62
-			v.append_array([top + Vector3(-w * 0.5, 0, 0), top + Vector3(w * 0.5, 0, 0), top + Vector3(w * 0.5, -h, 0), top + Vector3(-w * 0.5, 0, 0), top + Vector3(w * 0.5, -h, 0), top + Vector3(-w * 0.5, -h, 0)])
+			var seg := 4
+			for i in seg:
+				var x0 := -w * 0.5 + w * float(i) / float(seg)
+				var x1 := -w * 0.5 + w * float(i + 1) / float(seg)
+				var y0 := -h + (0.05 if i % 2 == 0 else -0.02)
+				var y1 := -h + (0.05 if (i + 1) % 2 == 0 else -0.02)
+				v.append_array([top + Vector3(x0, 0, 0), top + Vector3(x1, 0, 0), top + Vector3(x1, y1, 0)])
+				v.append_array([top + Vector3(x0, 0, 0), top + Vector3(x1, y1, 0), top + Vector3(x0, y0, 0)])
 			# كمين
 			v.append_array([top + Vector3(-w * 0.5, 0, 0), top + Vector3(-w * 0.5 - 0.14, -0.16, 0), top + Vector3(-w * 0.5, -0.26, 0)])
 			v.append_array([top + Vector3(w * 0.5, 0, 0), top + Vector3(w * 0.5, -0.26, 0), top + Vector3(w * 0.5 + 0.14, -0.16, 0)])
@@ -119,16 +126,25 @@ func _window(parent: Node3D, c: Vector3, w: float, h: float, z: float, variant: 
 	_cube(parent, Vector3(c.x, c.y + h * 0.5 + 0.06, z + 0.06), Vector3(w + 0.24, 0.12, 0.18), frame_col, tex)
 	_cube(parent, Vector3(c.x - w * 0.5 - 0.08, c.y, z + 0.06), Vector3(0.12, h, 0.16), frame_col, tex)
 	_cube(parent, Vector3(c.x + w * 0.5 + 0.08, c.y, z + 0.06), Vector3(0.12, h, 0.16), frame_col, tex)
-	# الزجاج غاطس جوه
-	_cube(parent, Vector3(c.x, c.y, z + 0.015), Vector3(w, h, 0.03), Color("#8fb2c4") if variant == 2 else Color("#31414c"), tex)
+	# أوضة جوّه الشباك: حيطة بلون + عنصر واحد + نور
+	var room_col := Color("#e8d3b0") if variant != 2 else Color("#f0e2c4")
+	_cube(parent, Vector3(c.x, c.y, z + 0.004), Vector3(w - 0.02, h - 0.02, 0.01), room_col, tex)
+	if variant == 0:
+		_cube(parent, Vector3(c.x + w * 0.18, c.y - h * 0.30, z + 0.02), Vector3(w * 0.42, h * 0.30, 0.02), Color("#7f9a6a"), tex)   # سرير
+		_cube(parent, Vector3(c.x - w * 0.20, c.y + h * 0.22, z + 0.02), Vector3(w * 0.34, h * 0.18, 0.02), Color("#b08a5a"), tex)   # رف
+	elif variant == 1:
+		_cube(parent, Vector3(c.x - w * 0.22, c.y - h * 0.10, z + 0.02), Vector3(w * 0.40, h * 0.70, 0.02), Color("#a8743f"), tex)   # ستارة
+	else:
+		_cube(parent, Vector3(c.x + w * 0.16, c.y - h * 0.18, z + 0.02), Vector3(w * 0.50, h * 0.44, 0.02), Color("#6f7f8f"), tex)
+	# الزجاج قدام الأوضة
+	_cube(parent, Vector3(c.x, c.y, z + 0.035), Vector3(w, h, 0.02), Color(0.55, 0.72, 0.82, 0.35) if variant == 2 else Color(0.35, 0.45, 0.52, 0.45), tex)
 	if variant == 0:
 		# ستارة مسدلة
-		_cube(parent, Vector3(c.x - w * 0.22, c.y - 0.06, z + 0.06), Vector3(w * 0.46, h * 0.9, 0.03), Color("#d8c8b0"), tex)
-		_cube(parent, Vector3(c.x + w * 0.34, c.y - 0.02, z + 0.06), Vector3(w * 0.24, h * 0.96, 0.03), Color("#c9b79c"), tex)
+		_cube(parent, Vector3(c.x - w * 0.32, c.y - 0.06, z + 0.06), Vector3(w * 0.30, h * 0.9, 0.03), Color("#d8c8b0"), tex)
+		_cube(parent, Vector3(c.x + w * 0.38, c.y - 0.02, z + 0.06), Vector3(w * 0.22, h * 0.96, 0.03), Color("#c9b79c"), tex)
 	elif variant == 1:
 		# مشربية خشب
 		var wood := Color("#7a5230")
-		_cube(parent, Vector3(c.x, c.y, z + 0.07), Vector3(w, h, 0.06), Color("#5f3f24"), tex)
 		for i in 6:
 			var x := c.x - w * 0.42 + w * 0.84 * float(i) / 5.0
 			_bar(parent, Vector3(x, c.y - h * 0.46, z + 0.11), Vector3(x, c.y + h * 0.46, z + 0.11), 0.016, wood)
@@ -137,7 +153,6 @@ func _window(parent: Node3D, c: Vector3, w: float, h: float, z: float, variant: 
 			_bar(parent, Vector3(c.x - w * 0.44, y, z + 0.11), Vector3(c.x + w * 0.44, y, z + 0.11), 0.014, wood.darkened(0.18))
 	else:
 		# شباك مفتوح ونور جوّه
-		_cube(parent, Vector3(c.x, c.y, z + 0.02), Vector3(w, h, 0.02), Color("#f0d79a"), tex)
 		_cube(parent, Vector3(c.x - w * 0.52, c.y + 0.02, z + 0.14), Vector3(w * 0.34, h * 0.96, 0.04), frame_col.darkened(0.08), tex)
 
 func _balcony(parent: Node3D, c: Vector3, w: float, z: float, floor_i: int, rng: RandomNumberGenerator) -> void:
@@ -192,8 +207,7 @@ func _sign(parent: Node3D, pos: Vector3, w: float, h: float, text: String, bg: C
 	lb.outline_size = 0
 	lb.no_depth_test = false
 	lb.position = pos + Vector3(0, 0, 0.10)
-	lb.rotation_degrees = Vector3(0, 0, 0)
-	lb.double_sided = true
+	lb.double_sided = false
 	parent.add_child(lb)
 
 func _building(parent: Node3D, origin: Vector3, kind: int, rng: RandomNumberGenerator) -> void:
@@ -253,13 +267,13 @@ func _initialize() -> void:
 	e.background_color = Color("#a9cbe6")
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color("#cfe0ee")
-	e.ambient_light_energy = 0.30
+	e.ambient_light_energy = 0.18
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.environment = e
 	root3.add_child(env)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-28, 62, 0)
-	sun.light_energy = 1.15
+	sun.light_energy = 0.78
 	sun.light_color = Color("#fff2dc")
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 80.0
@@ -292,7 +306,8 @@ func _initialize() -> void:
 var shots := [
 	[Vector3(4.0, 8.0, 42.0), Vector3(-6, 8, 0), 52.0],
 	[Vector3(0.5, 2.0, 24.0), Vector3(-7, 0, 0), 58.0],
-	[Vector3(19.0, 5.0, 27.0), Vector3(-5, 26, 0), 52.0]]
+	[Vector3(19.0, 5.0, 27.0), Vector3(-5, 26, 0), 52.0],
+	[Vector3(-0.5, 3.6, 13.5), Vector3(-4.8, 20.7, 0), 52.0]]
 
 func _process(delta: float) -> bool:
 	var f := Engine.get_process_frames()
@@ -304,7 +319,10 @@ func _process(delta: float) -> bool:
 		_apply(2)
 	elif f == 12:
 		root.get_viewport().get_texture().get_image().save_png("/downloads/shots/harah_c.png")
-		print("saved 3")
+		_apply(3)
+	elif f == 15:
+		root.get_viewport().get_texture().get_image().save_png("/downloads/shots/harah_close.png")
+		print("saved 4")
 		return true
 	return false
 

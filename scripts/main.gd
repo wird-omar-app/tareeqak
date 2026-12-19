@@ -8299,6 +8299,7 @@ func _build_hud() -> void:
 	fade_rect.visible = false
 	root.add_child(fade_rect)
 	hud_root = root
+	_hud_v2()
 	fade_timer = Timer.new()
 	fade_timer.one_shot = true
 	fade_timer.wait_time = 3.0
@@ -8425,6 +8426,16 @@ func _update_hud() -> void:
 			m2 = "• عربية فيات ١٢٨"
 		lbl_mission.text = m1 + "\n" + m2 + "\n" + m3
 	lbl_money.text = ar_money(int(stats["money"])) + " ج.م"
+	if lbl_money_v2 != null:
+		lbl_money_v2.text = ar_money(int(stats["money"]))
+	if hud_v2_food_bar != null:
+		var fv: float = float(stats["health"])
+		hud_v2_food_bar.set_ratio(fv / 100.0)
+		hud_v2_food_lbl.text = ar_num(str(int(fv))) + " / ١٠٠"
+	if hud_v2_energy_bar != null:
+		var ev: float = float(stats["energy"])
+		hud_v2_energy_bar.set_ratio(ev / 100.0)
+		hud_v2_energy_lbl.text = ar_num(str(int(ev))) + " / ١٠٠"
 	lbl_level.text = "المستوى " + ar_num(str(1 + int(xp / 100)))
 	for k in bars.keys():
 		bars[k].set_ratio(float(stats[k]) / 100.0)
@@ -9557,3 +9568,383 @@ func _take_shot(path: String) -> void:
 	var img := get_viewport().get_texture().get_image()
 	img.save_png(path)
 	print("shot: ", path)
+
+# ===== واجهة المرجع (ديسمبر ٢٠٢٦): كارت لاعب، صف العملة فوق يمين، عمود شمال، جويستيك، زرار جري =====
+var hud_v2_card: Panel
+var hud_v2_pbar: Control
+var lbl_gems: Label
+var lbl_money_v2: Label
+var hud_v2_food_lbl: Label
+var hud_v2_food_bar: Control
+var hud_v2_energy_lbl: Label
+var hud_v2_energy_bar: Control
+var btn_menu_tasks: Button
+var btn_menu_ach: Button
+var btn_menu_store: Button
+var btn_run: Button
+
+func _hud_v2() -> void:
+	var root: Control = hud_root
+	if root == null:
+		return
+	# ١) شيل البانلات القديمة اللي على اليمين والشمال (المرجع مفيهاش)
+	# بانل المهمة الحالية: تحت كارت اللاعب على الشمال زي المرجع
+	if mission_panel != null:
+		mission_panel.anchor_left = 0.0
+		mission_panel.anchor_right = 0.0
+		mission_panel.offset_left = 20
+		mission_panel.offset_right = 330
+		mission_panel.offset_top = 142
+		mission_panel.offset_bottom = 372
+		mission_panel.visible = true
+		var ms := _panel_style(Color(0.10, 0.14, 0.24, 0.90), 24, Color(1, 1, 1, 0.10))
+		mission_panel.add_theme_stylebox_override("panel", ms)
+	for n in [goal_panel, id_panel, journey_panel, gfx_panel, fps_panel, btn_gfx, perf_big, btn_store]:
+		if n != null and is_instance_valid(n):
+			n.visible = false
+	for n in [lbl_date, lbl_clock, lbl_wanted, lbl_journey]:
+		if n != null and is_instance_valid(n):
+			n.visible = false
+	for ch in root.get_children():
+		if ch is Panel and ch.get_anchor(SIDE_LEFT) > 0.5 and ch.get_anchor(SIDE_TOP) < 0.5 and ch.size.x > 200.0:
+			ch.visible = false
+		if ch is VBoxContainer:
+			ch.visible = false
+		elif ch is Button and ch.get_anchor(SIDE_LEFT) > 0.5 and ch.get_anchor(SIDE_TOP) > 0.5 and ch != btn_run:
+			ch.visible = false
+		elif ch is Panel and ch.get_anchor(SIDE_LEFT) > 0.5 and ch.get_anchor(SIDE_TOP) > 0.5 and ch.size.x < 220.0:
+			ch.visible = false
+	if btn_store != null:
+		btn_store.visible = false
+
+	# ٢) كارت اللاعب: أفاتار مربع مدوّر + الاسم + المستوى + شريط ٠/١٠٠
+	var card: Panel = hud_root.get_child(0)
+	if card != null:
+		for ch in card.get_children():
+			ch.visible = false
+		card.offset_left = 20
+		card.offset_top = 18
+		card.offset_right = 420
+		card.offset_bottom = 128
+		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var cs2 := _panel_style(Color(0.10, 0.14, 0.24, 0.92), 26, Color(1, 1, 1, 0.10))
+		cs2.shadow_color = Color(0, 0, 0, 0.35)
+		cs2.shadow_size = 16
+		cs2.shadow_offset = Vector2(0, 5)
+		card.add_theme_stylebox_override("panel", cs2)
+		# الأفاتار
+		var av_box := Panel.new()
+		var avs := _panel_style(Color(0.16, 0.20, 0.30, 1.0), 20, Color("#5b7cfa"))
+		avs.border_width_left = 3
+		avs.border_width_top = 3
+		avs.border_width_right = 3
+		avs.border_width_bottom = 3
+		av_box.add_theme_stylebox_override("panel", avs)
+		av_box.position = Vector2(10, 12)
+		av_box.size = Vector2(84, 84)
+		av_box.clip_contents = true
+		av_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(av_box)
+		var av := TextureRect.new()
+		av.texture = load("res://assets/ui/player_avatar.png")
+		av.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		av.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		av.position = Vector2(3, 3)
+		av.size = Vector2(78, 78)
+		av.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		av_box.add_child(av)
+		# الاسم
+		var nm := _label(card, "Omar Hani", font_b, 26, Color("#ffffff"), Vector2(106, 6), Vector2(320, 32))
+		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		nm.text_direction = Control.TEXT_DIRECTION_LTR
+		nm.name = "v2_name"
+		# المستوى
+		var lv := _label(card, "Level 1", font_m, 18, Color("#c8d4ea"), Vector2(106, 40), Vector2(320, 22))
+		lv.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		lv.text_direction = Control.TEXT_DIRECTION_LTR
+		lv.name = "v2_level"
+		var st := _label(card, "★", font_b, 20, Color("#f0c674"), Vector2(80, 38), Vector2(26, 24))
+		st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		# شريط التقدم + النص
+		hud_v2_pbar = Control.new()
+		hud_v2_pbar.set_script(load("res://scripts/hud_bar.gd"))
+		hud_v2_pbar.position = Vector2(108, 68)
+		hud_v2_pbar.size = Vector2(296, 14)
+		hud_v2_pbar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(hud_v2_pbar)
+		hud_v2_pbar.setup(Color("#57c15a"), Color("#8de08f"))
+		hud_v2_pbar.set_ratio(0.02)
+		var ptxt := _label(card, "0 / 100", font_b, 15, Color("#ffffff"), Vector2(108, 84), Vector2(296, 20), true, HORIZONTAL_ALIGNMENT_CENTER)
+		ptxt.text_direction = Control.TEXT_DIRECTION_LTR
+		ptxt.name = "v2_ptxt"
+
+	# ٣) فوق يمين: مال + جواهر + كأس + ترس + إيقاف
+	var row := Control.new()
+	row.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	row.anchor_left = 1.0
+	row.anchor_right = 1.0
+	row.offset_left = -836
+	row.offset_right = -18
+	row.offset_top = 18
+	row.offset_bottom = 104
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	root.add_child(row)
+
+	var money_pill := Panel.new()
+	var mps := _panel_style(Color(0.10, 0.14, 0.24, 0.92), 24, Color(1, 1, 1, 0.10))
+	money_pill.add_theme_stylebox_override("panel", mps)
+	money_pill.position = Vector2(0, 8)
+	money_pill.size = Vector2(150, 62)
+	money_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(money_pill)
+	var cash_ic := Control.new()
+	cash_ic.set_script(load("res://scripts/hud_icon.gd"))
+	cash_ic.position = Vector2(10, 16)
+	cash_ic.size = Vector2(32, 32)
+	cash_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	money_pill.add_child(cash_ic)
+	cash_ic.setup("money", Color("#7ddc6a"))
+	if lbl_money != null:
+		lbl_money.get_parent().remove_child(lbl_money)
+		lbl_money.reparent(money_pill)
+		lbl_money.position = Vector2(46, 12)
+		lbl_money.size = Vector2(124, 38)
+		lbl_money.add_theme_font_size_override("font_size", 22)
+		lbl_money.add_theme_color_override("font_color", Color("#ffffff"))
+		lbl_money.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lbl_money.text_direction = Control.TEXT_DIRECTION_LTR
+		lbl_money.visible = true
+
+	lbl_money_v2 = _label(money_pill, "0", font_b, 20, Color("#ffffff"), Vector2(42, 12), Vector2(104, 38), true, HORIZONTAL_ALIGNMENT_CENTER)
+	lbl_money_v2.text_direction = Control.TEXT_DIRECTION_LTR
+	lbl_money_v2.text = ar_money(int(stats["money"])) if stats.has("money") else "0"
+
+	var gems_pill := Panel.new()
+	gems_pill.add_theme_stylebox_override("panel", mps)
+	gems_pill.position = Vector2(158, 8)
+	gems_pill.size = Vector2(104, 62)
+	gems_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(gems_pill)
+	var gem_ic := Control.new()
+	gem_ic.set_script(load("res://scripts/hud_icon.gd"))
+	gem_ic.position = Vector2(10, 16)
+	gem_ic.size = Vector2(32, 32)
+	gem_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gems_pill.add_child(gem_ic)
+	gem_ic.setup("money", Color("#c07be8"))
+	lbl_gems = _label(gems_pill, "0", font_b, 20, Color("#ffffff"), Vector2(42, 12), Vector2(56, 38), true, HORIZONTAL_ALIGNMENT_CENTER)
+	lbl_gems.text_direction = Control.TEXT_DIRECTION_LTR
+
+	# طعام + طاقة في النص (زي المرجع السادس)
+	var food_pill := Panel.new()
+	food_pill.add_theme_stylebox_override("panel", mps)
+	food_pill.position = Vector2(270, 8)
+	food_pill.size = Vector2(168, 62)
+	food_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(food_pill)
+	var fi := Control.new()
+	fi.set_script(load("res://scripts/hud_icon.gd"))
+	fi.position = Vector2(8, 14)
+	fi.size = Vector2(34, 34)
+	fi.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	food_pill.add_child(fi)
+	fi.setup("eat", Color("#f0a03c"))
+	var ft := _label(food_pill, "طعام", font_b, 14, Color("#dfe6f2"), Vector2(8, 6), Vector2(60, 20))
+	ft.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	hud_v2_food_lbl = _label(food_pill, "٠ / ١٠٠", font_b, 14, Color("#ffffff"), Vector2(64, 6), Vector2(96, 20), true, HORIZONTAL_ALIGNMENT_RIGHT)
+	hud_v2_food_bar = Control.new()
+	hud_v2_food_bar.set_script(load("res://scripts/hud_bar.gd"))
+	hud_v2_food_bar.position = Vector2(44, 30)
+	hud_v2_food_bar.size = Vector2(104, 12)
+	hud_v2_food_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	food_pill.add_child(hud_v2_food_bar)
+	hud_v2_food_bar.setup(Color("#e8912f"), Color("#f6c27a"))
+
+	var en_pill := Panel.new()
+	en_pill.add_theme_stylebox_override("panel", mps)
+	en_pill.position = Vector2(446, 8)
+	en_pill.size = Vector2(168, 62)
+	en_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(en_pill)
+	var ei := Control.new()
+	ei.set_script(load("res://scripts/hud_icon.gd"))
+	ei.position = Vector2(8, 14)
+	ei.size = Vector2(34, 34)
+	ei.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	en_pill.add_child(ei)
+	ei.setup("energy", Color("#4aa8ff"))
+	var et := _label(en_pill, "طاقة", font_b, 14, Color("#dfe6f2"), Vector2(8, 6), Vector2(60, 20))
+	et.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	hud_v2_energy_lbl = _label(en_pill, "٠ / ١٠٠", font_b, 14, Color("#ffffff"), Vector2(64, 6), Vector2(96, 20), true, HORIZONTAL_ALIGNMENT_RIGHT)
+	hud_v2_energy_bar = Control.new()
+	hud_v2_energy_bar.set_script(load("res://scripts/hud_bar.gd"))
+	hud_v2_energy_bar.position = Vector2(44, 30)
+	hud_v2_energy_bar.size = Vector2(104, 12)
+	hud_v2_energy_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	en_pill.add_child(hud_v2_energy_bar)
+	hud_v2_energy_bar.setup(Color("#3f8ee0"), Color("#7fc0ff"))
+
+	var rbtn_x := 622.0
+	for spec in [["trophy", 0], ["gear", 1], ["pause", 2]]:
+		var b := Button.new()
+		var bs := _panel_style(Color(0.10, 0.14, 0.24, 0.92), 26, Color(1, 1, 1, 0.10))
+		b.add_theme_stylebox_override("normal", bs)
+		b.add_theme_stylebox_override("hover", bs)
+		b.add_theme_stylebox_override("pressed", bs)
+		b.position = Vector2(rbtn_x, 8)
+		b.size = Vector2(58, 58)
+		row.add_child(b)
+		if String(spec[0]) == "gear":
+			for gi in 3:
+				var gb := ColorRect.new()
+				gb.color = Color(1, 1, 1, 0.92)
+				gb.position = Vector2(17, 18 + gi * 10)
+				gb.size = Vector2(28, 4)
+				gb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				b.add_child(gb)
+		elif String(spec[0]) == "pause":
+			for pi in 2:
+				var pb := ColorRect.new()
+				pb.color = Color(1, 1, 1, 0.92)
+				pb.position = Vector2(19 + pi * 16, 17)
+				pb.size = Vector2(8, 28)
+				pb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				b.add_child(pb)
+		else:
+			var ti := Control.new()
+			ti.set_script(load("res://scripts/hud_icon.gd"))
+			ti.position = Vector2(15, 13)
+			ti.size = Vector2(32, 32)
+			ti.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			b.add_child(ti)
+			ti.setup("trophy", Color("#f0c674"))
+		rbtn_x += 66.0
+		match int(spec[1]):
+			1:
+				b.pressed.connect(_hud_v2_settings)
+			2:
+				b.pressed.connect(_hud_v2_pause)
+			0:
+				b.pressed.connect(_hud_v2_ach)
+
+	# ٤) عمود شمال: المهام / الإنجازات / المتجر
+	var col := Control.new()
+	col.position = Vector2(20, 392)
+	col.size = Vector2(112, 340)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	root.add_child(col)
+	btn_menu_tasks = _hud_v2_side_btn(col, 0, "quest", Color("#e8a13c"), "المهام", _hud_v2_tasks)
+	btn_menu_ach = _hud_v2_side_btn(col, 1, "trophy", Color("#e8c34c"), "الإنجازات", _hud_v2_ach)
+	btn_menu_store = _hud_v2_side_btn(col, 2, "bag", Color("#6fb4e8"), "المتجر", _hud_v2_store)
+
+	# ٥) زرار الجري تحت يمين
+	btn_run = Button.new()
+	var rs := _panel_style(Color(0.10, 0.14, 0.24, 0.55), 60, Color(1, 1, 1, 0.22))
+	btn_run.add_theme_stylebox_override("normal", rs)
+	btn_run.add_theme_stylebox_override("hover", rs)
+	btn_run.add_theme_stylebox_override("pressed", rs)
+	btn_run.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	btn_run.anchor_left = 1.0
+	btn_run.anchor_right = 1.0
+	btn_run.anchor_top = 1.0
+	btn_run.anchor_bottom = 1.0
+	btn_run.offset_left = -150
+	btn_run.offset_right = -26
+	btn_run.offset_top = -150
+	btn_run.offset_bottom = -26
+	var ric := Control.new()
+	ric.set_script(load("res://scripts/hud_icon.gd"))
+	ric.position = Vector2(34, 34)
+	ric.size = Vector2(56, 56)
+	ric.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	btn_run.add_child(ric)
+	ric.setup("run", Color("#eef4ff"))
+	root.add_child(btn_run)
+
+	# شنطة فوق زرار الجري
+	var bag := Button.new()
+	var bs2 := _panel_style(Color(0.10, 0.14, 0.24, 0.62), 46, Color(1, 1, 1, 0.22))
+	bag.add_theme_stylebox_override("normal", bs2)
+	bag.add_theme_stylebox_override("hover", bs2)
+	bag.add_theme_stylebox_override("pressed", bs2)
+	bag.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	bag.anchor_left = 1.0
+	bag.anchor_right = 1.0
+	bag.anchor_top = 1.0
+	bag.anchor_bottom = 1.0
+	bag.offset_left = -138
+	bag.offset_right = -38
+	bag.offset_top = -258
+	bag.offset_bottom = -158
+	root.add_child(bag)
+	var bic := Control.new()
+	bic.set_script(load("res://scripts/hud_icon.gd"))
+	bic.position = Vector2(22, 22)
+	bic.size = Vector2(56, 56)
+	bic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bag.add_child(bic)
+	bic.setup("bag", Color("#eef4ff"))
+	bag.pressed.connect(_hud_v2_store)
+
+	# ٦) الجويستيك: دايرة كبيرة شفافة تحت شمال بأربع أسهم
+	if joy_area != null:
+		joy_area.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+		joy_area.anchor_left = 0.0
+		joy_area.anchor_right = 0.0
+		joy_area.anchor_top = 1.0
+		joy_area.anchor_bottom = 1.0
+		joy_area.offset_left = 14
+		joy_area.offset_right = 234
+		joy_area.offset_top = -230
+		joy_area.offset_bottom = -10
+	if joy_base != null:
+		joy_base.position = Vector2(10, 10)
+		joy_base.size = Vector2(200, 200)
+		var jbs := _panel_style(Color(1, 1, 1, 0.10), 100, Color(1, 1, 1, 0.28))
+		jbs.border_width_left = 2
+		jbs.border_width_top = 2
+		jbs.border_width_right = 2
+		jbs.border_width_bottom = 2
+		joy_base.add_theme_stylebox_override("panel", jbs)
+		for d in [["▲", Vector2(80, 6)], ["▼", Vector2(80, 158)], ["◀", Vector2(6, 80)], ["▶", Vector2(158, 80)]]:
+			_label(joy_base, String(d[0]), font_b, 26, Color(1, 1, 1, 0.55), d[1], Vector2(36, 36), true, HORIZONTAL_ALIGNMENT_CENTER)
+
+func _hud_v2_side_btn(parent: Control, idx: int, icon: String, col: Color, txt: String, cb: Callable) -> Button:
+	var b := Button.new()
+	var bs := _panel_style(Color(0.10, 0.14, 0.24, 0.90), 24, Color(1, 1, 1, 0.10))
+	bs.shadow_color = Color(0, 0, 0, 0.30)
+	bs.shadow_size = 12
+	b.add_theme_stylebox_override("normal", bs)
+	b.add_theme_stylebox_override("hover", bs)
+	b.add_theme_stylebox_override("pressed", bs)
+	b.position = Vector2(0, float(idx) * 110.0)
+	b.size = Vector2(104, 104)
+	b.mouse_filter = Control.MOUSE_FILTER_STOP
+	parent.add_child(b)
+	var ic := Control.new()
+	ic.set_script(load("res://scripts/hud_icon.gd"))
+	ic.position = Vector2(28, 14)
+	ic.size = Vector2(48, 48)
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(ic)
+	ic.setup(icon, col)
+	_label(b, txt, font_b, 15, Color("#e8eef8"), Vector2(0, 66), Vector2(104, 22), true, HORIZONTAL_ALIGNMENT_CENTER)
+	b.pressed.connect(cb)
+	return b
+
+func _hud_v2_tasks() -> void:
+	if mission_panel != null:
+		mission_panel.visible = not mission_panel.visible
+func _hud_v2_ach() -> void:
+	if journey_panel != null:
+		journey_panel.visible = not journey_panel.visible
+func _hud_v2_store() -> void:
+	if btn_store != null:
+		btn_store.pressed.emit()
+func _hud_v2_settings() -> void:
+	if gfx_panel != null:
+		gfx_panel.visible = not gfx_panel.visible
+func _hud_v2_pause() -> void:
+	get_tree().paused = not get_tree().paused
