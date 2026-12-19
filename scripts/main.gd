@@ -23,6 +23,9 @@ var lesson_done: Array = [true, false, false, false, false, false]
 const SaveSystem = preload("res://systems/save_system.gd")
 const SalaryScreen = preload("res://scripts/salary_screen.gd")
 const InterviewScreen = preload("res://scripts/interview_screen.gd")
+const PlacePanel = preload("res://scripts/place_panel.gd")
+const PlacesData = preload("res://data/places.gd")
+const Economy = preload("res://systems/economy.gd")
 const Tasks = preload("res://data/tasks.gd")
 
 var xp := 0
@@ -1256,6 +1259,23 @@ func _show_cv_screen() -> void:
 		b3.pressed.connect(func(): _set_cv_bio(bi))
 		card.add_child(b3)
 		bx += 242.0
+
+	# المشاريع المسلَّمة (بتتحفظ بتاريخ ونتيجة — مش بمجرد المشاهدة)
+	y += 54.0
+	_label(card, "المشاريع", font_b, 17, Color("#ffc940"), Vector2(20, y), Vector2(720, 26), true, HORIZONTAL_ALIGNMENT_RIGHT)
+	y += 28.0
+	var projs: Array = stats.get("projects", [])
+	if projs.is_empty():
+		_label(card, "لسه مفيش مشروع مسلَّم — خلّص مشروع الدرس الأول وهو هيظهر هنا", font_r, 14, Color("#8fa2bd"), Vector2(20, y), Vector2(720, 24), true, HORIZONTAL_ALIGNMENT_RIGHT)
+	else:
+		var shown := 0
+		for p in projs:
+			if shown >= 3:
+				break
+			var pd: Dictionary = p
+			_label(card, "• " + String(pd.get("title", "")) + " — " + String(pd.get("date", "")) + " — " + String(pd.get("result", "")), font_b, 14, Color("#a9ffcb"), Vector2(20, y), Vector2(720, 22), true, HORIZONTAL_ALIGNMENT_RIGHT)
+			y += 24.0
+			shown += 1
 
 	# جودة السيرة + زرار التقديم
 	var qp := Panel.new()
@@ -3693,6 +3713,7 @@ func _build_street() -> void:
 	_street_entry(Vector3(-4.2, 0, -4.39), 1.22, 2.30, Color("#714e37"), false)
 	_street_props()
 	_build_company_buildings()
+	_build_civic_places()
 	_build_bus_stops()
 	_street_entry(Vector3(3.50, 0, -4.34), 1.65, 2.40, Color("#405b65"), true)
 	box(world, Vector3(3.50, 2.96, -4.33), Vector3(1.72, 0.34, 0.10), Color("#344649"), false)
@@ -8945,6 +8966,9 @@ func _setup_targets() -> void:
 			{"id": "mosque_door", "label": "جامع الرحمة", "pos": Vector3(38.0, 1.1, -3.9)},
 			{"id": "market", "label": "سوق الخضار", "pos": Vector3(47.4, 1.1, -4.2)},
 			{"id": "civil_door", "label": "السجل المدني", "pos": Vector3(54.0, 1.1, -3.9)},
+			{"id": "hospital_door", "label": "المستشفى", "pos": Vector3(132.0, 1.1, 8.1)},
+			{"id": "university_door", "label": "الجامعة", "pos": Vector3(144.0, 1.1, 8.1)},
+			{"id": "court_door", "label": "المحكمة", "pos": Vector3(156.0, 1.1, 8.1)},
 		]
 		for bs in BUS_STOPS:
 			targets.append({"id": String(bs["id"]), "label": "محطة أتوبيس", "pos": bs["pos"]})
@@ -8972,7 +8996,7 @@ func _ctx_for(id: String) -> Array:
 			return ["talk", "اتكلم"]
 		"bathroom":
 			return ["door", "دخول"]
-		"door", "shop_exit", "cafe_door", "garage_door", "mosque_door", "civil_door":
+		"door", "shop_exit", "cafe_door", "garage_door", "mosque_door", "civil_door", "hospital_door", "university_door", "court_door":
 			return ["door", "ادخل"]
 		"car":
 			return ["car", "اركب"]
@@ -9152,6 +9176,12 @@ func _interact() -> void:
 			_buy("خضار وفاكهة", 30, 20, 5)
 		"civil_door":
 			_go_to("civil")
+		"hospital_door":
+			_open_place("hospital")
+		"university_door":
+			_open_place("university")
+		"court_door":
+			_open_place("court")
 		"civil_queue":
 			_civil_renew()
 		"civil_exit":
@@ -9442,6 +9472,93 @@ func _hud_show_after_lesson() -> void:
 			e[0].visible = bool(e[1])
 	_hud_hidden = []
 
+# ============ أماكن المدينة (بيانات مستوردة من مشروع أومر المرجعي) ============
+var place_layer: CanvasLayer = null
+var place_scr: Control = null
+var place_id := ""
+
+func _open_place(id: String) -> void:
+	if place_layer != null or controls_locked:
+		return
+	var pd: Dictionary = PlacesData.get_place(id)
+	if pd.is_empty():
+		return
+	place_id = id
+	controls_locked = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	place_layer = CanvasLayer.new()
+	place_layer.layer = 6
+	add_child(place_layer)
+	place_scr = PlacePanel.new()
+	place_layer.add_child(place_scr)
+	place_scr.build(pd, font_r, font_b, font_m, int(stats.get("money", 0)), float(stats.get("energy", 100.0)), float(stats.get("food", 100.0)))
+	place_scr.act.connect(_on_place_act)
+	place_scr.closed.connect(_close_place)
+	_hud_hide_for_lesson()
+
+func _on_place_act(idx: int) -> void:
+	var pd: Dictionary = PlacesData.get_place(place_id)
+	var actions: Array = pd.get("actions", [])
+	if idx < 0 or idx >= actions.size():
+		return
+	var a: Dictionary = actions[idx]
+	var p: Dictionary = Economy.plan(stats, a)
+	if not bool(p["ok"]):
+		place_scr.set_status(String(p["reason"]), false)
+		return
+	Economy.apply_stats(stats, p)
+	clock_min += float(p["hours"]) * 60.0
+	var xp_res := {}
+	if int(p["xp"]) > 0:
+		xp_res = Economy.grant_xp(stats, int(p["xp"]))
+	# الأفعال الخاصة اللي محتاجة منطق اللعبة
+	var extra := ""
+	match String(a.get("special", "")):
+		"refuel":
+			stats["car_fuel"] = 1.0
+			extra = " — العربية اتملت بنزين"
+		"give_id":
+			stats["id_expiry"] = 365
+			extra = " — البطاقة اتجددت سنة"
+		"course":
+			stats["courses"] = int(stats.get("courses", 0)) + 1
+			extra = " — كورس جديد (" + ar_num(str(int(stats.get("courses", 1)))) + ")"
+	_save()
+	_apply_time_of_day(true)
+	place_scr.refresh_stats(int(stats.get("money", 0)), float(stats.get("energy", 100.0)), float(stats.get("food", 100.0)))
+	var msg := "تم: " + String(a.get("label", "")) + extra
+	if int(p["xp"]) > 0:
+		msg += " · +" + ar_num(str(int(xp_res.get("gained", 0)))) + " خبرة"
+		if int(xp_res.get("levels", 0)) > 0:
+			msg += " · ترقية للمستوى " + ar_num(str(int(xp_res.get("level", 1))))
+	place_scr.set_status(msg, true)
+	_show_toast(msg, 3.5)
+
+func _close_place() -> void:
+	if place_layer != null:
+		place_layer.queue_free()
+		place_layer = null
+	place_scr = null
+	place_id = ""
+	_hud_show_after_lesson()
+	controls_locked = false
+
+func _build_civic_places() -> void:
+	# ٣ مباني خدمية في الصف الجنوبي بعد آخر شركة (١٢٠) — أماكن جديدة من المرجع
+	var plaster := _street_surface(load("res://assets/street/plaster.png"), 0.50, 0.9)
+	var glass := _texmat(load("res://assets/street/glass.png"), Color.WHITE, 1.0, 0.09, 0.35)
+	var shop_glass := StandardMaterial3D.new()
+	shop_glass.albedo_color = Color(0.80, 0.88, 0.94)
+	shop_glass.roughness = 0.10
+	shop_glass.metallic = 0.22
+	shop_glass.metallic_specular = 0.7
+	for c in [
+		{"name": "المستشفى", "en": "HOSPITAL", "col": "#2f9d6a", "x": 132.0},
+		{"name": "الجامعة", "en": "UNIVERSITY", "col": "#8a5ad0", "x": 144.0},
+		{"name": "المحكمة", "en": "COURT", "col": "#b0873a", "x": 156.0},
+	]:
+		_build_company_facade(c, Vector3(float(c["x"]), 1.1, 10.60), PI, plaster, glass, shop_glass)
+
 # ============ شاشة الراتب (كشف الراتب) ============
 var salary_layer: CanvasLayer = null
 var salary_scr: Control = null
@@ -9551,12 +9668,45 @@ func _open_work() -> void:
 	add_child(work_layer)
 	lesson_scr = LessonScreen.new()
 	work_layer.add_child(lesson_scr)
-	lesson_scr.build(Lessons.lesson1(), Lessons.course(), lesson_done, font_r, font_b, font_m)
+	lesson_scr.build(Lessons.lesson1(), Lessons.course(), lesson_done, font_r, font_b, font_m, Lessons.quiz(), Lessons.project())
+	lesson_scr.quiz_passed.connect(_on_quiz_passed)
+	lesson_scr.project_submitted.connect(_on_project_submitted)
 	lesson_scr.closed.connect(_close_work)
 	lesson_scr.submitted.connect(_on_lesson_submitted)
 	editor = lesson_scr.editor
 	_hud_hide_for_lesson()
 	_work_refresh()
+
+func _on_quiz_passed(score: int) -> void:
+	stats["quiz_vars"] = score
+	stats["money"] = int(stats["money"]) + 100
+	xp += 60
+	_save()
+	_show_toast("الاختبار عدّى — " + ar_num(str(score)) + " من ٥ · +١٠٠ جنيه و +٦٠ خبرة", 4.0)
+
+func _on_project_submitted(ok: bool, reward: int, gain: int) -> void:
+	if not ok:
+		return
+	var arr: Array = stats.get("projects", [])
+	for p in arr:
+		if String((p as Dictionary).get("id", "")) == "card":
+			return
+	var code_txt := ""
+	if lesson_scr != null and lesson_scr.editor != null:
+		code_txt = lesson_scr.editor.text.substr(0, 300)
+	arr.append({
+		"id": "card",
+		"title": "بطاقة تعريف",
+		"day": day,
+		"date": "اليوم " + ar_num(str(day)),
+		"result": "مطابق ١٠٠٪",
+		"code": code_txt,
+	})
+	stats["projects"] = arr
+	stats["money"] = int(stats["money"]) + reward
+	xp += gain
+	_save()
+	_show_toast("المشروع اتسجل في الـCV — +" + ar_money(reward) + " جنيه و +" + ar_num(str(gain)) + " خبرة", 4.0)
 
 func _on_lesson_submitted(ok: bool, reward: int, gain: int) -> void:
 	if not ok:

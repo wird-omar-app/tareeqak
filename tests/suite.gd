@@ -1,6 +1,8 @@
 extends SceneTree
 # اختبار كامل: الشاشات + التنقل + المشي + المحرر + التسليم + الحفظ + الموديلات
 const SaveSystem = preload("res://systems/save_system.gd")
+const Economy = preload("res://systems/economy.gd")
+const PlacesData = preload("res://data/places.gd")
 var m
 var t := 0.0
 var st := 0
@@ -70,11 +72,11 @@ func _process(delta: float) -> bool:
 		st = 4
 	elif st == 4 and t > 4.8:
 		_ok("شاشة الدرس فتحت", m.lesson_scr != null and m.work_layer != null)
-		_ok("٣ تابات موجودة", m.lesson_scr.tab_btns.size() == 3, "عدد=" + str(m.lesson_scr.tab_btns.size()))
+		_ok("٥ تابات موجودة", m.lesson_scr.tab_btns.size() == 5, "عدد=" + str(m.lesson_scr.tab_btns.size()))
 		_ok("المحرر فيه كود البداية", m.lesson_scr.editor != null and m.lesson_scr.editor.text.length() > 0)
 		_ok("الكود بلون (syntax highlighter)", m.lesson_scr.editor.syntax_highlighter != null)
 		_ok("أرقام السطور ظاهرة", m.lesson_scr.editor.gutters_draw_line_numbers)
-		_ok("٣ صفحات محتوى", m.lesson_scr.pages.size() == 3)
+		_ok("٥ صفحات محتوى", m.lesson_scr.pages.size() == 5)
 		money0 = int(m.stats["money"])
 		xp0 = int(m.xp)
 		m.lesson_scr.editor.text = "name = \"Omar\"\nage = 25\nprint(f\"مرحبا {name}\")\nprint(f\"عمرك هو {age} سنة\")\n"
@@ -92,6 +94,22 @@ func _process(delta: float) -> bool:
 		_ok("الفلوس زادت ١٥٠", int(m.stats["money"]) == money0 + 150, str(money0) + " -> " + str(m.stats["money"]))
 		_ok("الخبرة زادت ٤٠", int(m.xp) == xp0 + 40, str(xp0) + " -> " + str(m.xp))
 		_ok("عدّاد المهمة ١/١", m.lesson_scr.mission_count.text == "(1/1)", m.lesson_scr.mission_count.text)
+		for k in m.lesson_scr.quiz.size():
+			m.lesson_scr._quiz_pick(int(m.lesson_scr.quiz[k]["right"]))
+			m.lesson_scr._quiz_next()
+		st = 20
+	elif st == 20 and t > 6.1:
+		_ok("الاختبار ٥ أسئلة", m.lesson_scr.quiz.size() == 5, "عدد=" + str(m.lesson_scr.quiz.size()))
+		_ok("الاختبار سجّل ٥ من ٥", int(m.stats.get("quiz_vars", 0)) == 5, "النتيجة=" + str(m.stats.get("quiz_vars", 0)))
+		m.lesson_scr.editor.text = "name = \"Omar\"\nfield = \"Backend\"\ngoal = \"أول شغلانة\"\nprint(f\"الاسم: {name}\")\nprint(f\"التخصص: {field}\")\nprint(f\"الهدف: {goal}\")\n"
+		m.lesson_scr._on_code_changed()
+		m.lesson_scr.project_run()
+		m.lesson_scr.project_submit()
+		st = 21
+	elif st == 21 and t > 6.5:
+		var projs: Array = m.stats.get("projects", [])
+		_ok("المشروع اتسجل في الـCV", projs.size() == 1, "عدد=" + str(projs.size()))
+		_ok("المشروع بتاريخ ونتيجة", projs.size() > 0 and String((projs[0] as Dictionary).get("date", "")) != "" and String((projs[0] as Dictionary).get("result", "")) != "")
 		m.lesson_scr._on_clear_pressed()
 		_ok("المسح بيسأل الأول", m.lesson_scr.confirm_layer.visible)
 		st = 7
@@ -174,6 +192,29 @@ func _process(delta: float) -> bool:
 	elif st == 17 and t > 11.2:
 		_ok("٥ من ٥ بتدي الوظيفة", String(m.stats.get("job_company", "")) == "technova", String(m.stats.get("job_company", "")))
 		_ok("الراتب ١٦٬٥٠٠ (١٥٬٠٠٠ + ١٠٪)", int(m.stats.get("salary", 0)) == 16500, "الراتب=" + str(m.stats.get("salary", 0)))
+		m.stats["money"] = 3100
+		m.stats["energy"] = 50.0
+		m._open_place("hospital")
+		st = 30
+	elif st == 30 and t > 11.7:
+		_ok("شاشة المستشفى فتحت", m.place_scr != null and m.controls_locked)
+		_ok("المستشفى فيه فعلين", m.place_scr.act_btns.size() == 2, "عدد=" + str(m.place_scr.act_btns.size()))
+		m._on_place_act(0)
+		st = 31
+	elif st == 31 and t > 12.1:
+		_ok("الكشف خصم ٣٠٠ وزوّد الطاقة", int(m.stats["money"]) == 2800 and float(m.stats["energy"]) >= 89.0, "فلوس=" + str(m.stats["money"]) + " طاقة=" + str(m.stats["energy"]))
+		var bad: Dictionary = Economy.plan({"money": 10, "energy": 50.0}, {"cost": 300})
+		_ok("الاقتصاد بيرفض لو الفلوس مش كفاية", not bool(bad["ok"]) and String(bad["reason"]) != "")
+		var noen: Dictionary = Economy.plan({"money": 9999, "energy": 5.0}, {"energy": -20})
+		_ok("الاقتصاد بيرفض لو الطاقة مش كفاية", not bool(noen["ok"]))
+		var xb: Dictionary = Economy.grant_xp({"money": 0, "xp": 0, "level": 1, "items": {"laptop": true}}, 100)
+		_ok("اللابتوب بيزوّد الخبرة ١٥٪", int(xb["gained"]) == 115, "الخبرة=" + str(xb["gained"]))
+		var uni: Dictionary = PlacesData.get_place("university")
+		_ok("بيانات الجامعة موجودة بفعلين", uni.size() > 0 and (uni["actions"] as Array).size() == 2)
+		m._close_place()
+		st = 32
+	elif st == 32 and t > 12.5:
+		_ok("شاشة المكان قفلت والتحكم رجع", m.place_scr == null and not m.controls_locked)
 		var fails := 0
 		for r in results:
 			if not bool(r["ok"]):

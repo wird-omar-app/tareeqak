@@ -5,6 +5,8 @@ extends Control
 
 signal closed
 signal submitted(passed: bool, reward: int, xp: int)
+signal quiz_passed(score: int)
+signal project_submitted(ok: bool, reward: int, xp: int)
 
 const PyRunner = preload("res://systems/py_runner.gd")
 
@@ -34,6 +36,13 @@ var font_b: Font
 var font_m: Font
 
 var lesson: Dictionary = {}
+var quiz: Array = []
+var project: Dictionary = {}
+var q_i := 0
+var q_score := 0
+var q_locked := false
+var quiz_done := false
+var proj_done := false
 var course: Array = []
 var done_flags: Array = []
 var tab := 0
@@ -71,8 +80,10 @@ var content_h := 312.0
 var pad := 16.0
 
 # ------------------------------------------------------------------ build
-func build(p_lesson: Dictionary, p_course: Array, p_done: Array, fr: Font, fb: Font, fm: Font) -> void:
+func build(p_lesson: Dictionary, p_course: Array, p_done: Array, fr: Font, fb: Font, fm: Font, p_quiz: Array = [], p_project: Dictionary = {}) -> void:
 	lesson = p_lesson
+	quiz = p_quiz
+	project = p_project
 	course = p_course
 	done_flags = p_done.duplicate()
 	font_r = fr
@@ -249,10 +260,10 @@ func _build_main_panel() -> void:
 	_lbl(panel, String(lesson.get("title", "")), font_b, 23, C_TXT, Vector2(pad + 56, 8), Vector2(inner_w - 56, 30))
 	_lbl(panel, "Python", font_m, 14, Color("#7fb6ff"), Vector2(pad + 52, 36), Vector2(120, 16), false, HORIZONTAL_ALIGNMENT_LEFT)
 
-	var names := ["الشرح", "الكود", "التشغيل"]
-	var tw := (inner_w - 24.0) / 3.0
-	for i in 3:
-		var b := _btn(panel, String(names[i]), Vector2(pad + i * (tw + 12.0), 62), Vector2(tw, 38), Color(1, 1, 1, 0.06), Color(1, 1, 1, 0.16), 18)
+	var names := ["الشرح", "الكود", "التشغيل", "الاختبار", "المشروع"]
+	var tw := (inner_w - 48.0) / 5.0
+	for i in 5:
+		var b := _btn(panel, String(names[i]), Vector2(pad + i * (tw + 10.0), 62), Vector2(tw, 38), Color(1, 1, 1, 0.06), Color(1, 1, 1, 0.16), 15)
 		b.pressed.connect(_on_tab_pressed.bind(i))
 		tab_btns.append(b)
 
@@ -264,6 +275,8 @@ func _build_main_panel() -> void:
 	pages.append(_page_explain(content))
 	pages.append(_page_code(content))
 	pages.append(_page_run(content))
+	pages.append(_page_quiz(content))
+	pages.append(_page_project(content))
 
 	# شريط المخرجات — ظاهر في كل التابات
 	var strip_y := 108.0 + content_h + 8.0
@@ -298,6 +311,173 @@ func _build_main_panel() -> void:
 	run_btn.pressed.connect(do_run)
 	clear_btn = _btn(panel, "مسح الكود", Vector2(pad + inner_w - clear_w, by), Vector2(clear_w, 58), Color("#2a3d55"), Color("#7f93a8"), 16)
 	clear_btn.pressed.connect(_on_clear_pressed)
+
+
+# ------------------------------------------------------------------ الاختبار (٥ أسئلة)
+var q_q_lbl: Label
+var q_why_lbl: Label
+var q_score_lbl: Label
+var q_next_btn: Button
+var q_btns: Array = []
+
+func _page_quiz(parent: Node) -> Control:
+	var page := Control.new()
+	page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	page.mouse_filter = Control.MOUSE_FILTER_PASS
+	parent.add_child(page)
+	var w: float = parent.size.x
+
+	q_score_lbl = _lbl(page, "", font_b, 14, C_DIM, Vector2(8, 2), Vector2(w - 16, 20))
+	q_q_lbl = _lbl(page, "", font_b, 20, C_TXT, Vector2(8, 26), Vector2(w - 16, 70))
+	q_q_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	q_q_lbl.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+
+	var by := 104.0
+	var bh := 62.0
+	for i in 3:
+		var b := _btn(page, "", Vector2(8, by + i * (bh + 10.0)), Vector2(w - 16, bh), Color(1, 1, 1, 0.06), Color(1, 1, 1, 0.18), 17)
+		var idx := i
+		b.pressed.connect(func(): _quiz_pick(idx))
+		q_btns.append(b)
+
+	q_why_lbl = _lbl(page, "", font_r, 14, C_DIM, Vector2(8, by + 3 * (bh + 10.0) + 2), Vector2(w - 16, 44))
+	q_why_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	q_why_lbl.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+
+	q_next_btn = _btn(page, "التالي ▸", Vector2(8, by + 3 * (bh + 10.0) + 52), Vector2(180, 44), Color("#1f9d45"), C_GREEN, 17)
+	q_next_btn.visible = false
+	q_next_btn.pressed.connect(_quiz_next)
+	_quiz_render()
+	return page
+
+func _quiz_render() -> void:
+	if q_q_lbl == null:
+		return
+	if quiz.is_empty():
+		q_q_lbl.text = "مفيش أسئلة."
+		return
+	if q_i >= quiz.size():
+		var ok := q_score >= 4
+		q_q_lbl.text = "خلصت الاختبار — " + str(q_score) + " من " + str(quiz.size())
+		q_score_lbl.text = "النتيجة: " + str(q_score) + "/" + str(quiz.size())
+		q_why_lbl.text = "عدّيت ✓ — المشروع اتفتح ليك" if ok else "محتاج ٤ من ٥ — راجع الشرح وارجع تاني"
+		q_why_lbl.add_theme_color_override("font_color", C_GREEN if ok else C_RED)
+		for b in q_btns:
+			(b as Button).visible = false
+		q_next_btn.visible = false
+		return
+	var q: Dictionary = quiz[q_i]
+	q_score_lbl.text = "سؤال " + str(q_i + 1) + " من " + str(quiz.size()) + "  ·  صح " + str(q_score)
+	q_q_lbl.text = String(q["q"])
+	q_why_lbl.text = ""
+	q_next_btn.visible = false
+	var opts: Array = q["opts"]
+	for i in q_btns.size():
+		var b: Button = q_btns[i]
+		b.visible = i < opts.size()
+		if i < opts.size():
+			b.text = String(opts[i])
+			b.disabled = false
+			b.add_theme_stylebox_override("normal", _style(Color(1, 1, 1, 0.06), 12, Color(1, 1, 1, 0.18), 1))
+			b.add_theme_color_override("font_color", C_TXT)
+	q_locked = false
+
+func _quiz_pick(idx: int) -> void:
+	if q_locked or q_i >= quiz.size():
+		return
+	q_locked = true
+	var q: Dictionary = quiz[q_i]
+	var right := int(q["right"])
+	if idx == right:
+		q_score += 1
+	for i in q_btns.size():
+		var b: Button = q_btns[i]
+		b.disabled = true
+		var edge := Color(1, 1, 1, 0.10)
+		if i == right:
+			edge = C_GREEN
+		elif i == idx:
+			edge = C_RED
+		b.add_theme_stylebox_override("normal", _style(Color(1, 1, 1, 0.04), 12, edge, 2))
+	q_why_lbl.text = ("✓ صح — " if idx == right else "✗ غلط — ") + String(q.get("why", ""))
+	q_why_lbl.add_theme_color_override("font_color", C_GREEN if idx == right else C_RED)
+	q_next_btn.visible = true
+	q_next_btn.text = "التالي ▸" if q_i < quiz.size() - 1 else "النتيجة"
+	q_score_lbl.text = "سؤال " + str(q_i + 1) + " من " + str(quiz.size()) + "  ·  صح " + str(q_score)
+
+func _quiz_next() -> void:
+	q_i += 1
+	_quiz_render()
+	if q_i >= quiz.size() and not quiz_done:
+		var ok := q_score >= 4
+		if ok:
+			quiz_done = true
+			quiz_passed.emit(q_score)
+			refresh()
+
+# ------------------------------------------------------------------ المشروع
+var proj_status: Label
+var proj_btn_run: Button
+var proj_btn_send: Button
+var proj_ok := false
+
+func _page_project(parent: Node) -> Control:
+	var page := Control.new()
+	page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	page.mouse_filter = Control.MOUSE_FILTER_PASS
+	parent.add_child(page)
+	var w: float = parent.size.x
+	_lbl(page, String(project.get("title", "المشروع")), font_b, 20, C_GOLD, Vector2(8, 2), Vector2(w - 16, 26))
+	var brief := _body(page, String(project.get("brief", "")), font_r, 14, Color("#d3e2f5"), Vector2(8, 30), Vector2(w - 16, 46))
+	brief.scroll_active = false
+	var ry := 80.0
+	var reqs: Array = project.get("reqs", [])
+	for r in reqs:
+		_lbl(page, "• " + String(r), font_r, 13, Color("#cfe0f5"), Vector2(8, ry), Vector2(w - 16, 20))
+		ry += 22.0
+	_lbl(page, "تلميح: " + String(project.get("hint", "")), font_r, 13, C_DIM, Vector2(8, ry + 6), Vector2(w - 16, 20))
+	proj_status = _lbl(page, "", font_b, 14, C_DIM, Vector2(8, ry + 32), Vector2(w - 16, 22))
+	proj_btn_run = _btn(page, "▶  شغّل المشروع", Vector2(8, ry + 62), Vector2((w - 24) * 0.5, 48), Color("#1f9d45"), C_GREEN, 18)
+	proj_btn_run.pressed.connect(project_run)
+	proj_btn_send = _btn(page, "سلّم المشروع", Vector2(8 + (w - 24) * 0.5 + 8, ry + 62), Vector2((w - 24) * 0.5, 48), Color("#2a3d55"), Color("#7f93a8"), 18)
+	proj_btn_send.pressed.connect(project_submit)
+	return page
+
+func project_run() -> Dictionary:
+	var res := do_run()
+	var want: Array = project.get("expected", [])
+	var got: Array = res.get("output", [])
+	var ok := bool(res.get("ok", false)) and got.size() == want.size()
+	if ok:
+		for i in want.size():
+			if String(got[i]).strip_edges() != String(want[i]).strip_edges():
+				ok = false
+				break
+	proj_ok = ok
+	if proj_status != null:
+		if ok:
+			proj_status.text = "✓ مخرجات المشروع مطابقة — سلّمه"
+			proj_status.add_theme_color_override("font_color", C_GREEN)
+		else:
+			proj_status.text = "✗ المخرجات مش مطابقة للمطلوب (" + str(got.size()) + "/" + str(want.size()) + " سطر)"
+			proj_status.add_theme_color_override("font_color", C_RED)
+	return res
+
+func project_submit() -> void:
+	if proj_done:
+		return
+	if not proj_ok:
+		project_run()
+		if not proj_ok:
+			_show_toast("شغّل المشروع الأول — المخرجات لازم تطابق المطلوب", false)
+			return
+	proj_done = true
+	if proj_status != null:
+		proj_status.text = "✓ المشروع اتسجل في الـCV"
+		proj_status.add_theme_color_override("font_color", C_GREEN)
+	_show_toast("المشروع اتحفظ في الـCV ✓", true)
+	project_submitted.emit(true, int(project.get("reward", 0)), int(project.get("xp", 0)))
+	refresh()
 
 # ------------------------------------------------------------------ pages
 func _page_explain(parent: Node) -> Control:
