@@ -1,0 +1,138 @@
+extends SceneTree
+# اختبار كامل: الشاشات + التنقل + المشي + المحرر + التسليم + الحفظ + الموديلات
+var m
+var t := 0.0
+var st := 0
+var results: Array = []
+var pos0 := Vector3.ZERO
+var money0 := 0
+var xp0 := 0
+var run_res: Dictionary = {}
+
+func _initialize() -> void:
+	root.size = Vector2i(1280, 720)
+	root.content_scale_size = Vector2i(1280, 720)
+	var ps: PackedScene = load("res://scenes/main.tscn")
+	m = ps.instantiate()
+	root.add_child(m)
+
+func _ok(name: String, cond: bool, detail := "") -> void:
+	results.append({"name": name, "ok": cond, "detail": detail})
+	print(("PASS  " if cond else "FAIL  "), name, ("   " + detail if detail != "" else ""))
+
+func _process(delta: float) -> bool:
+	t += delta
+	if st == 0 and t > 1.2:
+		m.autopilot = false
+		m._dismiss_start(true)
+		m.clock_min = 9.0 * 60.0
+		m._apply_time_of_day(true)
+		m._go_to("home")
+		st = 1
+	elif st == 1 and t > 2.0:
+		_ok("اللاعب والكاميرا موجودين", m.player != null and m.cam != null)
+		_ok("موديل اللاعب اتحمّل", m.player_model != null)
+		var ap = m.player_anim
+		_ok("أنيميشن Idle + Walk موجودين", ap != null and ap.has_animation("Idle") and ap.has_animation("Walk"))
+		_ok("البيت مبني", m.world != null and m.location == "home")
+		m._go_to("street")
+		st = 2
+	elif st == 2 and t > 3.0:
+		_ok("الشارع مبني", m.location == "street" and m.world != null)
+		var props := 0
+		for n in m.world.find_children("*", "Node3D", true, false):
+			if n.has_meta("dynamic"):
+				props += 1
+		_ok("موديلات ديناميكية في الشارع (عربيات + بروبس)", props >= 15, "عدد=" + str(props))
+		_ok("اللاعب واقف على الأرض", absf(m.player.global_position.y - 0.86) < 0.35, "y=" + str(m.player.global_position.y))
+		pos0 = m.player.global_position
+		var k := InputEventKey.new()
+		k.keycode = KEY_W
+		k.physical_keycode = KEY_W
+		k.pressed = true
+		Input.parse_input_event(k)
+		st = 3
+	elif st == 3 and t > 4.0:
+		var d: float = m.player.global_position.distance_to(pos0)
+		_ok("المشي بيحرّك اللاعب", d > 0.25, "المسافة=" + str(snapped(d, 0.01)))
+		_ok("أنيميشن المشي شغال", m._anim_cur == "Walk", "الحالي=" + m._anim_cur)
+		var kr := InputEventKey.new()
+		kr.keycode = KEY_W
+		kr.physical_keycode = KEY_W
+		kr.pressed = false
+		Input.parse_input_event(kr)
+		m.move_input = Vector2.ZERO
+		m._open_work()
+		st = 4
+	elif st == 4 and t > 4.8:
+		_ok("شاشة الدرس فتحت", m.lesson_scr != null and m.work_layer != null)
+		_ok("٣ تابات موجودة", m.lesson_scr.tab_btns.size() == 3, "عدد=" + str(m.lesson_scr.tab_btns.size()))
+		_ok("المحرر فيه كود البداية", m.lesson_scr.editor != null and m.lesson_scr.editor.text.length() > 0)
+		_ok("الكود بلون (syntax highlighter)", m.lesson_scr.editor.syntax_highlighter != null)
+		_ok("أرقام السطور ظاهرة", m.lesson_scr.editor.gutters_draw_line_numbers)
+		_ok("٣ صفحات محتوى", m.lesson_scr.pages.size() == 3)
+		money0 = int(m.stats["money"])
+		xp0 = int(m.xp)
+		m.lesson_scr.editor.text = "name = \"Omar\"\nage = 25\nprint(f\"مرحبا {name}\")\nprint(f\"عمرك هو {age} سنة\")\n"
+		m.lesson_scr._on_code_changed()
+		run_res = m.lesson_scr.do_run()
+		st = 5
+	elif st == 5 and t > 5.4:
+		_ok("الكود اشتغل", bool(run_res.get("ok", false)))
+		var out: Array = run_res.get("output", [])
+		_ok("المخرجات صح", out.size() == 2 and String(out[0]) == "مرحبا Omar" and String(out[1]) == "عمرك هو 25 سنة", str(out))
+		m.lesson_scr.do_submit()
+		st = 6
+	elif st == 6 and t > 5.9:
+		_ok("التسليم نجح والدرس اتحفظ", bool(m.lesson_done[1]))
+		_ok("الفلوس زادت ١٥٠", int(m.stats["money"]) == money0 + 150, str(money0) + " -> " + str(m.stats["money"]))
+		_ok("الخبرة زادت ٤٠", int(m.xp) == xp0 + 40, str(xp0) + " -> " + str(m.xp))
+		_ok("عدّاد المهمة ١/١", m.lesson_scr.mission_count.text == "(1/1)", m.lesson_scr.mission_count.text)
+		m.lesson_scr._on_clear_pressed()
+		_ok("المسح بيسأل الأول", m.lesson_scr.confirm_layer.visible)
+		st = 7
+	elif st == 7 and t > 6.3:
+		m.lesson_scr._do_clear()
+		_ok("المسح بيمسح الكود", m.lesson_scr.editor.text == "")
+		_ok("نافذة التأكيد قفلت", not m.lesson_scr.confirm_layer.visible)
+		m._close_work()
+		st = 8
+	elif st == 8 and t > 6.8:
+		_ok("شاشة الدرس قفلت", m.work_layer == null and m.lesson_scr == null)
+		_ok("التحكم رجع للاعب", not m.controls_locked)
+		var save_money := 12345
+		m.stats["money"] = save_money
+		m._save()
+		m.stats["money"] = 1
+		m._load()
+		_ok("الحفظ والتحميل شغالين", int(m.stats["money"]) == save_money, "رجع=" + str(m.stats["money"]))
+		st = 9
+	elif st == 9 and t > 7.2:
+		m._go_to("home")
+		st = 10
+	elif st == 10 and t > 7.8:
+		_ok("الرجوع للبيت شغال", m.location == "home" and m.world != null)
+		var home_props := 0
+		for n in m.world.find_children("*", "Node3D", true, false):
+			if String(n.name).begins_with("laptop") or String(n.name).begins_with("books") or String(n.name).begins_with("office_chair"):
+				home_props += 1
+		_ok("لابتوب + كتب + كرسي في الأوضة", home_props >= 3, "عدد=" + str(home_props))
+		st = 11
+	elif st == 11 and t > 8.2:
+		var fails := 0
+		for r in results:
+			if not bool(r["ok"]):
+				fails += 1
+		print("")
+		print("=========== SUITE ===========")
+		print("TOTAL:  ", results.size())
+		print("PASSED: ", results.size() - fails)
+		print("FAILED: ", fails)
+		if fails > 0:
+			for r in results:
+				if not bool(r["ok"]):
+					print("  FAIL: ", r["name"], "  ", r["detail"])
+		print("=============================")
+		quit(1 if fails > 0 else 0)
+		st = 12
+	return false

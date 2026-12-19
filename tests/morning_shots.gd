@@ -35,7 +35,7 @@ func _process(delta: float) -> bool:
 		m._go_to("home")
 		st = 1
 	elif st == 1 and t > 3.6:
-		_place(Vector3(0.9, 0, 0.55), -1.55, -0.10)
+		_place(Vector3(-1.55, 0, 0.15), -1.57, -0.06)
 		st = 2
 	elif st == 2 and t > 5.4:
 		_shot("home")
