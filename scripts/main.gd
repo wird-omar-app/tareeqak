@@ -109,6 +109,7 @@ var ap_pitch_target := -0.04
 var ap_steps := []
 
 func _ready() -> void:
+	Engine.max_fps = 60   # سقف ٦٠ عشان ما يحرقش بطارية على شاشات ٩٠/١٢٠
 	_log("BOOT ver=%s win=%s vp=%s screen=%s scale=%.2f dpi=%.1f renderer=%s" % [
 		APP_VER, DisplayServer.window_get_size(), get_viewport().get_visible_rect().size,
 		DisplayServer.screen_get_size(), DisplayServer.screen_get_scale(),
@@ -450,6 +451,14 @@ func box(parent: Node3D, pos: Vector3, size: Vector3, color: Color, collide := t
 		sb.add_child(cs)
 		parent.add_child(sb)
 	return mi
+
+
+# كرة موبايل: ١٢×٦ بدل ٦٤×٣٢ (٤٠٩٦ تريانجل → ١٤٤). الكرة الافتراضية كانت أكبر مصدر تريانجلز.
+func _sm() -> SphereMesh:
+	var s := SphereMesh.new()
+	s.radial_segments = 12
+	s.rings = 6
+	return s
 
 func cyl(parent: Node3D, pos: Vector3, radius: float, height: float, color: Color, glow := false) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -2321,7 +2330,7 @@ func _build_home_exterior() -> void:
 		cyl(world, Vector3(tp.x, y0 + 1.4, tp.z), 0.16, 2.8, Color("#6b4f34"))
 		for k in 3:
 			var crown := MeshInstance3D.new()
-			var sm2 := SphereMesh.new()
+			var sm2 := _sm()
 			sm2.radius = 1.05
 			sm2.height = 1.8
 			crown.mesh = sm2
@@ -2537,7 +2546,7 @@ func _build_home() -> void:
 	box(world, Vector3(-2.72, 0.78, 0.1), Vector3(0.34, 0.03, 0.46), Color("#39424a"), false)
 	box(world, Vector3(-2.62, 0.78, 0.62), Vector3(0.16, 0.03, 0.2), Color("#d9d2c6"), false)
 	var ball := MeshInstance3D.new()
-	var sm := SphereMesh.new()
+	var sm := _sm()
 	sm.radius = 0.09
 	sm.height = 0.18
 	ball.mesh = sm
@@ -3144,7 +3153,7 @@ func _table_lamp(pos: Vector3, sc := 1.0) -> void:
 	shade.position = pos + Vector3(0, 0.32 * sc, 0)
 	world.add_child(shade)
 	var bulb := MeshInstance3D.new()
-	var bs := SphereMesh.new()
+	var bs := _sm()
 	bs.radius = 0.04 * sc
 	bs.height = 0.08 * sc
 	bulb.mesh = bs
@@ -3163,7 +3172,7 @@ func _ceiling_lamp(pos: Vector3) -> void:
 	plate.position = pos + Vector3(0, 0.04, 0)
 	world.add_child(plate)
 	var bulb := MeshInstance3D.new()
-	var bs := SphereMesh.new()
+	var bs := _sm()
 	bs.radius = 0.09
 	bs.height = 0.18
 	bulb.mesh = bs
@@ -3398,7 +3407,7 @@ func _build_company_facade(c: Dictionary, pos: Vector3, yaw: float, plaster: Mat
 	node.add_child(en)
 	# علامة تعامل ذهبية فوق الباب
 	var mark := MeshInstance3D.new()
-	var ms := SphereMesh.new()
+	var ms := _sm()
 	ms.radius = 0.11
 	ms.height = 0.22
 	mark.mesh = ms
@@ -3616,7 +3625,7 @@ func _build_street() -> void:
 	boxm(world, Vector3(38.0, 2.6, -6.8), Vector3(7.2, 5.2, 4.6), plaster)
 	box(world, Vector3(38.0, 5.35, -6.8), Vector3(7.6, 0.24, 5.0), Color("#cfc4a8"), false)
 	var dome := MeshInstance3D.new()
-	var sm := SphereMesh.new()
+	var sm := _sm()
 	sm.radius = 2.0
 	sm.height = 2.6
 	sm.radial_segments = 14
@@ -3770,7 +3779,7 @@ func _build_street_end() -> void:
 		var tz: float = -10.0 + float(j) * 4.6
 		box(world, Vector3(176.5, 1.1, tz), Vector3(0.3, 2.2, 0.3), Color("#6b4a30"), false)
 		var crown := MeshInstance3D.new()
-		var sm := SphereMesh.new()
+		var sm := _sm()
 		sm.radius = 1.5
 		sm.height = 2.6
 		crown.mesh = sm
@@ -4093,7 +4102,7 @@ func _street_tree(pos: Vector3) -> void:
 	cyl(world, pos + Vector3(0, 0.98, 0), 0.13, 1.96, Color("#776148"))
 	var offsets := [Vector3(0.05, 2.53, 0), Vector3(-0.32, 2.06, 0.06), Vector3(0.34, 2.18, -0.1)]
 	var colors := [Color("#648056"), Color("#536e46"), Color("#6b885b")]
-	var leaf_mesh := SphereMesh.new()
+	var leaf_mesh := _sm()
 	leaf_mesh.radial_segments = 7
 	leaf_mesh.rings = 3
 	leaf_mesh.radius = 0.63
