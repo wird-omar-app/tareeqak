@@ -80,6 +80,22 @@ func _init() -> void:
 	cases.append({"c": j(['اسم = "عمر"', 'print("أهلاً " + اسم)']), "o": ["أهلاً عمر"]})
 	cases.append({"c": j(['a = [1,', '     2,', '     3]', 'print(len(a))']), "o": ["3"]})
 
+	# ---- f-strings (درس «المتغيرات»)
+	cases.append({"c": j(['name = "Omar"', 'print(f"مرحبا {name}")']), "o": ["مرحبا Omar"]})
+	cases.append({"c": j(['name = "Omar"', 'age = 25', 'print(f"مرحبا {name}")', 'print(f"عمرك هو {age} سنة")']), "o": ["مرحبا Omar", "عمرك هو 25 سنة"]})
+	cases.append({"c": j(['print(f"{1 + 2}")']), "o": ["3"]})
+	cases.append({"c": j(['print(f"{{}}")']), "o": ["{}"]})
+	cases.append({"c": j(['x = 5', 'print(f"x={x}", "ok")']), "o": ["x=5 ok"]})
+	cases.append({"c": j(['print("{}")']), "o": ["{}"]})
+	cases.append({"c": j(['print(f"{missing}")']), "e": "NameError"})
+	cases.append({"c": j(['print(f"{x")']), "e": "SyntaxError"})
+	cases.append({"c": j(['print(f"x = {1 + }")']), "e": "SyntaxError"})
+
+	# ---- def + return + f-string (مرجع المحرر: task_01.py)
+	cases.append({"c": j(['def greet(name):', '    return f"Hello, {name}!"', 'print(greet("Omar"))']), "o": ["Hello, Omar!"]})
+	cases.append({"c": j(['def greet(name):', '    return f"مرحبا {name}"', 'print(greet("عمر"))']), "o": ["مرحبا عمر"]})
+	cases.append({"c": j(['def add(a, b):', '    return a + b', 'print(f"المجموع = {add(2, 3)}")']), "o": ["المجموع = 5"]})
+
 	# ---- 59..72 أخطاء
 	cases.append({"c": j(['if 1 > 0', '    print("x")']), "e": "SyntaxError"})
 	cases.append({"c": j(['if 1 > 0:', 'print("x")']), "e": "IndentationError"})

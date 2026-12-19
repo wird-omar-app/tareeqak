@@ -245,6 +245,14 @@ func _tok_line(text: String, line: int, start_depth: int = 0) -> Dictionary:
 			else:
 				toks.append({"t": "NUM", "v": int(lit), "line": line})
 			continue
+		if (c == "f" or c == "F") and i + 1 < n and (text[i + 1] == "\"" or text[i + 1] == "'"):
+			var fq := text[i + 1]
+			var fr := _scan_fstring(text, i + 2, fq)
+			if fr.has("error"):
+				return {"error": String(fr["error"]), "ar": String(fr["ar"])}
+			toks.append({"t": "FSTR", "v": fr["segs"], "line": line})
+			i = int(fr["end"])
+			continue
 		if _is_name_start(c):
 			var s2 := i
 			i += 1
@@ -270,6 +278,78 @@ func _tok_line(text: String, line: int, start_depth: int = 0) -> Dictionary:
 		return {"error": "invalid character '%s'" % c,
 			"ar": "فيه رمز مش مفهوم: " + c}
 	return {"tokens": toks, "depth": depth}
+
+func _scan_fstring(text: String, start: int, quote: String) -> Dictionary:
+	var i := start
+	var n := text.length()
+	var segs: Array = []
+	var lit := ""
+	var closed := false
+	while i < n:
+		var d := text[i]
+		if d == "\\" and i + 1 < n:
+			var e := text[i + 1]
+			if e == "n":
+				lit += "\n"
+			elif e == "t":
+				lit += "\t"
+			elif e == "\\":
+				lit += "\\"
+			elif e == quote:
+				lit += quote
+			else:
+				lit += "\\" + e
+			i += 2
+			continue
+		if d == quote:
+			i += 1
+			closed = true
+			break
+		if d == "{":
+			if i + 1 < n and text[i + 1] == "{":
+				lit += "{"
+				i += 2
+				continue
+			var j := i + 1
+			var depth := 1
+			var expr_src := ""
+			while j < n:
+				var e2 := text[j]
+				if e2 == "{":
+					depth += 1
+				elif e2 == "}":
+					depth -= 1
+					if depth == 0:
+						break
+				expr_src += e2
+				j += 1
+			if j >= n:
+				return {"error": "f-string: expecting '}'",
+					"ar": "قوس { } جوه النص مش مقفول"}
+			if expr_src.strip_edges() == "":
+				return {"error": "f-string: empty expression not allowed",
+					"ar": "جوه { } لازم يكون فيه اسم متغير"}
+			if lit != "":
+				segs.append({"lit": lit})
+				lit = ""
+			segs.append({"expr": expr_src.strip_edges()})
+			i = j + 1
+			continue
+		if d == "}":
+			if i + 1 < n and text[i + 1] == "}":
+				lit += "}"
+				i += 2
+				continue
+			return {"error": "f-string: single '}' is not allowed",
+				"ar": "قوس } لوحده مش مسموح — اكتب }}"}
+		lit += d
+		i += 1
+	if not closed:
+		return {"error": "unterminated f-string literal",
+			"ar": "علامة تنصيص مفتوحة ومش مقفولة"}
+	if lit != "":
+		segs.append({"lit": lit})
+	return {"segs": segs, "end": i}
 
 func _is_name_start(c: String) -> bool:
 	if c == "_":
@@ -532,6 +612,43 @@ func _parse_def():
 		return null
 	return {"k": "def", "name": fname, "params": params, "body": body, "line": line}
 
+func _parse_embedded(src: String, line: int):
+	var sv_tokens: Array = _tokens
+	var sv_pos := _pos
+	var sv_failed := _failed
+	var sv_kind := _err_kind
+	var sv_msg := _err_msg
+	var sv_ar := _err_ar
+	var sv_line := _err_line
+	_tokens = []
+	_pos = 0
+	_failed = false
+	_err_kind = ""
+	_err_msg = ""
+	_err_ar = ""
+	_err_line = 0
+	var ok := _lex(src)
+	var node = null
+	if ok:
+		node = _parse_expr()
+		if not _failed and not (_at("EOF") or _at("NL")):
+			_set_err("SyntaxError", "invalid syntax in f-string",
+				"التعبير جوه { } مش مفهوم", line)
+	var sub_msg := _err_msg
+	var sub_ar := _err_ar
+	ok = not _failed
+	_tokens = sv_tokens
+	_pos = sv_pos
+	_failed = sv_failed
+	_err_kind = sv_kind
+	_err_msg = sv_msg
+	_err_ar = sv_ar
+	_err_line = sv_line
+	if not ok:
+		_set_err("SyntaxError", sub_msg, sub_ar, line)
+		return null
+	return node
+
 # ---------------------------------------------------------------- expressions
 func _parse_expr():
 	return _parse_or()
@@ -717,6 +834,18 @@ func _parse_atom():
 	if t == "STR":
 		_advance()
 		return {"k": "const", "v": tk["v"], "line": line}
+	if t == "FSTR":
+		_advance()
+		var parts: Array = []
+		for seg in (tk["v"] as Array):
+			if (seg as Dictionary).has("lit"):
+				parts.append({"k": "const", "v": String(seg["lit"]), "line": line})
+			else:
+				var sub = _parse_embedded(String(seg["expr"]), line)
+				if _failed:
+					return null
+				parts.append(sub)
+		return {"k": "fstr", "parts": parts, "line": line}
 	if t == "NAME":
 		var nm := String(tk["v"])
 		if nm == "True":
@@ -954,6 +1083,17 @@ func _eval(node, env):
 	match k:
 		"const":
 			return node["v"]
+		"fstr":
+			var out_s := ""
+			for part in node["parts"]:
+				var pv = _eval(part, env)
+				if _failed:
+					return null
+				out_s += _py_str(pv)
+				if out_s.length() > MAX_STR_LEN:
+					_set_err("RuntimeError", "string too long", "النص بقى أطول من المسموح", line)
+					return null
+			return out_s
 		"name":
 			return _eval_name(node, env)
 		"list":

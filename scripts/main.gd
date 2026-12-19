@@ -16,6 +16,10 @@ var move_input := Vector2.ZERO
 var controls_locked := false
 
 const PyRunner = preload("res://systems/py_runner.gd")
+const LessonScreen = preload("res://scripts/lesson_screen.gd")
+const Lessons = preload("res://data/lessons.gd")
+var lesson_scr: Control = null
+var lesson_done: Array = [true, false, false, false, false, false]
 const SaveSystem = preload("res://systems/save_system.gd")
 const Tasks = preload("res://data/tasks.gd")
 
@@ -9403,208 +9407,49 @@ func _do_sleep() -> void:
 	_save()
 	_show_toast("نمت ٨ ساعات. الطاقة زادت والوقت عدّى.", 3.5)
 
-# ============ شاشة الكود ============
+# ============ شاشة الدرس (المرحلة ١) ============
+# المرجع: «الدرس الأول: المتغيرات» — ٣ تابات جوه نفس البانل + شريط مخرجات دايم تحت الكود.
+var _hud_hidden: Array = []
+
+func _hud_hide_for_lesson() -> void:
+	_hud_hidden = []
+	for n in [mission_panel, goal_panel, journey_panel, id_panel, btn_menu_tasks, btn_menu_ach, btn_menu_store]:
+		if n != null and is_instance_valid(n):
+			_hud_hidden.append([n, n.visible])
+			n.visible = false
+
+func _hud_show_after_lesson() -> void:
+	for e in _hud_hidden:
+		if is_instance_valid(e[0]):
+			e[0].visible = bool(e[1])
+	_hud_hidden = []
+
 func _open_work() -> void:
 	if work_layer:
 		return
 	controls_locked = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	current_task = Tasks.get_task(task_index)
 	run_ok = false
 	work_layer = CanvasLayer.new()
 	work_layer.layer = 5
 	add_child(work_layer)
-	var root := Control.new()
-	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.layout_direction = Control.LAYOUT_DIRECTION_LTR
-	work_layer.add_child(root)
-
-	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.58)
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.add_child(dim)
-
-	# ===== شاشة المهمة: مدير شمال، كود في النص، تفاصيل يمين =====
-	# رسالة المدير (شمال)
-	var mcard := _grad_card(root, Vector2(18, 224), Vector2(300, 322), 22, Color("#1a2c44"), Color("#0a1421"), Color(1, 1, 1, 0.18), 14)
-	# بورتريه المدير جوه إطار نيون
-	var mring := Panel.new()
-	mring.add_theme_stylebox_override("panel", _panel_style(Color(0, 0, 0, 0), 22, Color("#49d6ff")))
-	var mrs: StyleBoxFlat = mring.get_theme_stylebox("panel")
-	mrs.border_width_left = 2
-	mrs.border_width_top = 2
-	mrs.border_width_right = 2
-	mrs.border_width_bottom = 2
-	mrs.shadow_color = Color(0.29, 0.84, 1.0, 0.35)
-	mrs.shadow_size = 8
-	mring.position = Vector2(16, 42)
-	mring.size = Vector2(86, 86)
-	mring.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	mcard.add_child(mring)
-	var mport := TextureRect.new()
-	mport.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	mport.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	mport.texture = load("res://assets/ui/manager_portrait.png")
-	mport.position = Vector2(3, 3)
-	mport.size = Vector2(80, 80)
-	mport.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	mring.add_child(mport)
-	_label(mcard, "مدير الشركة", font_b, 18, Color("#8fd0c8"), Vector2(110, 14), Vector2(174, 24))
-	_label(mcard, "م. هشام", font_r, 14, Color("#9fb3c8"), Vector2(110, 40), Vector2(174, 20))
-	# كلام المدير: الـLabel بيلف بنفسه على عرض الكارت (Word) والارتفاع على المحتوى
-	# كلام المدير: RichTextLabel بيلف بالكلمة على عرض الكارت والارتفاع على المحتوى
-	var mtext := RichTextLabel.new()
-	mtext.bbcode_enabled = false
-	mtext.text = String(current_task["brief"])
-	mtext.fit_content = true
-	mtext.scroll_active = false
-	mtext.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	mtext.add_theme_font_override("normal_font", font_r)
-	mtext.add_theme_font_size_override("normal_font_size", 14)
-	mtext.add_theme_color_override("default_color", Color("#dbe4f2"))
-	mtext.add_theme_constant_override("line_separation", 8)
-	mtext.text_direction = Control.TEXT_DIRECTION_RTL
-	mtext.position = Vector2(16, 142)
-	mtext.size = Vector2(268, 10)
-	mtext.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	mcard.add_child(mtext)
-	_label(mcard, "بالتوفيق يا عمر!", font_b, 15, Color("#ffc940"), Vector2(16, 284), Vector2(268, 28))
-
-	# الكود في النص
-	var ccard := Panel.new()
-	ccard.add_theme_stylebox_override("panel", _panel_style(Color("#0b1520"), 18, Color("#8fd0c8").darkened(0.4)))
-	ccard.position = Vector2(330, 110)
-	ccard.size = Vector2(586, 512)
-	root.add_child(ccard)
-	_label(ccard, String(current_task["title"]), font_b, 18, Color("#f6f0e4"), Vector2(14, 10), Vector2(558, 26))
-	var tab := Panel.new()
-	tab.add_theme_stylebox_override("panel", _panel_style(Color("#16283a"), 8, Color(1, 1, 1, 0.10)))
-	tab.position = Vector2(14, 40)
-	tab.size = Vector2(558, 26)
-	ccard.add_child(tab)
-	_label(tab, "app.py", font_m, 14, Color("#9fd6cf"), Vector2(10, 3), Vector2(120, 20), false, HORIZONTAL_ALIGNMENT_LEFT)
-
-	editor = TextEdit.new()
-	editor.text = String(current_task["starter"])
-	if font_m:
-		editor.add_theme_font_override("font", font_m)
-	editor.add_theme_font_size_override("font_size", 19)
-	editor.add_theme_color_override("font_color", Color("#e6f0f2"))
-	editor.add_theme_color_override("background_color", Color("#081018"))
-	editor.add_theme_color_override("caret_color", Color("#8fd0c8"))
-	editor.position = Vector2(14, 72)
-	editor.size = Vector2(558, 306)
-	editor.text_direction = Control.TEXT_DIRECTION_LTR
-	editor.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
-	ccard.add_child(editor)
-
-	var run := Button.new()
-	run.text = "▶  شغّل الكود"
-	if font_b:
-		run.add_theme_font_override("font", font_b)
-	run.add_theme_font_size_override("font_size", 22)
-	run.add_theme_color_override("font_color", Color("#ffffff"))
-	run.add_theme_stylebox_override("normal", _panel_style(Color("#2f6fe4"), 14))
-	run.add_theme_stylebox_override("hover", _panel_style(Color("#4b86f0"), 14))
-	run.add_theme_stylebox_override("pressed", _panel_style(Color("#2456b8"), 14))
-	run.position = Vector2(14, 386)
-	run.size = Vector2(558, 50)
-	run.pressed.connect(_run_code)
-	ccard.add_child(run)
-
-	var outp := Panel.new()
-	outp.add_theme_stylebox_override("panel", _panel_style(Color("#050b11"), 10, Color(1, 1, 1, 0.07)))
-	outp.position = Vector2(14, 444)
-	outp.size = Vector2(558, 56)
-	ccard.add_child(outp)
-	out_label = _label(outp, "المخرجات هتظهر هنا بعد ما تشغّل.", font_m, 15, Color("#9fb3b8"), Vector2(10, 6), Vector2(538, 44))
-	out_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	out_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-
-	# تفاصيل المهمة (يمين)
-	var dcard := _grad_card(root, Vector2(926, 110), Vector2(336, 470), 22, Color("#1a2c44"), Color("#0a1421"), Color(1, 1, 1, 0.18), 14)
-	_icon_chip(dcard, Vector2(288, 12), 30.0, "task", Color("#ffc940"), Color(0.14, 0.22, 0.34, 0.9))
-	_label(dcard, "تفاصيل المهمة", font_b, 19, Color("#ffc940"), Vector2(16, 14), Vector2(262, 26))
-	work_steps = [false, false, false]
-	work_checks = []
-	var step_names := ["اقرأ المهمة", "صلّح الكود", "شغّل بدون أخطاء"]
-	var step_icons := ["book", "code", "run"]
-	var step_cols := [Color("#8fd0c8"), Color("#6fb3ad"), Color("#8ad6a8")]
-	var sy := 62.0
-	for i in 3:
-		_icon_chip(dcard, Vector2(288, sy - 2), 28.0, String(step_icons[i]), step_cols[i], Color(0.10, 0.17, 0.26, 0.95))
-		var row := _label(dcard, String(step_names[i]), font_r, 16, Color("#dbe4f2"), Vector2(16, sy), Vector2(262, 26))
-		work_checks.append(row)
-		sy += 40.0
-	_icon_chip(dcard, Vector2(288, 196), 26.0, "clock", Color("#f08a86"), Color(0.16, 0.12, 0.16, 0.95))
-	_label(dcard, "الوقت المتبقي", font_r, 15, Color("#9fb3b8"), Vector2(16, 198), Vector2(262, 22))
-	work_time_label = _label(dcard, "", font_b, 34, Color("#f08a86"), Vector2(16, 226), Vector2(304, 44))
-	var hint := _label(dcard, "لما المخرجات تطلع صح، اضغط «سلّم المهمة».", font_r, 14, Color("#8fa3ad"), Vector2(16, 280), Vector2(304, 60))
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.size = Vector2(304, 56)
-
-	var submit := Button.new()
-	submit.text = "سلّم المهمة"
-	if font_b:
-		submit.add_theme_font_override("font", font_b)
-	submit.add_theme_font_size_override("font_size", 22)
-	submit.add_theme_color_override("font_color", Color("#12222c"))
-	submit.add_theme_stylebox_override("normal", _panel_style(Color("#e8c88f"), 14))
-	submit.add_theme_stylebox_override("hover", _panel_style(Color("#f0d7a6"), 14))
-	submit.add_theme_stylebox_override("pressed", _panel_style(Color("#d0b078"), 14))
-	submit.position = Vector2(16, 356)
-	submit.size = Vector2(304, 56)
-	submit.pressed.connect(_submit)
-	dcard.add_child(submit)
-
-	var close := Button.new()
-	close.text = "رجوع للشغل"
-	if font_b:
-		close.add_theme_font_override("font", font_b)
-	close.add_theme_font_size_override("font_size", 18)
-	close.add_theme_color_override("font_color", Color("#f6f0e4"))
-	close.add_theme_stylebox_override("normal", _panel_style(Color(1, 1, 1, 0.12), 14))
-	close.add_theme_stylebox_override("hover", _panel_style(Color(1, 1, 1, 0.2), 14))
-	close.add_theme_stylebox_override("pressed", _panel_style(Color(1, 1, 1, 0.08), 14))
-	close.position = Vector2(16, 418)
-	close.size = Vector2(304, 44)
-	close.pressed.connect(_close_work)
-	dcard.add_child(close)
-
-	# بوب أب التسليم (بيبان لما التسليم ينجح)
-	work_popup = Control.new()
-	work_popup.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	work_popup.mouse_filter = Control.MOUSE_FILTER_STOP
-	work_popup.visible = false
-	root.add_child(work_popup)
-	var pcard := Panel.new()
-	pcard.add_theme_stylebox_override("panel", _panel_style(Color("#0f3d22"), 20, Color("#3ddc84")))
-	pcard.anchor_left = 0.5
-	pcard.anchor_right = 0.5
-	pcard.anchor_top = 1.0
-	pcard.anchor_bottom = 1.0
-	pcard.offset_left = -260
-	pcard.offset_right = 260
-	pcard.offset_top = -232
-	pcard.offset_bottom = -40
-	work_popup.add_child(pcard)
-	_label(pcard, "✓", font_b, 56, Color("#3ddc84"), Vector2(0, 6), Vector2(520, 70), true, HORIZONTAL_ALIGNMENT_CENTER)
-	_label(pcard, "تم تسليم المهمة بنجاح!", font_b, 24, Color("#eafff2"), Vector2(0, 76), Vector2(520, 34), true, HORIZONTAL_ALIGNMENT_CENTER)
-	work_reward_label = _label(pcard, "", font_r, 18, Color("#bfe6bd"), Vector2(0, 112), Vector2(520, 30), true, HORIZONTAL_ALIGNMENT_CENTER)
-	var cont := Button.new()
-	cont.text = "متابعة  ›"
-	if font_b:
-		cont.add_theme_font_override("font", font_b)
-	cont.add_theme_font_size_override("font_size", 22)
-	cont.add_theme_color_override("font_color", Color("#0f3d22"))
-	cont.add_theme_stylebox_override("normal", _panel_style(Color("#3ddc84"), 14))
-	cont.add_theme_stylebox_override("hover", _panel_style(Color("#63e79c"), 14))
-	cont.add_theme_stylebox_override("pressed", _panel_style(Color("#2bb96b"), 14))
-	cont.position = Vector2(60, 150)
-	cont.size = Vector2(400, 44)
-	cont.pressed.connect(_next_task)
-	pcard.add_child(cont)
+	lesson_scr = LessonScreen.new()
+	work_layer.add_child(lesson_scr)
+	lesson_scr.build(Lessons.lesson1(), Lessons.course(), lesson_done, font_r, font_b, font_m)
+	lesson_scr.closed.connect(_close_work)
+	lesson_scr.submitted.connect(_on_lesson_submitted)
+	editor = lesson_scr.editor
+	_hud_hide_for_lesson()
 	_work_refresh()
+
+func _on_lesson_submitted(ok: bool, reward: int, gain: int) -> void:
+	if not ok:
+		return
+	lesson_done[1] = true
+	stats["money"] = int(stats["money"]) + reward
+	xp += gain
+	_save()
+	_show_toast("الدرس اتحفظ في الـCV — +" + ar_money(reward) + " جنيه و +" + ar_num(str(gain)) + " خبرة.", 4.0)
 
 # لف النص بعرض البكسل الحقيقي للخط — سطور طبيعية من غير كسر جملة في نصها
 func _wrap_by_width(txt: String, max_px: float, f: Font, size: int) -> Array:
@@ -9624,89 +9469,16 @@ func _wrap_by_width(txt: String, max_px: float, f: Font, size: int) -> Array:
 	return out
 
 func _work_refresh() -> void:
-	if work_checks.is_empty():
-		return
-	var ok_run := bool(run_ok)
-	var matches := false
-	if ok_run and editor != null:
-		var runner = PyRunner.new()
-		var res: Dictionary = runner.run(editor.text)
-		var got: Array = []
-		for l in res["output"]:
-			got.append(String(l).strip_edges())
-		var want: Array = current_task["expected"]
-		matches = bool(res["ok"]) and got.size() == want.size()
-		if matches:
-			for i in want.size():
-				if got[i] != String(want[i]):
-					matches = false
-	work_steps = [true, ok_run, matches]
-	for i in work_checks.size():
-		var done: bool = bool(work_steps[i])
-		var nm: String = ["اقرأ المهمة", "صلّح الكود", "شغّل بدون أخطاء"][i]
-		work_checks[i].text = ("✓  " if done else "○  ") + nm
-		work_checks[i].add_theme_color_override("font_color", Color("#3ddc84") if done else Color("#dbe4f2"))
-	if work_time_label != null:
-		var left := int(24.0 * 60.0 - clock_min)
-		if left < 0:
-			left = 0
-		work_time_label.text = ar_num("%02d:%02d" % [left / 60, left % 60])
+	if lesson_scr != null:
+		lesson_scr.refresh()
 
 func _run_code() -> void:
-	var runner = PyRunner.new()
-	var res: Dictionary = runner.run(editor.text)
-	var lines: Array = res["output"]
-	if res["ok"]:
-		run_ok = true
-		if lines.is_empty():
-			out_label.text = "الكود اشتغل، بس مفيش طباعة."
-		else:
-			out_label.text = "المخرجات:\n" + "\n".join(lines)
-		out_label.add_theme_color_override("font_color", Color("#bfe6bd"))
-		_work_refresh()
-	else:
-		run_ok = false
-		out_label.text = "خطأ في السطر " + ar_num(str(int(res["line"]))) + ":\n" + String(res["error"])
-		out_label.add_theme_color_override("font_color", Color("#f08a86"))
-	_work_refresh()
+	if lesson_scr != null:
+		lesson_scr.do_run()
 
 func _submit() -> void:
-	if not run_ok:
-		_show_toast("شغّل الكود الأول، وبعد ما يشتغل من غير أخطاء سلّم.", 3.5)
-		return
-	var runner = PyRunner.new()
-	var res: Dictionary = runner.run(editor.text)
-	var got: Array = []
-	for l in res["output"]:
-		got.append(String(l).strip_edges())
-	var want: Array = current_task["expected"]
-	var passed: bool = bool(res["ok"]) and got.size() == want.size()
-	if passed:
-		for i in want.size():
-			if got[i] != String(want[i]):
-				passed = false
-	if passed:
-		stats["money"] = int(stats["money"]) + int(current_task["reward"])
-		if salary_day != day:
-			salary_day = day
-			var wage := 473 if _flag("raise") else 450
-			stats["money"] = int(stats["money"]) + wage
-			_show_toast("يومية النهاردة +" + ar_money(wage) + " جنيه. المهمة +" + ar_money(int(current_task["reward"])) + " جنيه.", 4.5)
-		xp += int(current_task["xp"])
-		stats["perf_points"] = int(stats.get("perf_points", 0)) + 1
-		task_index = min(task_index + 1, Tasks.count() - 1)
-		_save()
-		if work_popup != null:
-			if work_reward_label != null:
-				work_reward_label.text = "+" + ar_money(int(current_task["reward"])) + " ج.م    ⭐ +" + ar_num(str(int(current_task["xp"]))) + " خبرة"
-			work_popup.visible = true
-		else:
-			_close_work()
-	else:
-		var want_txt := " ، ".join(want)
-		var got_txt := " ، ".join(got) if got.size() > 0 else "مفيش طباعة"
-		out_label.text = "الاختبار مش ناجح.\nالمطلوب: " + want_txt + "\nاللي طلع: " + got_txt
-		out_label.add_theme_color_override("font_color", Color("#e8ac5c"))
+	if lesson_scr != null:
+		lesson_scr.do_submit()
 
 func _save() -> void:
 	SaveSystem.save_state({
@@ -9797,6 +9569,9 @@ func _close_work() -> void:
 	if work_layer:
 		work_layer.queue_free()
 		work_layer = null
+	lesson_scr = null
+	editor = null
+	_hud_show_after_lesson()
 	controls_locked = false
 
 # ============ autopilot للتصوير ============
