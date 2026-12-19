@@ -298,18 +298,23 @@ func _safe_insets() -> Vector4:
 func _apply_safe_area() -> void:
 	if hud_root == null:
 		return
+	var vp := get_viewport().get_visible_rect().size
 	var i := _safe_insets()
-	if i == Vector4.ZERO:
-		hud_root.offset_left = 0.0
-		hud_root.offset_top = 0.0
-		hud_root.offset_right = 0.0
-		hud_root.offset_bottom = 0.0
-		return
-	hud_root.offset_left = i.x
-	hud_root.offset_top = i.y
-	hud_root.offset_right = -i.z
-	hud_root.offset_bottom = -i.w
-	_log("SAFE INSET l=%.1f t=%.1f r=%.1f b=%.1f" % [i.x, i.y, i.z, i.w])
+	# هامش أدنى ثابت: ٢٫٥٪ من عرض الشاشة (مش أقل من ٢٤ وحدة) + الـsafe inset
+	var min_pad: float = maxf(24.0, 0.025 * vp.x)
+	var extra: float = maxf(0.0, min_pad - 24.0)
+	# SAFE_R/SAFE_L للتجربة: محاكاة inset من الجهاز بالبكسل الحقيقي
+	var win := DisplayServer.window_get_size()
+	var sc: float = vp.x / float(win.x) if win.x > 0 else 1.0
+	var fake_r: float = float(OS.get_environment("SAFE_R")) * sc
+	var fake_l: float = float(OS.get_environment("SAFE_L")) * sc
+	var fake_b: float = float(OS.get_environment("SAFE_B")) * sc
+	hud_root.offset_left = i.x + extra + fake_l
+	hud_root.offset_top = i.y + extra
+	hud_root.offset_right = -(i.z + extra + fake_r)
+	hud_root.offset_bottom = -(i.w + extra + fake_b)
+	_log("SAFE pad=%.1f inset(l=%.1f t=%.1f r=%.1f b=%.1f) fake(l=%.1f r=%.1f b=%.1f) vp=%.0fx%.0f" % [
+		extra, i.x, i.y, i.z, i.w, fake_l, fake_r, fake_b, vp.x, vp.y])
 
 func _on_viewport_resized() -> void:
 	var vp := get_viewport().get_visible_rect().size
@@ -1128,6 +1133,7 @@ var cv_lang := 0
 var cv_bio := 0
 var cv_quality_lbl: Label
 var cv_stage: Control
+var cv_fields := {}
 
 func _cv_quality() -> int:
 	var q := 25
@@ -1253,6 +1259,55 @@ func _show_cv_screen() -> void:
 	go2.pressed.connect(_show_companies)
 	cv_stage.add_child(go2)
 
+	# ===== بيانات السيرة اللي اللاعب بيكتبها بنفسه (اسم/تعليم/خبرات/مهارات) =====
+	var ep := Panel.new()
+	ep.add_theme_stylebox_override("panel", _panel_style(Color("#1b2a4a"), 18, Color(1, 1, 1, 0.16)))
+	ep.position = Vector2(824, 380)
+	ep.size = Vector2(416, 312)
+	ep.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	cv_stage.add_child(ep)
+	_label(ep, "بياناتك في السيرة", font_b, 18, Color("#ffc940"), Vector2(12, 8), Vector2(392, 24), true, HORIZONTAL_ALIGNMENT_CENTER)
+	cv_fields.clear()
+	var fy := 40.0
+	for f in [["cv_name", "الاسم"], ["cv_edu", "التعليم"], ["cv_exp", "الخبرات"], ["cv_skills_txt", "المهارات"]]:
+		var le := LineEdit.new()
+		le.text = String(stats.get(String(f[0]), ""))
+		le.placeholder_text = String(f[1])
+		le.add_theme_font_override("font", font_r)
+		le.add_theme_font_size_override("font_size", 16)
+		le.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		le.position = Vector2(12, fy)
+		le.size = Vector2(392, 34)
+		ep.add_child(le)
+		cv_fields[String(f[0])] = le
+		fy += 44.0
+	var sv := Button.new()
+	sv.text = "احفظ بياناتك"
+	sv.add_theme_font_override("font", font_b)
+	sv.add_theme_font_size_override("font_size", 19)
+	sv.add_theme_color_override("font_color", Color("#12203a"))
+	sv.add_theme_stylebox_override("normal", _panel_style(Color("#4fc47a"), 12))
+	sv.add_theme_stylebox_override("hover", _panel_style(Color("#63d98c"), 12))
+	sv.add_theme_stylebox_override("pressed", _panel_style(Color("#3fae68"), 12))
+	sv.position = Vector2(12, fy + 2)
+	sv.size = Vector2(392, 40)
+	sv.pressed.connect(_save_cv_fields)
+	ep.add_child(sv)
+
+# حفظ بيانات السيرة اللي اللاعب كتبها — بتتحفظ في ملف الحفظ وبتظهر بعدين في اللعبة
+func _save_cv_fields() -> void:
+	var n := 0
+	for k in cv_fields:
+		var le: LineEdit = cv_fields[k]
+		stats[k] = le.text.strip_edges()
+		if String(stats[k]) != "":
+			n += 1
+	_save()
+	if cv_quality_lbl != null:
+		cv_quality_lbl.text = ar_num(str(_cv_quality()))
+	_show_toast("بياناتك اتحفظت (" + ar_num(str(n)) + " من ٤).", 3.0)
+	_log("CV saved fields=%d" % n)
+
 func _toggle_skill(sk: String, b: Button) -> void:
 	if cv_skills.has(sk):
 		cv_skills.erase(sk)
@@ -1326,9 +1381,74 @@ func _show_companies() -> void:
 		b4.position = Vector2(1000, 16)
 		b4.size = Vector2(140, 44)
 		var cid := String(comp["id"])
-		b4.pressed.connect(func(): _apply_company(cid))
+		b4.pressed.connect(func(): _ask_confirm("تقديم على وظيفة", "هل أنت متأكد إنك عايز تقدم على " + String(comp["name"]) + "؟", func(): _apply_company(cid)))
 		row.add_child(b4)
 		y2 += 86.0
+
+# تأكيد قبل أي قرار مهم: نعم/لا — مفيش تثبيت غير بعد «نعم»
+func _ask_confirm(title: String, body: String, on_yes: Callable) -> void:
+	_ensure_start_root()
+	var res := Control.new()
+	res.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	res.name = "ConfirmLayer"
+	start_root.add_child(res)
+	var dim := ColorRect.new()
+	dim.color = Color(0.04, 0.07, 0.11, 0.72)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	res.add_child(dim)
+	var card := Panel.new()
+	card.add_theme_stylebox_override("panel", _panel_style(Color("#16233a"), 18, Color("#ffc940")))
+	card.anchor_left = 0.5
+	card.anchor_right = 0.5
+	card.anchor_top = 0.5
+	card.anchor_bottom = 0.5
+	card.offset_left = -300
+	card.offset_right = 300
+	card.offset_top = -120
+	card.offset_bottom = 120
+	card.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	res.add_child(card)
+	_label(card, title, font_b, 24, Color("#ffc940"), Vector2(16, 18), Vector2(568, 32), true, HORIZONTAL_ALIGNMENT_CENTER)
+	_label(card, body, font_r, 18, Color("#e8eef8"), Vector2(16, 60), Vector2(568, 60), true, HORIZONTAL_ALIGNMENT_CENTER)
+	var yes := Button.new()
+	yes.text = "نعم"
+	yes.add_theme_font_override("font", font_b)
+	yes.add_theme_font_size_override("font_size", 22)
+	yes.add_theme_color_override("font_color", Color("#0f2a1a"))
+	yes.add_theme_stylebox_override("normal", _panel_style(Color("#4fc47a"), 12))
+	yes.add_theme_stylebox_override("hover", _panel_style(Color("#63d98c"), 12))
+	yes.add_theme_stylebox_override("pressed", _panel_style(Color("#3fae68"), 12))
+	yes.anchor_left = 0.5
+	yes.anchor_right = 0.5
+	yes.anchor_top = 1.0
+	yes.anchor_bottom = 1.0
+	yes.offset_left = -220
+	yes.offset_right = -30
+	yes.offset_top = -78
+	yes.offset_bottom = -24
+	yes.pressed.connect(func():
+		res.queue_free()
+		on_yes.call())
+	card.add_child(yes)
+	var no := Button.new()
+	no.text = "لا"
+	no.add_theme_font_override("font", font_b)
+	no.add_theme_font_size_override("font_size", 22)
+	no.add_theme_color_override("font_color", Color("#f2e6e6"))
+	no.add_theme_stylebox_override("normal", _panel_style(Color("#5a2b2b"), 12))
+	no.add_theme_stylebox_override("hover", _panel_style(Color("#733636"), 12))
+	no.add_theme_stylebox_override("pressed", _panel_style(Color("#482222"), 12))
+	no.anchor_left = 0.5
+	no.anchor_right = 0.5
+	no.anchor_top = 1.0
+	no.anchor_bottom = 1.0
+	no.offset_left = 30
+	no.offset_right = 220
+	no.offset_top = -78
+	no.offset_bottom = -24
+	no.pressed.connect(func(): res.queue_free())
+	card.add_child(no)
+	_log("CONFIRM asked: " + title)
 
 func _apply_company(cid: String) -> void:
 	var comp: Dictionary = {}
@@ -1489,6 +1609,9 @@ func _ensure_start_root() -> void:
 	lay.add_child(start_root)
 
 func _start_interview() -> void:
+	var cvn: String = String(stats.get("cv_name", "")).strip_edges()
+	if cvn != "":
+		_log("INTERVIEW cv_name=" + cvn)
 	_ensure_start_root()
 	if companies_stage != null:
 		companies_stage.queue_free()
@@ -2454,10 +2577,11 @@ func _build_home() -> void:
 		boxm(world, Vector3(W - 0.72, 0.70, dz), Vector3(0.02, 0.60, 0.66), _mat(Color("#7a5c3c")), false)
 
 	# ===== الباب: تحت يمين، بيفتح لجوه =====
-	var door_ang := 0.9
+	var door_ang := HOME_DOOR_OPEN
 	var door_w := 1.08
 	var hinge := Vector3(1.42, 1.05, D - 0.05)
-	box(world, hinge + Vector3(door_w * 0.5 * cos(door_ang), 0, -door_w * 0.5 * sin(door_ang)), Vector3(door_w, 2.1, 0.07), Color("#a9743f"), false, false, Vector3(0, door_ang, 0))
+	home_door_mi = box(world, hinge + Vector3(door_w * 0.5 * cos(door_ang), 0, -door_w * 0.5 * sin(door_ang)), Vector3(door_w, 2.1, 0.07), Color("#a9743f"), false, false, Vector3(0, door_ang, 0))
+	home_door_mi.set_meta("keep", true)   # الباب بيتحرك — ممنوع يندمج في الميش الثابت
 	box(world, hinge + Vector3(door_w * 0.88 * cos(door_ang), 0.05, -door_w * 0.88 * sin(door_ang)), Vector3(0.07, 0.07, 0.07), Color("#d8c48a"), false)
 
 	# Stair landing beyond the open apartment door. The transition stays at the threshold.
@@ -2604,6 +2728,8 @@ func _merge_static(root: Node3D, tag := "") -> int:
 				stack.append(c)
 	for c in cand:
 		if c.mesh == null:
+			continue
+		if c.has_meta("keep"):
 			continue
 		if c.skin != null:
 			continue
@@ -4040,10 +4166,20 @@ func _go_to(loc: String) -> void:
 	_fade(1.0, 0.3)
 	if fade_timer != null:
 		fade_timer.start(3.0)
-	await get_tree().create_timer(0.36).timeout
+	# الباب بيتقفل وراك وانت خارج من الشقة (مش بيفضل مفتوح)
+	var leaving_home: bool = location == "home" and loc != "home" and home_door_mi != null and is_instance_valid(home_door_mi)
+	if leaving_home:
+		_door_tw = create_tween()
+		_door_tw.tween_property(home_door_mi, "rotation:y", 0.0, 0.30)
+		_log("DOOR closing behind")
+	await get_tree().create_timer(0.50 if leaving_home else 0.36).timeout
 	await get_tree().process_frame
 	await get_tree().process_frame
 	_wd("go:" + loc + ":free")
+	if _door_tw != null and _door_tw.is_valid():
+		_door_tw.kill()
+	_door_tw = null
+	home_door_mi = null
 	if world:
 		world.queue_free()
 		world = null
@@ -4099,6 +4235,12 @@ func _go_to(loc: String) -> void:
 		yaw = -1.5
 	player.velocity = Vector3.ZERO
 	player.rotation.y = yaw
+	if loc == "home" and home_door_mi != null and is_instance_valid(home_door_mi):
+		# الداخل: الباب كان مقفول، بيفتح في نص ثانية بعد ما تعدّي
+		home_door_mi.rotation.y = 0.0
+		var otw := create_tween()
+		otw.tween_property(home_door_mi, "rotation:y", HOME_DOOR_OPEN, 0.5)
+		_log("DOOR opening")
 	_spawn_check(loc)
 	ap_yaw_target = yaw
 	ap_pitch_target = pitch
@@ -7240,6 +7382,9 @@ func _build_player() -> void:
 
 const DOOR_IDS := ["door", "home_door", "shop_door", "cafe_door", "garage_door", "mosque_door", "civil_door", "office_exit", "shop_exit", "cafe_exit", "garage_exit", "mosque_exit", "civil_exit", "tech_door"]
 var _door_cool := 0.0
+var home_door_mi: MeshInstance3D = null
+var _door_tw: Tween = null
+const HOME_DOOR_OPEN := 0.9
 
 # الأبواب بتفتح باللمس: أول ما تدخل في الباب بجسمك بيفتح على طول، من غير زرار
 func _auto_doors(delta: float) -> void:
