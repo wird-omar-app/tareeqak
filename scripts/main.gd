@@ -6810,7 +6810,12 @@ func _perf_tick(delta: float) -> void:
 	perf_prim = int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
 	perf_worst_ms = maxf(perf_worst_ms, perf_ms)
 	if fps_label:
-		fps_label.text = "%d fps · %d ms · %d dc" % [Engine.get_frames_per_second(), int(perf_ms), perf_dc]
+		# بنعرض مقاس النافذة والفيوبورت على الشاشة نفسها: أي سكرين شوت من تليفون
+		# بيبقى فيه الأرقام دي، فبنعرف نظبط الإرساء على المقاس الحقيقي بدل التخمين.
+		var wsz := DisplayServer.window_get_size()
+		var vsz := get_viewport().get_visible_rect().size
+		fps_label.text = "%d fps · %d dc · w%dx%d · v%dx%d" % [
+			Engine.get_frames_per_second(), perf_dc, wsz.x, wsz.y, int(vsz.x), int(vsz.y)]
 	if perf_file == null:
 		perf_file = FileAccess.open("user://perf.log", FileAccess.WRITE)
 	if perf_file:
