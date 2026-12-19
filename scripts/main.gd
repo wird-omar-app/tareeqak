@@ -725,6 +725,16 @@ const COMPANY_PLACES := {
 	"oracle_e": {"pos": Vector3(166.7, 1.1, -34.0), "yaw": -1.5707963},
 }
 
+# محطات الأتوبيس — كلها على الرصيف وموصولة مشي
+const BUS_STOPS := [
+	{"id": "bus_home", "name": "محطة البيت", "pos": Vector3(6.0, 1.1, -3.45)},
+	{"id": "bus_start", "name": "محطة حي البداية", "pos": Vector3(80.0, 1.1, -3.45)},
+	{"id": "bus_maadi", "name": "محطة المعادي الجديدة", "pos": Vector3(132.0, 1.1, -9.0)},
+	{"id": "bus_mokattam", "name": "محطة المقطم", "pos": Vector3(160.0, 1.1, -9.0)},
+]
+const BUS_FARE_STOP := 8
+const BUS_MINUTES_STOP := 8.0
+
 var COMPANY_SITES := {}
 
 func _fill_company_sites() -> void:
@@ -2129,6 +2139,26 @@ func _street_props() -> void:
 	mi.material_override = _detail_mat()
 	world.add_child(mi)
 
+func _build_bus_stops() -> void:
+	for bs in BUS_STOPS:
+		var bp: Vector3 = bs["pos"]
+		var bz: float = bp.z - 0.6
+		box(world, Vector3(bp.x, 1.35, bz), Vector3(0.09, 2.7, 0.09), Color("#5d6a72"))
+		box(world, Vector3(bp.x, 2.62, bz + 0.12), Vector3(0.9, 0.42, 0.06), Color("#1b2a4a"))
+		box(world, Vector3(bp.x, 2.62, bz + 0.16), Vector3(0.96, 0.48, 0.03), Color("#ffc940"), false)
+		var bl := Label3D.new()
+		bl.text = "أتوبيس"
+		bl.font = font_b
+		bl.font_size = 64
+		bl.pixel_size = 0.0042
+		bl.width = 0
+		bl.modulate = Color("#ffc940")
+		bl.position = Vector3(bp.x, 2.62, bz + 0.20)
+		world.add_child(bl)
+		box(world, Vector3(bp.x + 1.0, 0.42, bz), Vector3(1.6, 0.08, 0.42), Color("#8a6a4a"))
+		box(world, Vector3(bp.x + 0.35, 0.22, bz), Vector3(0.08, 0.44, 0.36), Color("#5d6a72"), false)
+		box(world, Vector3(bp.x + 1.65, 0.22, bz), Vector3(0.08, 0.44, 0.36), Color("#5d6a72"), false)
+
 func _build_company_buildings() -> void:
 	var plaster := _street_surface(preload("res://assets/street/plaster.png"), 0.50, 0.9)
 	var glass := _texmat(preload("res://assets/street/glass.png"), Color.WHITE, 1.0, 0.09, 0.35)
@@ -2473,6 +2503,7 @@ func _build_street() -> void:
 	_street_entry(Vector3(-4.2, 0, -4.39), 1.22, 2.30, Color("#714e37"), false)
 	_street_props()
 	_build_company_buildings()
+	_build_bus_stops()
 	_street_entry(Vector3(3.50, 0, -4.34), 1.65, 2.40, Color("#405b65"), true)
 	box(world, Vector3(3.50, 2.96, -4.33), Vector3(1.72, 0.34, 0.10), Color("#344649"), false)
 	var door_mark := Label3D.new()
@@ -3911,6 +3942,58 @@ func _build_bus_stop() -> void:
 	sign.rotation.y = PI * 0.5
 	world.add_child(sign)
 
+# محطة أتوبيس: تختار الوجهة، تدفع الأجرة، والوقت بيعدي وانت مستني
+var _bus_from := 0
+
+func _open_bus_stop(i: int) -> void:
+	if mug_panel == null or mug_open:
+		return
+	_fit_card(3)
+	_bus_from = i
+	_panel_mode = "bus_stop"
+	mug_open = true
+	controls_locked = true
+	move_input = Vector2.ZERO
+	mug_panel.visible = true
+	mug_title.text = String(BUS_STOPS[i]["name"]) + "\nالأجرة " + ar_num(str(BUS_FARE_STOP)) + " ج.م و" + ar_num(str(int(BUS_MINUTES_STOP))) + " دقايق استنى. تروح فين؟"
+	var slot := 0
+	for j in BUS_STOPS.size():
+		if j == i:
+			continue
+		mug_buttons[slot].visible = true
+		mug_buttons[slot].disabled = false
+		mug_buttons[slot].text = "→ " + String(BUS_STOPS[j]["name"])
+		slot += 1
+	mug_buttons[slot].text = "بطل"
+	mug_buttons[slot].disabled = false
+	mug_buttons[slot].visible = true
+
+func _bus_stop_choice(id: String) -> void:
+	if id != "pay" and id != "fight" and id != "run":
+		_bus_close()
+		return
+	var order: Array = []
+	for j in BUS_STOPS.size():
+		if j != _bus_from:
+			order.append(j)
+	var slot := 0 if id == "pay" else (1 if id == "fight" else 2)
+	if slot >= order.size():
+		_bus_close()
+		return
+	var dest: int = int(order[slot])
+	if int(stats["money"]) < BUS_FARE_STOP:
+		_bus_close()
+		_show_toast("معاكش " + ar_num(str(BUS_FARE_STOP)) + " جنيه أجرة.", 3.0)
+		return
+	stats["money"] = int(stats["money"]) - BUS_FARE_STOP
+	clock_min += BUS_MINUTES_STOP
+	var p: Vector3 = BUS_STOPS[dest]["pos"]
+	_bus_close()
+	player.global_position = Vector3(p.x, 0.86, p.z)
+	player.velocity = Vector3.ZERO
+	_show_toast("ركبت الأتوبيس ونزلت " + String(BUS_STOPS[dest]["name"]) + ". " + ar_num(str(BUS_FARE_STOP)) + " جنيه و" + ar_num(str(int(BUS_MINUTES_STOP))) + " دقيقة.", 4.0)
+	_save()
+
 func _bus_wait() -> void:
 	if bus_waiting or controls_locked:
 		return
@@ -4820,6 +4903,8 @@ func _panel_choice(id: String) -> void:
 		_dealer_sell_choice(id)
 	elif _panel_mode == "doc":
 		_doc_choice(id)
+	elif _panel_mode == "bus_stop":
+		_bus_stop_choice(id)
 	elif _panel_mode == "story":
 		_story_choice(id)
 	else:
@@ -6597,6 +6682,8 @@ func _setup_targets() -> void:
 			{"id": "market", "label": "سوق الخضار", "pos": Vector3(47.4, 1.1, -4.2)},
 			{"id": "civil_door", "label": "السجل المدني", "pos": Vector3(54.0, 1.1, -3.9)},
 		]
+		for bs in BUS_STOPS:
+			targets.append({"id": String(bs["id"]), "label": "محطة أتوبيس", "pos": bs["pos"]})
 		if bool(stats.get("has_car", false)):
 			targets.append({"id": "car", "label": "اركب العربية", "pos": Vector3(6.50, 1.0, 1.35)})
 		if _is_night() and int(stats.get("night_day", 0)) != day:
@@ -6803,6 +6890,14 @@ func _interact() -> void:
 			_go_to("street")
 		"bus_stop":
 			_bus_wait()
+		"bus_home":
+			_open_bus_stop(0)
+		"bus_start":
+			_open_bus_stop(1)
+		"bus_maadi":
+			_open_bus_stop(2)
+		"bus_mokattam":
+			_open_bus_stop(3)
 		"deal":
 			stats["night_day"] = day
 			_night_story()
