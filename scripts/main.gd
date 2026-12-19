@@ -80,6 +80,15 @@ var gfx_buttons := {}
 var btn_gfx: Button
 var targets := []
 var near_target: Dictionary = {}
+var fps_panel: PanelContainer
+var fps_label: Label
+var perf_file: FileAccess
+var perf_acc := 0.0
+var perf_frames := 0
+var perf_ms := 0.0
+var perf_dc := 0
+var perf_prim := 0
+var perf_worst_ms := 0.0
 
 var map_view := false
 var map_cam: Camera3D = null
@@ -6587,7 +6596,33 @@ func _physics_process(delta: float) -> void:
 	_auto_doors(delta)
 	_update_hud()
 
+func _fps_tapped(e: InputEvent) -> void:
+	if e is InputEventMouseButton and e.pressed:
+		fps_panel.visible = not fps_panel.visible
+
+# لوج أداء: سطر كل ثانية في user://perf.log — عشان لو اللعبة بتهته على التليفون يبقى عندنا أرقام
+func _perf_tick(delta: float) -> void:
+	perf_acc += delta
+	perf_frames += 1
+	if perf_acc < 1.0:
+		return
+	perf_ms = perf_acc / float(max(1, perf_frames)) * 1000.0
+	perf_dc = int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+	perf_prim = int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+	perf_worst_ms = maxf(perf_worst_ms, perf_ms)
+	if fps_label:
+		fps_label.text = "%d fps · %d ms · %d dc" % [Engine.get_frames_per_second(), int(perf_ms), perf_dc]
+	if perf_file == null:
+		perf_file = FileAccess.open("user://perf.log", FileAccess.WRITE)
+	if perf_file:
+		perf_file.store_line("%s fps=%d avg_ms=%.1f draws=%d prims=%d loc=%s" % [
+			Time.get_time_string_from_system(), Engine.get_frames_per_second(), perf_ms, perf_dc, perf_prim, location])
+		perf_file.flush()
+	perf_acc = 0.0
+	perf_frames = 0
+
 func _process(delta: float) -> void:
+	_perf_tick(delta)
 	_npc_idle(delta)
 	_bus_tick(delta)
 	if autopilot:
@@ -7072,6 +7107,29 @@ func _build_hud() -> void:
 
 	# إرشاد التفاعل
 	lbl_prompt = _label(root, "", font_m, 20, Color("#f6f0e4"), Vector2(0, 0), Vector2(600, 34), true, HORIZONTAL_ALIGNMENT_CENTER)
+
+	# ===== عدّاد FPS + لوج أداء (طلب أومر ١٩ ديسمبر) — دوس عليه يختفي/يظهر =====
+	fps_panel = PanelContainer.new()
+	fps_panel.position = Vector2(792, 4)
+	fps_panel.custom_minimum_size = Vector2(168, 28)
+	fps_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	var psb := StyleBoxFlat.new()
+	psb.bg_color = Color(0.05, 0.09, 0.15, 0.80)
+	psb.set_corner_radius_all(9)
+	psb.set_content_margin_all(4)
+	psb.border_color = Color(1, 0.79, 0.25, 0.35)
+	psb.set_border_width_all(1)
+	fps_panel.add_theme_stylebox_override("panel", psb)
+	root.add_child(fps_panel)
+	fps_label = Label.new()
+	fps_label.text = "-- fps"
+	fps_label.add_theme_font_override("font", font_m)
+	fps_label.add_theme_font_size_override("font_size", 12)
+	fps_label.add_theme_color_override("font_color", Color("#9fe8ff"))
+	fps_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	fps_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fps_panel.add_child(fps_label)
+	fps_panel.gui_input.connect(_fps_tapped)
 	lbl_prompt.anchor_left = 0.5
 	lbl_prompt.anchor_right = 0.5
 	lbl_prompt.anchor_top = 1.0
