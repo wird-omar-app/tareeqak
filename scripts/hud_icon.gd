@@ -52,3 +52,51 @@ func _draw() -> void:
 			draw_circle(c, s * 0.44, tint)
 			draw_circle(c, s * 0.29, tint.darkened(0.28))
 			draw_circle(c, s * 0.13, tint)
+		"task":
+			draw_rect(Rect2(c + Vector2(-s * 0.30, -s * 0.36), Vector2(s * 0.60, s * 0.78)), tint, false, maxf(1.5, s * 0.07))
+			draw_rect(Rect2(c + Vector2(-s * 0.14, -s * 0.45), Vector2(s * 0.28, s * 0.15)), tint)
+			for k in 3:
+				draw_line(c + Vector2(-s * 0.17, -s * 0.10 + k * s * 0.18), c + Vector2(s * 0.17, -s * 0.10 + k * s * 0.18), tint, maxf(1.2, s * 0.055))
+		"code":
+			draw_polyline(PackedVector2Array([c + Vector2(-s * 0.14, -s * 0.26), c + Vector2(-s * 0.38, 0), c + Vector2(-s * 0.14, s * 0.26)]), tint, maxf(1.6, s * 0.075))
+			draw_polyline(PackedVector2Array([c + Vector2(s * 0.14, -s * 0.26), c + Vector2(s * 0.38, 0), c + Vector2(s * 0.14, s * 0.26)]), tint, maxf(1.6, s * 0.075))
+			draw_line(c + Vector2(s * 0.06, -s * 0.34), c + Vector2(-s * 0.06, s * 0.34), tint, maxf(1.4, s * 0.06))
+		"run":
+			draw_circle(c, s * 0.44, tint)
+			draw_colored_polygon(PackedVector2Array([
+				c + Vector2(-s * 0.13, -s * 0.24),
+				c + Vector2(s * 0.26, 0),
+				c + Vector2(-s * 0.13, s * 0.24)]), dark)
+		"clock":
+			draw_arc(c, s * 0.38, 0.0, TAU, 36, tint, maxf(1.6, s * 0.08))
+			draw_line(c, c + Vector2(0, -s * 0.24), tint, maxf(1.6, s * 0.08))
+			draw_line(c, c + Vector2(s * 0.20, s * 0.05), tint, maxf(1.6, s * 0.08))
+		"check":
+			draw_arc(c, s * 0.40, 0.0, TAU, 36, tint, maxf(1.8, s * 0.09))
+			draw_polyline(PackedVector2Array([c + Vector2(-s * 0.20, s * 0.02), c + Vector2(-s * 0.04, s * 0.18), c + Vector2(s * 0.22, -s * 0.18)]), tint, maxf(1.8, s * 0.09))
+		"calendar":
+			draw_rect(Rect2(c + Vector2(-s * 0.34, -s * 0.30), Vector2(s * 0.68, s * 0.66)), tint, false, maxf(1.5, s * 0.07))
+			draw_rect(Rect2(c + Vector2(-s * 0.34, -s * 0.30), Vector2(s * 0.68, s * 0.18)), tint)
+			for k in 3:
+				draw_circle(c + Vector2(-s * 0.18 + k * s * 0.18, s * 0.16), s * 0.045, tint)
+		"bag":
+			draw_rect(Rect2(c + Vector2(-s * 0.34, -s * 0.16), Vector2(s * 0.68, s * 0.52)), tint, false, maxf(1.5, s * 0.07))
+			draw_arc(c + Vector2(0, -s * 0.16), s * 0.18, PI, TAU, 18, tint, maxf(1.5, s * 0.07))
+			draw_line(c + Vector2(-s * 0.10, -s * 0.16), c + Vector2(-s * 0.10, s * 0.36), tint, maxf(1.2, s * 0.05))
+			draw_line(c + Vector2(s * 0.10, -s * 0.16), c + Vector2(s * 0.10, s * 0.36), tint, maxf(1.2, s * 0.05))
+		"laptop":
+			draw_rect(Rect2(c + Vector2(-s * 0.32, -s * 0.32), Vector2(s * 0.64, s * 0.42)), tint, false, maxf(1.5, s * 0.07))
+			draw_line(c + Vector2(-s * 0.44, s * 0.22), c + Vector2(s * 0.44, s * 0.22), tint, maxf(1.8, s * 0.09))
+		"book":
+			draw_rect(Rect2(c + Vector2(-s * 0.34, -s * 0.30), Vector2(s * 0.30, s * 0.62)), tint, false, maxf(1.5, s * 0.07))
+			draw_rect(Rect2(c + Vector2(s * 0.04, -s * 0.30), Vector2(s * 0.30, s * 0.62)), tint, false, maxf(1.5, s * 0.07))
+		"bed":
+			draw_rect(Rect2(c + Vector2(-s * 0.42, -s * 0.02), Vector2(s * 0.84, s * 0.26)), tint)
+			draw_rect(Rect2(c + Vector2(-s * 0.42, -s * 0.26), Vector2(s * 0.26, s * 0.22)), tint)
+			draw_line(c + Vector2(-s * 0.42, s * 0.24), c + Vector2(-s * 0.42, s * 0.42), tint, maxf(1.5, s * 0.07))
+			draw_line(c + Vector2(s * 0.42, s * 0.24), c + Vector2(s * 0.42, s * 0.42), tint, maxf(1.5, s * 0.07))
+		"trophy":
+			draw_rect(Rect2(c + Vector2(-s * 0.20, -s * 0.42), Vector2(s * 0.40, s * 0.34)), tint)
+			draw_arc(c + Vector2(0, -s * 0.20), s * 0.22, 0.0, PI, 16, tint, maxf(1.5, s * 0.07))
+			draw_rect(Rect2(c + Vector2(-s * 0.06, -s * 0.06), Vector2(s * 0.12, s * 0.22)), tint)
+			draw_rect(Rect2(c + Vector2(-s * 0.22, s * 0.16), Vector2(s * 0.44, s * 0.12)), tint)

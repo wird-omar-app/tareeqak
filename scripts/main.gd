@@ -556,12 +556,20 @@ func _build_start() -> void:
 	var band := ColorRect.new()
 	band.color = Color("#1b2a4a")
 	band.anchor_right = 1.0
-	band.offset_bottom = 112
+	band.offset_bottom = 120
 	start_root.add_child(band)
 
-	var t1 := _label(start_root, "Simulator : Programming Life", font_b, 38, Color("#ffc940"), Vector2(0, 10), Vector2(1280, 46), true, HORIZONTAL_ALIGNMENT_CENTER)
-	var t1b := _label(start_root, "حياة مبرمج", font_b, 22, Color("#e8eef8"), Vector2(0, 54), Vector2(1280, 28), true, HORIZONTAL_ALIGNMENT_CENTER)
-	_label(start_root, "اختار تخصصك — ده اللي هيحدد شغلك وشركاتك", font_r, 19, Color("#dbe4f2"), Vector2(0, 64), Vector2(1280, 30), true, HORIZONTAL_ALIGNMENT_CENTER)
+	var logo := TextureRect.new()
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.texture = load("res://assets/ui/app_icon_192.png")
+	logo.position = Vector2(34, 8)
+	logo.size = Vector2(96, 96)
+	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	start_root.add_child(logo)
+	var t1 := _label(start_root, "Simulator : Programming Life", font_b, 36, Color("#ffc940"), Vector2(0, 6), Vector2(1280, 44), true, HORIZONTAL_ALIGNMENT_CENTER)
+	var t1b := _label(start_root, "حياة مبرمج", font_b, 20, Color("#e8eef8"), Vector2(0, 50), Vector2(1280, 26), true, HORIZONTAL_ALIGNMENT_CENTER)
+	_label(start_root, "اختار تخصصك — ده اللي هيحدد شغلك وشركاتك", font_r, 16, Color("#9fb3c8"), Vector2(0, 84), Vector2(1280, 26), true, HORIZONTAL_ALIGNMENT_CENTER)
 
 	spec_grid = Control.new()
 	spec_grid.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -575,11 +583,35 @@ func _build_start() -> void:
 		var col_i := 4 - (i % 5)
 		var row_i := i / 5
 		var card := Button.new()
-		card.add_theme_stylebox_override("normal", _panel_style(Color("#1b2a4a"), 16, Color(1, 1, 1, 0.18)))
-		card.add_theme_stylebox_override("hover", _panel_style(Color("#263c66"), 16, Color("#ffc940")))
-		card.add_theme_stylebox_override("pressed", _panel_style(Color("#31507f"), 16, Color("#ffc940")))
+		var cn := _panel_style(Color("#1d3050"), 18, Color(1, 1, 1, 0.20))
+		cn.shadow_color = Color(0, 0, 0, 0.45)
+		cn.shadow_size = 10
+		cn.shadow_offset = Vector2(0, 4)
+		var chv := _panel_style(Color("#26406b"), 18, Color("#ffc940"))
+		chv.shadow_color = Color(0, 0, 0, 0.5)
+		chv.shadow_size = 14
+		chv.shadow_offset = Vector2(0, 4)
+		var cpr := _panel_style(Color("#1a2b47"), 18, Color("#ffc940"))
+		card.add_theme_stylebox_override("normal", cn)
+		card.add_theme_stylebox_override("hover", chv)
+		card.add_theme_stylebox_override("pressed", cpr)
 		card.position = Vector2(30 + col_i * (cw + 12), 128 + row_i * (ch + 14))
 		card.size = Vector2(cw, ch)
+		var cgrad := TextureRect.new()
+		cgrad.texture = _rounded_grad_tex(int(cw) - 4, int(ch) - 4, 16, Color("#24406b"), Color("#101b2e"))
+		cgrad.position = Vector2(2, 2)
+		cgrad.size = Vector2(cw - 4, ch - 4)
+		cgrad.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		cgrad.stretch_mode = TextureRect.STRETCH_SCALE
+		cgrad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(cgrad)
+		var accent := Panel.new()
+		var acs := _panel_style(Color(String(sp["col"])), 3, Color(0, 0, 0, 0))
+		accent.add_theme_stylebox_override("panel", acs)
+		accent.position = Vector2(14, 0)
+		accent.size = Vector2(cw - 28, 4)
+		accent.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(accent)
 		var sid := String(sp["id"])
 		card.pressed.connect(func(): _pick_spec(sid))
 		spec_grid.add_child(card)
@@ -2293,6 +2325,50 @@ func _build_company_facade(c: Dictionary, pos: Vector3, yaw: float, plaster: Mat
 	var csize := Vector3(bw, h, 4.2) if along_x else Vector3(4.2, h, bw)
 	_asset_collision(node.position + Vector3(0, h * 0.5, 0), csize)
 
+# حدود العالم: اللاعب ما يطلعش براها ولا يقع تحت الأرض بأي طريقة
+const WORLD_MIN := Vector2(-120.0, -70.0)
+const WORLD_MAX := Vector2(178.0, 24.0)
+
+func _build_world_bounds() -> void:
+	var cx: float = (WORLD_MIN.x + WORLD_MAX.x) * 0.5
+	var cz: float = (WORLD_MIN.y + WORLD_MAX.y) * 0.5
+	var sx: float = WORLD_MAX.x - WORLD_MIN.x
+	var sz: float = WORLD_MAX.y - WORLD_MIN.y
+	# أرض صلبة تحت الخريطة كلها (مفيش حتة يقع منها)
+	_asset_collision(Vector3(cx, -1.1, cz), Vector3(sx + 8.0, 1.6, sz + 8.0))
+	# أربع حواجز غير مرئية على الحدود
+	_asset_collision(Vector3(WORLD_MIN.x - 0.4, 5.0, cz), Vector3(0.8, 12.0, sz + 6.0))
+	_asset_collision(Vector3(WORLD_MAX.x + 0.4, 5.0, cz), Vector3(0.8, 12.0, sz + 6.0))
+	_asset_collision(Vector3(cx, 5.0, WORLD_MIN.y - 0.4), Vector3(sx + 6.0, 12.0, 0.8))
+	_asset_collision(Vector3(cx, 5.0, WORLD_MAX.y + 0.4), Vector3(sx + 6.0, 12.0, 0.8))
+
+var _safe_pos := Vector3(0.0, 0.86, 2.0)
+var _safe_timer := 0.0
+var _rescue_cd := 0.0
+
+# حماية تلقائية: لو اللاعب طلع بره الحدود أو وقع تحت الأرض → يرجعه لآخر مكان آمن
+func _world_safety(delta: float) -> void:
+	if player == null:
+		return
+	if _rescue_cd > 0.0:
+		_rescue_cd = maxf(0.0, _rescue_cd - delta)
+	var p := player.global_position
+	var inside: bool = p.x > WORLD_MIN.x + 1.0 and p.x < WORLD_MAX.x - 1.0 and p.z > WORLD_MIN.y + 1.0 and p.z < WORLD_MAX.y - 1.0
+	var bad: bool = p.y < -1.2 or p.y > 60.0 or not inside
+	if bad and _rescue_cd <= 0.0:
+		player.global_position = _safe_pos
+		player.velocity = Vector3.ZERO
+		if driving and vehicle != null and is_instance_valid(vehicle):
+			vehicle.global_position = _safe_pos
+			vehicle.velocity = Vector3.ZERO
+		_rescue_cd = 1.0
+		return
+	if p.y > 0.2 and p.y < 5.0 and inside and player.is_on_floor():
+		_safe_timer += delta
+		if _safe_timer > 0.35:
+			_safe_timer = 0.0
+			_safe_pos = Vector3(p.x, 0.86, p.z)
+
 func _build_street() -> void:
 	world = Node3D.new()
 	world.name = "Street"
@@ -2322,14 +2398,8 @@ func _build_street() -> void:
 	var dust_ground := _street_surface(preload("res://assets/decor/asphalt.png"), 26.0, 0.98)
 	dust_ground.albedo_color = Color(0.74, 0.68, 0.58)
 	boxm(world, Vector3(0, -0.34, 2.0), Vector3(620, 0.2, 620), dust_ground, false)
-	# حواجز غير مرئية على حدود الشارع: تمنع العربية واللاعب إنهم يطلعوا بره الخريطة
-	for wall in [
-		[Vector3(0, 1.5, -11.6), Vector3(246, 3.0, 0.6)],
-		[Vector3(0, 1.5, 15.4), Vector3(246, 3.0, 0.6)],
-		[Vector3(-117.0, 1.5, 2.0), Vector3(0.6, 3.0, 27.0)],
-		[Vector3(117.0, 1.5, 2.0), Vector3(0.6, 3.0, 27.0)],
-	]:
-		_asset_collision(wall[0], wall[1])
+	# حواجز غير مرئية على كل حدود العالم + أرض صلبة تحت كل حاجة
+	_build_world_bounds()
 	boxm(world, Vector3(0, 0.03, -2.3), Vector3(246, 0.06, 4.4), paving, false)
 	boxm(world, Vector3(0, 0.03, 8.6), Vector3(246, 0.06, 3.2), paving, false)
 	box(world, Vector3(0, 0.05, -0.08), Vector3(246, 0.08, 0.18), Color("#b8ae9a"), false)
@@ -6172,6 +6242,7 @@ func _auto_doors(delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	_police_update(delta)
 	_mug_update(delta)
+	_world_safety(delta)
 	if map_view:
 		player.position = Vector3(0.0, 6.4, 0.4)
 	# الوقت
@@ -6321,6 +6392,76 @@ func _panel_style(bg: Color, radius := 16, border := Color(1, 1, 1, 0.08)) -> St
 	sb.border_width_bottom = 1
 	return sb
 
+# كارت احترافي: تدرج رأسي + حدود فاتحة + ظل خارجي + زوايا مدوّرة كبيرة
+func _grad_card(parent: Control, pos: Vector2, sz: Vector2, radius: int, top_c: Color, bot_c: Color, border_c: Color, shadow := 12) -> Panel:
+	var p := Panel.new()
+	var sb := _panel_style(top_c, radius, border_c)
+	sb.border_width_left = 2
+	sb.border_width_top = 2
+	sb.border_width_right = 2
+	sb.border_width_bottom = 2
+	sb.shadow_color = Color(0, 0, 0, 0.45)
+	sb.shadow_size = shadow
+	sb.shadow_offset = Vector2(0, 5)
+	sb.anti_aliasing = true
+	p.add_theme_stylebox_override("panel", sb)
+	p.position = pos
+	p.size = sz
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(p)
+	var g := TextureRect.new()
+	g.texture = _rounded_grad_tex(int(sz.x) - 4, int(sz.y) - 4, maxi(2, radius - 2), top_c, bot_c)
+	g.position = Vector2(2, 2)
+	g.size = Vector2(sz.x - 4, sz.y - 4)
+	g.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	g.stretch_mode = TextureRect.STRETCH_SCALE
+	g.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(g)
+	return p
+
+# تدرج رأسي جوه زوايا مدوّرة (عشان التيكستشر ميلف مش بيتقص)
+func _rounded_grad_tex(w: int, h: int, radius: int, top_c: Color, bot_c: Color) -> ImageTexture:
+	w = maxi(w, 4)
+	h = maxi(h, 4)
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var r := float(mini(radius, mini(w, h) / 2))
+	for y in h:
+		var t := float(y) / float(h - 1)
+		var row_c := top_c.lerp(bot_c, t)
+		for x in w:
+			var dx := 0.0
+			var dy := 0.0
+			if float(x) < r:
+				dx = r - float(x) - 0.5
+			elif float(x) > float(w - 1) - r:
+				dx = float(x) - (float(w - 1) - r) - 0.5
+			if float(y) < r:
+				dy = r - float(y) - 0.5
+			elif float(y) > float(h - 1) - r:
+				dy = float(y) - (float(h - 1) - r) - 0.5
+			var a := 1.0
+			if dx > 0.0 and dy > 0.0 and dx * dx + dy * dy > r * r:
+				a = 0.0
+			img.set_pixel(x, y, Color(row_c.r, row_c.g, row_c.b, a))
+	return ImageTexture.create_from_image(img)
+
+# شريحة أيقونة ملوّنة (زي أيقونات صفوف المهمة)
+func _icon_chip(parent: Control, pos: Vector2, sz: float, kind: String, tint: Color, bg: Color) -> Control:
+	var chip := Panel.new()
+	chip.add_theme_stylebox_override("panel", _panel_style(bg, int(sz * 0.32), Color(tint.r, tint.g, tint.b, 0.55)))
+	chip.position = pos
+	chip.size = Vector2(sz, sz)
+	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(chip)
+	var ic := Control.new()
+	ic.set_script(load("res://scripts/hud_icon.gd"))
+	ic.position = Vector2(sz * 0.20, sz * 0.20)
+	ic.size = Vector2(sz * 0.60, sz * 0.60)
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chip.add_child(ic)
+	ic.setup(kind, tint)
+	return chip
+
 func _label(parent: Control, txt: String, f: Font, size: int, col: Color, pos: Vector2, sz: Vector2, rtl := true, align := HORIZONTAL_ALIGNMENT_RIGHT) -> Label:
 	var l := Label.new()
 	l.text = txt
@@ -6359,18 +6500,28 @@ func _build_hud() -> void:
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(card)
 
-	var av := Panel.new()
-	var avs := _panel_style(Color("#e8e0d2"), 24, Color("#6fb3ad"))
-	avs.border_width_top = 2
-	avs.border_width_bottom = 2
-	avs.border_width_left = 2
-	avs.border_width_right = 2
-	av.add_theme_stylebox_override("panel", avs)
-	av.position = Vector2(238, 14)
-	av.size = Vector2(48, 48)
+	# بورتريه اللاعب — دايرة بحواف نيون
+	var ring := Panel.new()
+	var rgs := _panel_style(Color(0, 0, 0, 0), 30, Color("#49d6ff"))
+	rgs.border_width_left = 2
+	rgs.border_width_top = 2
+	rgs.border_width_right = 2
+	rgs.border_width_bottom = 2
+	rgs.shadow_color = Color(0.29, 0.84, 1.0, 0.40)
+	rgs.shadow_size = 8
+	ring.add_theme_stylebox_override("panel", rgs)
+	ring.position = Vector2(230, 8)
+	ring.size = Vector2(62, 62)
+	ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(ring)
+	var av := TextureRect.new()
+	av.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	av.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	av.texture = load("res://assets/ui/player_portrait.png")
+	av.position = Vector2(4, 4)
+	av.size = Vector2(54, 54)
 	av.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card.add_child(av)
-	_label(av, "ع", font_b, 23, Color("#3f5f6b"), Vector2(0, 0), Vector2(48, 48), true, HORIZONTAL_ALIGNMENT_CENTER)
+	ring.add_child(av)
 
 	lbl_name = _label(card, "عمر هاني", font_b, 20, Color("#f6f0e4"), Vector2(12, 12), Vector2(150, 26))
 	lbl_level = _label(card, "المستوى ١", font_m, 13, Color("#9fb4d8"), Vector2(12, 38), Vector2(218, 18))
@@ -7403,36 +7554,49 @@ func _open_work() -> void:
 
 	# ===== شاشة المهمة: مدير شمال، كود في النص، تفاصيل يمين =====
 	# رسالة المدير (شمال)
-	var mcard := Panel.new()
-	mcard.add_theme_stylebox_override("panel", _panel_style(Color("#12202e"), 18, Color(1, 1, 1, 0.14)))
-	mcard.position = Vector2(18, 224)
-	mcard.size = Vector2(300, 372)
-	root.add_child(mcard)
-	_label(mcard, "مدير الشركة", font_b, 18, Color("#8fd0c8"), Vector2(16, 10), Vector2(268, 24))
-	var portrait := Panel.new()
-	portrait.add_theme_stylebox_override("panel", _panel_style(Color("#e8e0d2"), 40, Color("#6fb3ad")))
-	portrait.position = Vector2(222, 40)
-	portrait.size = Vector2(60, 60)
-	mcard.add_child(portrait)
-	_label(portrait, "م", font_b, 26, Color("#3f5f6b"), Vector2(0, 0), Vector2(60, 60), true, HORIZONTAL_ALIGNMENT_CENTER)
-	# كلام المدير: بنقسّمه سطور بإيدينا عشان يبان كامل جوه الكارت
-	var brief_txt := String(current_task["brief"])
-	var blines := []
-	var cur := ""
-	for wd in brief_txt.split(" "):
-		if cur != "" and (cur + " " + wd).length() > 24:
-			blines.append(cur)
-			cur = wd
-		else:
-			cur = wd if cur == "" else (cur + " " + wd)
-	if cur != "":
-		blines.append(cur)
-	var mtext := _label(mcard, "\n".join(blines), font_r, 14, Color("#dbe4f2"), Vector2(16, 108), Vector2(268, 200))
-	mtext.autowrap_mode = TextServer.AUTOWRAP_OFF
-	mtext.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	mtext.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	mtext.add_theme_constant_override("line_spacing", 8)
-	_label(mcard, "بالتوفيق يا عمر!", font_b, 15, Color("#ffc940"), Vector2(16, 330), Vector2(268, 28))
+	var mcard := _grad_card(root, Vector2(18, 224), Vector2(300, 322), 22, Color("#1a2c44"), Color("#0a1421"), Color(1, 1, 1, 0.18), 14)
+	# بورتريه المدير جوه إطار نيون
+	var mring := Panel.new()
+	mring.add_theme_stylebox_override("panel", _panel_style(Color(0, 0, 0, 0), 22, Color("#49d6ff")))
+	var mrs: StyleBoxFlat = mring.get_theme_stylebox("panel")
+	mrs.border_width_left = 2
+	mrs.border_width_top = 2
+	mrs.border_width_right = 2
+	mrs.border_width_bottom = 2
+	mrs.shadow_color = Color(0.29, 0.84, 1.0, 0.35)
+	mrs.shadow_size = 8
+	mring.position = Vector2(16, 42)
+	mring.size = Vector2(86, 86)
+	mring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mcard.add_child(mring)
+	var mport := TextureRect.new()
+	mport.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	mport.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	mport.texture = load("res://assets/ui/manager_portrait.png")
+	mport.position = Vector2(3, 3)
+	mport.size = Vector2(80, 80)
+	mport.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mring.add_child(mport)
+	_label(mcard, "مدير الشركة", font_b, 18, Color("#8fd0c8"), Vector2(110, 14), Vector2(174, 24))
+	_label(mcard, "م. هشام", font_r, 14, Color("#9fb3c8"), Vector2(110, 40), Vector2(174, 20))
+	# كلام المدير: الـLabel بيلف بنفسه على عرض الكارت (Word) والارتفاع على المحتوى
+	# كلام المدير: RichTextLabel بيلف بالكلمة على عرض الكارت والارتفاع على المحتوى
+	var mtext := RichTextLabel.new()
+	mtext.bbcode_enabled = false
+	mtext.text = String(current_task["brief"])
+	mtext.fit_content = true
+	mtext.scroll_active = false
+	mtext.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	mtext.add_theme_font_override("normal_font", font_r)
+	mtext.add_theme_font_size_override("normal_font_size", 14)
+	mtext.add_theme_color_override("default_color", Color("#dbe4f2"))
+	mtext.add_theme_constant_override("line_separation", 8)
+	mtext.text_direction = Control.TEXT_DIRECTION_RTL
+	mtext.position = Vector2(16, 142)
+	mtext.size = Vector2(268, 10)
+	mtext.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mcard.add_child(mtext)
+	_label(mcard, "بالتوفيق يا عمر!", font_b, 15, Color("#ffc940"), Vector2(16, 284), Vector2(268, 28))
 
 	# الكود في النص
 	var ccard := Panel.new()
@@ -7486,24 +7650,26 @@ func _open_work() -> void:
 	out_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 
 	# تفاصيل المهمة (يمين)
-	var dcard := Panel.new()
-	dcard.add_theme_stylebox_override("panel", _panel_style(Color("#12202e"), 18, Color(1, 1, 1, 0.14)))
-	dcard.position = Vector2(926, 110)
-	dcard.size = Vector2(336, 470)
-	root.add_child(dcard)
-	_label(dcard, "تفاصيل المهمة", font_b, 19, Color("#ffc940"), Vector2(16, 12), Vector2(304, 26))
+	var dcard := _grad_card(root, Vector2(926, 110), Vector2(336, 470), 22, Color("#1a2c44"), Color("#0a1421"), Color(1, 1, 1, 0.18), 14)
+	_icon_chip(dcard, Vector2(288, 12), 30.0, "task", Color("#ffc940"), Color(0.14, 0.22, 0.34, 0.9))
+	_label(dcard, "تفاصيل المهمة", font_b, 19, Color("#ffc940"), Vector2(16, 14), Vector2(262, 26))
 	work_steps = [false, false, false]
 	work_checks = []
 	var step_names := ["اقرأ المهمة", "صلّح الكود", "شغّل بدون أخطاء"]
-	var sy := 60.0
+	var step_icons := ["book", "code", "run"]
+	var step_cols := [Color("#8fd0c8"), Color("#6fb3ad"), Color("#8ad6a8")]
+	var sy := 62.0
 	for i in 3:
-		var row := _label(dcard, "○  " + String(step_names[i]), font_r, 16, Color("#dbe4f2"), Vector2(16, sy), Vector2(304, 28))
+		_icon_chip(dcard, Vector2(288, sy - 2), 28.0, String(step_icons[i]), step_cols[i], Color(0.10, 0.17, 0.26, 0.95))
+		var row := _label(dcard, String(step_names[i]), font_r, 16, Color("#dbe4f2"), Vector2(16, sy), Vector2(262, 26))
 		work_checks.append(row)
 		sy += 40.0
-	_label(dcard, "الوقت المتبقي", font_r, 15, Color("#9fb3b8"), Vector2(16, 200), Vector2(304, 22))
+	_icon_chip(dcard, Vector2(288, 196), 26.0, "clock", Color("#f08a86"), Color(0.16, 0.12, 0.16, 0.95))
+	_label(dcard, "الوقت المتبقي", font_r, 15, Color("#9fb3b8"), Vector2(16, 198), Vector2(262, 22))
 	work_time_label = _label(dcard, "", font_b, 34, Color("#f08a86"), Vector2(16, 226), Vector2(304, 44))
 	var hint := _label(dcard, "لما المخرجات تطلع صح، اضغط «سلّم المهمة».", font_r, 14, Color("#8fa3ad"), Vector2(16, 280), Vector2(304, 60))
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.size = Vector2(304, 56)
 
 	var submit := Button.new()
 	submit.text = "سلّم المهمة"
@@ -7567,6 +7733,23 @@ func _open_work() -> void:
 	cont.pressed.connect(_next_task)
 	pcard.add_child(cont)
 	_work_refresh()
+
+# لف النص بعرض البكسل الحقيقي للخط — سطور طبيعية من غير كسر جملة في نصها
+func _wrap_by_width(txt: String, max_px: float, f: Font, size: int) -> Array:
+	var out: Array = []
+	if f == null:
+		return [txt]
+	var cur := ""
+	for wd in txt.split(" "):
+		var attempt := wd if cur == "" else cur + " " + wd
+		if cur != "" and f.get_string_size(attempt, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > max_px:
+			out.append(cur)
+			cur = wd
+		else:
+			cur = attempt
+	if cur != "":
+		out.append(cur)
+	return out
 
 func _work_refresh() -> void:
 	if work_checks.is_empty():
