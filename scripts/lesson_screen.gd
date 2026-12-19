@@ -722,6 +722,11 @@ func _set_tab(i: int) -> void:
 	tab = i
 	for k in pages.size():
 		(pages[k] as Control).visible = (k == i)
+	# أزرار التشغيل تظهر بس في تابات الكود والتشغيل
+	if run_btn != null:
+		run_btn.visible = (i == 1 or i == 2)
+	if clear_btn != null:
+		clear_btn.visible = (i == 1 or i == 2)
 	for k in tab_btns.size():
 		var b: Button = tab_btns[k]
 		if k == i:

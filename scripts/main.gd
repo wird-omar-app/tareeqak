@@ -1180,14 +1180,26 @@ func _show_cv_screen() -> void:
 	dim.color = Color("#12203a")
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	cv_stage.add_child(dim)
-	_label(cv_stage, "السيرة الذاتية", font_b, 34, Color("#ffc940"), Vector2(0, 18), Vector2(1280, 40), true, HORIZONTAL_ALIGNMENT_CENTER)
-	_label(cv_stage, "املأ الخانات — كل خانة بتنزّل جودة السيرة", font_r, 16, Color("#9fb4d8"), Vector2(0, 58), Vector2(1280, 24), true, HORIZONTAL_ALIGNMENT_CENTER)
+	# كل المحتوى جوه هولدر ١٢٨٠×٧٠٠ في نص الشاشة
+	var holder := Control.new()
+	holder.anchor_left = 0.5
+	holder.anchor_right = 0.5
+	holder.anchor_top = 0.5
+	holder.anchor_bottom = 0.5
+	holder.offset_left = -640.0
+	holder.offset_right = 640.0
+	holder.offset_top = -350.0
+	holder.offset_bottom = 350.0
+	holder.mouse_filter = Control.MOUSE_FILTER_PASS
+	cv_stage.add_child(holder)
+	_label(holder, "السيرة الذاتية", font_b, 34, Color("#ffc940"), Vector2(0, 18), Vector2(1280, 40), true, HORIZONTAL_ALIGNMENT_CENTER)
+	_label(holder, "املأ الخانات — كل خانة بتنزّل جودة السيرة", font_r, 16, Color("#9fb4d8"), Vector2(0, 58), Vector2(1280, 24), true, HORIZONTAL_ALIGNMENT_CENTER)
 
 	var card := Panel.new()
 	card.add_theme_stylebox_override("panel", _panel_style(Color("#1b2a4a"), 18, Color(1, 1, 1, 0.16)))
 	card.position = Vector2(40, 96)
 	card.size = Vector2(760, 540)
-	cv_stage.add_child(card)
+	holder.add_child(card)
 
 	var y := 16.0
 	for row in [["الاسم", "عمر هاني"], ["الرقم القومي", ar_num(str(stats.get("id_no", "")))], ["التخصص", String(stats.get("spec_name", ""))], ["الخبرة", ar_num(str(int(stats.get("experience", 0)))) + " سنة"]]:
@@ -1282,7 +1294,7 @@ func _show_cv_screen() -> void:
 	qp.add_theme_stylebox_override("panel", _panel_style(Color("#1b2a4a"), 18, Color("#ffc940")))
 	qp.position = Vector2(824, 96)
 	qp.size = Vector2(416, 200)
-	cv_stage.add_child(qp)
+	holder.add_child(qp)
 	_label(qp, "جودة السيرة", font_b, 20, Color("#ffc940"), Vector2(12, 14), Vector2(392, 28), true, HORIZONTAL_ALIGNMENT_CENTER)
 	cv_quality_lbl = _label(qp, ar_num(str(_cv_quality())), font_b, 62, Color("#4fc47a"), Vector2(12, 46), Vector2(392, 78), false, HORIZONTAL_ALIGNMENT_CENTER)
 	_label(qp, "من ١٠٠", font_r, 15, Color("#9fb4d8"), Vector2(12, 122), Vector2(392, 24), true, HORIZONTAL_ALIGNMENT_CENTER)
@@ -1299,7 +1311,7 @@ func _show_cv_screen() -> void:
 	go2.position = Vector2(824, 316)
 	go2.size = Vector2(416, 54)
 	go2.pressed.connect(_show_companies)
-	cv_stage.add_child(go2)
+	holder.add_child(go2)
 
 	# ===== بيانات السيرة اللي اللاعب بيكتبها بنفسه (اسم/تعليم/خبرات/مهارات) =====
 	var ep := Panel.new()
@@ -1307,7 +1319,7 @@ func _show_cv_screen() -> void:
 	ep.position = Vector2(824, 380)
 	ep.size = Vector2(416, 312)
 	ep.layout_direction = Control.LAYOUT_DIRECTION_LTR
-	cv_stage.add_child(ep)
+	holder.add_child(ep)
 	_label(ep, "بياناتك في السيرة", font_b, 18, Color("#ffc940"), Vector2(12, 8), Vector2(392, 24), true, HORIZONTAL_ALIGNMENT_CENTER)
 	cv_fields.clear()
 	var fy := 40.0
