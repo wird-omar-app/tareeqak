@@ -21,6 +21,7 @@ const Lessons = preload("res://data/lessons.gd")
 var lesson_scr: Control = null
 var lesson_done: Array = [true, false, false, false, false, false]
 const SaveSystem = preload("res://systems/save_system.gd")
+const SalaryScreen = preload("res://scripts/salary_screen.gd")
 const Tasks = preload("res://data/tasks.gd")
 
 var xp := 0
@@ -817,7 +818,7 @@ func _apply_time_of_day(force := false) -> void:
 		daylight.light_color = base_c
 		daylight.light_energy = lerp(0.7, 1.3, e01) * (1.25 if location == "street" else 1.0)
 		env_ref.ambient_light_color = Color("#cfd9e4").lerp(Color("#eef3f8"), e01)
-		env_ref.ambient_light_energy = (0.72 if location == "street" else 0.5)
+		env_ref.ambient_light_energy = (0.72 if location == "street" else 0.30)
 		var top := Color("#3f74ac").lerp(Color("#5d8fc4"), e01)
 		var hor := Color("#e9c8a4").lerp(Color("#d3e2ec"), e01)
 		if t > 0.8:
@@ -1860,10 +1861,10 @@ func _show_final(title: String, company: String, msg: String, ok: bool) -> void:
 	card.anchor_bottom = 0.5
 	card.offset_left = -280
 	card.offset_right = 280
-	card.offset_top = -182
-	card.offset_bottom = 182
+	card.offset_top = -198
+	card.offset_bottom = 198
 	res.add_child(card)
-	card.pivot_offset = Vector2(280, 182)
+	card.pivot_offset = Vector2(280, 198)
 	card.scale = Vector2(0.82, 0.82)
 	var tw := create_tween()
 	tw.tween_property(card, "scale", Vector2.ONE, 0.38).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -1876,7 +1877,7 @@ func _show_final(title: String, company: String, msg: String, ok: bool) -> void:
 	_label(badge, "✓" if ok else "✗", font_b, 58, Color("#123a24") if ok else Color("#3a1212"), Vector2(0, 22), Vector2(108, 66), true, HORIZONTAL_ALIGNMENT_CENTER)
 
 	_label(card, ("اتقبلت في " + company) if ok else ("مقبولتش في " + company), font_b, 27, Color("#ffffff"), Vector2(20, 130), Vector2(520, 36), true, HORIZONTAL_ALIGNMENT_CENTER)
-	_label(card, msg, font_r, 19, Color("#eafaf0") if ok else Color("#f3dede"), Vector2(20, 168), Vector2(520, 26), true, HORIZONTAL_ALIGNMENT_CENTER)
+	_label(card, msg, font_r, 18, Color("#eafaf0") if ok else Color("#f3dede"), Vector2(20, 164), Vector2(520, 44), true, HORIZONTAL_ALIGNMENT_CENTER)
 
 	if ok:
 		var sal := int(stats.get("salary", 0))
@@ -1886,12 +1887,12 @@ func _show_final(title: String, company: String, msg: String, ok: bool) -> void:
 		for i in 2:
 			var p := Panel.new()
 			p.add_theme_stylebox_override("panel", _panel_style(Color("#0d2a19") if ok else Color("#3d1414"), 12, pill_col[i]))
-			p.position = Vector2(pill_x[i], 204)
+			p.position = Vector2(pill_x[i], 216)
 			p.size = Vector2(228, 52)
 			card.add_child(p)
 			_label(p, pill_txt[i], font_b, 18, pill_col[i], Vector2(8, 14), Vector2(212, 26), true, HORIZONTAL_ALIGNMENT_CENTER)
 	else:
-		_label(card, "تقدر تقدم على شركة تانية، أو تذاكر ملاحظاتك وترجع بعد أسبوع", font_r, 15, Color("#f3dede"), Vector2(20, 210), Vector2(520, 40), true, HORIZONTAL_ALIGNMENT_CENTER)
+		_label(card, "تقدر تقدم على شركة تانية، أو تذاكر ملاحظاتك وترجع بعد أسبوع", font_r, 15, Color("#f3dede"), Vector2(20, 216), Vector2(520, 44), true, HORIZONTAL_ALIGNMENT_CENTER)
 
 	var b := Button.new()
 	b.text = "ابدأ اللعبة" if ok else "رجوع"
@@ -1900,7 +1901,7 @@ func _show_final(title: String, company: String, msg: String, ok: bool) -> void:
 	b.add_theme_color_override("font_color", Color("#12203a"))
 	b.add_theme_stylebox_override("normal", _panel_style(Color("#ffc940"), 14))
 	b.add_theme_stylebox_override("hover", _panel_style(Color("#ffd76b"), 14))
-	b.position = Vector2(170, 278)
+	b.position = Vector2(170, 292)
 	b.size = Vector2(240, 54)
 	b.pressed.connect(func():
 		res.queue_free()
@@ -2383,11 +2384,30 @@ func _build_home() -> void:
 	var lamp := OmniLight3D.new()
 	lamp.position = Vector3(-0.2, 2.5, 0.4)
 	lamp.light_color = Color("#ffdfb8")
-	lamp.light_energy = 0.6
-	lamp.omni_range = 8.0
+	lamp.light_energy = 0.34
+	lamp.omni_range = 6.0
+	lamp.omni_attenuation = 1.4
 	lamp.shadow_enabled = false
 	lamp.light_specular = 0.04
 	world.add_child(lamp)
+	# لمبة مكتب دافية فوق المكتب — بتعمل منطقة فاتحة والركن بيفضل غامق
+	var desk_lamp := OmniLight3D.new()
+	desk_lamp.position = Vector3(-2.62, 1.34, 0.72)
+	desk_lamp.light_color = Color("#ffc178")
+	desk_lamp.light_energy = 2.1
+	desk_lamp.omni_range = 3.1
+	desk_lamp.omni_attenuation = 1.9
+	desk_lamp.shadow_enabled = true
+	desk_lamp.light_specular = 0.25
+	world.add_child(desk_lamp)
+	# نور بارد خفيف من ناحية السرير عشان فيه اتجاه
+	var cool := OmniLight3D.new()
+	cool.position = Vector3(1.9, 2.0, -1.6)
+	cool.light_color = Color("#cfe0ff")
+	cool.light_energy = 0.35
+	cool.omni_range = 4.5
+	cool.shadow_enabled = false
+	world.add_child(cool)
 
 	var W := 3.5
 	var D := 3.2
@@ -4886,12 +4906,16 @@ func _make_traffic_vehicle(kind: String, x: float, lane: float, dir: int) -> Nod
 	col.shape = shp
 	col.position = Vector3(0, size.y * 0.5 + 0.12, 0)
 	body.add_child(col)
-	if kind == "sedan" or kind == "bus":
-		var path := "res://assets/models/car_sedan.glb" if kind == "sedan" else "res://assets/models/bus.glb"
+	if kind == "sedan" or kind == "bus" or kind == "tuktuk":
+		var path := "res://assets/models/car_sedan.glb"
+		if kind == "bus":
+			path = "res://assets/models/bus.glb"
+		elif kind == "tuktuk":
+			path = "res://assets/models/tuktuk.glb"
 		var ps: PackedScene = load(path)
 		if ps != null:
 			var asset: Node3D = ps.instantiate()
-			_fit_sedan(asset, 4.40 if kind == "sedan" else 10.60)
+			_fit_sedan(asset, 4.40 if kind == "sedan" else (2.45 if kind == "tuktuk" else 10.60))
 			for mi in asset.find_children("*", "MeshInstance3D", true, false):
 				(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			body.add_child(asset)
@@ -7774,6 +7798,7 @@ func _build_player_body() -> void:
 	player_model.position = Vector3(0, -0.86, 0)   # الأصل عند قاعدة الجسم
 	player_model.rotation.y = PI                   # ضهره للكاميرا
 	player.add_child(player_model)
+	_fix_player_materials(player_model)
 	for mi in player_model.find_children("*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	for ap in player_model.find_children("*", "AnimationPlayer", true, false):
@@ -7782,6 +7807,35 @@ func _build_player_body() -> void:
 	if player_anim != null:
 		player_anim.playback_default_blend_time = 0.18
 		_play_anim("Idle")
+
+# ملف اللاعب ألوانه الأصلية مضروبة في تكستشر فاتح، لكن قيم baseColor شبه سودا
+# (كحلي 0.01) فالجسم كله كان بيطلع سيلويت. بنفرض ألوان مقروءة هنا.
+const PLAYER_COLORS := {
+	"Skin": Color(0.66, 0.45, 0.31),
+	"Navy": Color(0.15, 0.18, 0.29),
+	"Denim": Color(0.25, 0.31, 0.45),
+	"Sneaker": Color(0.90, 0.90, 0.92),
+	"Bag": Color(0.22, 0.16, 0.13),
+	"Glyph": Color(0.92, 0.93, 0.98),
+}
+
+func _fix_player_materials(root_node: Node3D) -> void:
+	for mi in root_node.find_children("*", "MeshInstance3D", true, false):
+		var mm := (mi as MeshInstance3D)
+		if mm.mesh == null:
+			continue
+		for si in mm.mesh.get_surface_count():
+			var mat: Material = mm.mesh.surface_get_material(si)
+			if mat is StandardMaterial3D:
+				var sm := mat as StandardMaterial3D
+				var nm := sm.resource_name
+				if PLAYER_COLORS.has(nm):
+					var dup: StandardMaterial3D = sm.duplicate()
+					dup.albedo_color = PLAYER_COLORS[nm]
+					dup.metallic = 0.0
+					dup.roughness = 0.72
+					dup.metallic_specular = 0.35
+					mm.set_surface_override_material(si, dup)
 
 func _play_anim(nm: String) -> void:
 	if player_anim == null or _anim_cur == nm:
@@ -8001,6 +8055,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		pitch = clamp(pitch - event.relative.y * 0.004, -1.1, 0.9)
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_J:
+		_open_salary()
 
 func _on_joy_input(event: InputEvent) -> void:
 	if controls_locked:
@@ -9432,6 +9488,89 @@ func _hud_show_after_lesson() -> void:
 		if is_instance_valid(e[0]):
 			e[0].visible = bool(e[1])
 	_hud_hidden = []
+
+# ============ شاشة الراتب (كشف الراتب) ============
+var salary_layer: CanvasLayer = null
+var salary_scr: Control = null
+
+func _payday_day() -> int:
+	# يوم القبض: كل ٢٨ يوم لعب، وأول قبض يوم ٢٨
+	var base := maxi(salary_day, 1)
+	var p := int(ceil(float(base) / 28.0)) * 28
+	if p < base:
+		p += 28
+	return p
+
+func _salary_breakdown() -> Array:
+	var sal := int(stats.get("salary", 0))
+	var travel := int(round(sal * 0.10))
+	var house := int(round(sal * 0.15))
+	var base := sal - travel - house
+	return [
+		{"label": "الراتب الأساسي", "value": ar_money(base) + " ج", "col": Color("#e8f1ff")},
+		{"label": "بدل مواصلات", "value": ar_money(travel) + " ج", "col": Color("#a9ffcb")},
+		{"label": "بدل سكن", "value": ar_money(house) + " ج", "col": Color("#a9ffcb")},
+		{"label": "الصافي", "value": ar_money(sal) + " ج", "col": Color("#ffc940")},
+	]
+
+func _salary_data() -> Dictionary:
+	var sal := int(stats.get("salary", 0))
+	var pd := _payday_day()
+	var can := day >= pd
+	var left := maxi(pd - day, 0)
+	var status := "القبض الجاي يوم " + ar_num(str(pd)) + " — باقي " + ar_num(str(left)) + " يوم"
+	if can:
+		status = "راتبك جاهز — اقبضه دلوقتي"
+	return {
+		"company": String(stats.get("job_company_name", "TechNova")),
+		"title": String(stats.get("spec_name", "Developer")),
+		"salary": ar_money(sal) + " ج.م",
+		"month": "الشهر " + ar_num(str(int(ceil(float(day) / 28.0)))),
+		"rows": _salary_breakdown(),
+		"status": status,
+		"can_claim": can,
+		"claim_label": ("استلم " + ar_money(sal) + " ج") if can else ("باقي " + ar_num(str(left)) + " يوم"),
+	}
+
+func _open_salary() -> void:
+	if salary_layer != null or controls_locked:
+		return
+	if int(stats.get("salary", 0)) <= 0:
+		_show_toast("لسه مفيش شغل — قدّم على شركة الأول وبعدها كشف الراتب يفتح.", 3.5)
+		return
+	controls_locked = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	salary_layer = CanvasLayer.new()
+	salary_layer.layer = 6
+	add_child(salary_layer)
+	salary_scr = SalaryScreen.new()
+	salary_layer.add_child(salary_scr)
+	salary_scr.build(_salary_data(), font_r, font_b, font_m)
+	salary_scr.closed.connect(_close_salary)
+	salary_scr.claimed.connect(_on_salary_claim)
+	_hud_hide_for_lesson()
+
+func _on_salary_claim() -> void:
+	var pd := _payday_day()
+	if day < pd:
+		return
+	var sal := int(stats.get("salary", 0))
+	stats["money"] = int(stats["money"]) + sal
+	salary_day = day + 1
+	_save()
+	_play_sfx("success")
+	_show_toast("قبضت " + ar_money(sal) + " جنيه. مبروك.", 3.0)
+	if salary_scr != null:
+		var d := _salary_data()
+		salary_scr.set_status(String(d["status"]), false)
+
+func _close_salary() -> void:
+	if salary_layer != null:
+		salary_layer.queue_free()
+		salary_layer = null
+	salary_scr = null
+	_hud_show_after_lesson()
+	controls_locked = false
 
 func _open_work() -> void:
 	if work_layer:

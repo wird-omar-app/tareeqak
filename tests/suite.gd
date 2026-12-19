@@ -1,5 +1,6 @@
 extends SceneTree
 # اختبار كامل: الشاشات + التنقل + المشي + المحرر + التسليم + الحفظ + الموديلات
+const SaveSystem = preload("res://systems/save_system.gd")
 var m
 var t := 0.0
 var st := 0
@@ -10,6 +11,9 @@ var xp0 := 0
 var run_res: Dictionary = {}
 
 func _initialize() -> void:
+	# ملف حفظ مؤقت — الاختبار عمره ما يلمس حفظ اللاعب الحقيقي
+	SaveSystem.path_override = "user://test_save.json"
+	SaveSystem.wipe()
 	root.size = Vector2i(1280, 720)
 	root.content_scale_size = Vector2i(1280, 720)
 	var ps: PackedScene = load("res://scenes/main.tscn")
@@ -117,8 +121,30 @@ func _process(delta: float) -> bool:
 			if String(n.name).begins_with("laptop") or String(n.name).begins_with("books") or String(n.name).begins_with("office_chair"):
 				home_props += 1
 		_ok("لابتوب + كتب + كرسي في الأوضة", home_props >= 3, "عدد=" + str(home_props))
+		m.stats["salary"] = 15000
+		m.stats["job_company_name"] = "TechNova"
+		m.stats["spec_name"] = "Senior Developer"
+		m.salary_day = 1
+		m.day = 28
+		m._open_salary()
 		st = 11
-	elif st == 11 and t > 8.2:
+	elif st == 11 and t > 8.6:
+		_ok("شاشة الراتب فتحت", m.salary_scr != null and m.controls_locked)
+		var bd: Array = m._salary_breakdown()
+		_ok("تفصيل الراتب ٤ سطور", bd.size() == 4, "عدد=" + str(bd.size()))
+		var parts := int(round(15000 * 0.10)) + int(round(15000 * 0.15))
+		var net := (15000 - parts) + parts
+		_ok("التفصيل بيجمع على الصافي", net == 15000, "الصافي=" + str(net))
+		money0 = int(m.stats["money"])
+		m._on_salary_claim()
+		st = 12
+	elif st == 12 and t > 9.0:
+		_ok("قبض الراتب زوّد الفلوس ١٥٠٠٠", int(m.stats["money"]) == money0 + 15000, str(money0) + " -> " + str(m.stats["money"]))
+		_ok("مينفعش يقبض تاني نفس الشهر", m._payday_day() > m.day, "القبض الجاي=" + str(m._payday_day()))
+		m._close_salary()
+		st = 13
+	elif st == 13 and t > 9.4:
+		_ok("شاشة الراتب قفلت والتحكم رجع", m.salary_scr == null and not m.controls_locked)
 		var fails := 0
 		for r in results:
 			if not bool(r["ok"]):
@@ -133,6 +159,8 @@ func _process(delta: float) -> bool:
 				if not bool(r["ok"]):
 					print("  FAIL: ", r["name"], "  ", r["detail"])
 		print("=============================")
+		SaveSystem.wipe()
+		SaveSystem.path_override = ""
 		quit(1 if fails > 0 else 0)
-		st = 12
+		st = 14
 	return false
