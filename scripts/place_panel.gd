@@ -92,7 +92,7 @@ func _build() -> void:
 
 	status_lbl = _lbl(card, "", font_b, 14, C_DIM, Vector2(18, y + 2), Vector2(card_size.x - 36, 22))
 
-	var close_btn := _btn(card, "إغلاق", Vector2(18, card_size.y - 64), Vector2(180, 48), Color("#1b3350"), C_EDGE, 18)
+	var close_btn := _btn(card, "إغلاق", Vector2(18, card_size.y - 64), Vector2(180, 48), Color("#1b3350"), C_EDGE, 18, false, false)
 	close_btn.pressed.connect(func(): closed.emit())
 
 func _effect_text(a: Dictionary) -> String:
@@ -186,7 +186,7 @@ func _lbl(parent: Node, txt: String, f: Font, size: int, col: Color, pos: Vector
 	parent.add_child(l)
 	return l
 
-func _btn(parent: Node, txt: String, pos: Vector2, sz: Vector2, bg: Color, edge: Color, fsize := 18, dark_text := false) -> Button:
+func _btn(parent: Node, txt: String, pos: Vector2, sz: Vector2, bg: Color, edge: Color, fsize := 18, dark_text := false, with_arrow := true) -> Button:
 	var b := Button.new()
 	b.text = txt
 	if font_b != null:
@@ -211,15 +211,16 @@ func _btn(parent: Node, txt: String, pos: Vector2, sz: Vector2, bg: Color, edge:
 	b.add_theme_stylebox_override("focus", _style(bg, 12, C_GOLD, 2))
 	b.position = pos
 	b.size = sz
-	var arrow := Label.new()
-	arrow.text = "◀"
-	if font_b != null:
-		arrow.add_theme_font_override("font", font_b)
-	arrow.add_theme_font_size_override("font_size", 15)
-	arrow.add_theme_color_override("font_color", C_GOLD)
-	arrow.position = Vector2(12, (sz.y - 22) * 0.5)
-	arrow.size = Vector2(22, 22)
-	arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(arrow)
+	if with_arrow:
+		var arrow := Label.new()
+		arrow.text = "◀"
+		if font_b != null:
+			arrow.add_theme_font_override("font", font_b)
+		arrow.add_theme_font_size_override("font_size", 15)
+		arrow.add_theme_color_override("font_color", C_GOLD)
+		arrow.position = Vector2(12, (sz.y - 22) * 0.5)
+		arrow.size = Vector2(22, 22)
+		arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(arrow)
 	parent.add_child(b)
 	return b

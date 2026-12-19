@@ -18,6 +18,7 @@ var controls_locked := false
 const PyRunner = preload("res://systems/py_runner.gd")
 const LessonScreen = preload("res://scripts/lesson_screen.gd")
 const Lessons = preload("res://data/lessons.gd")
+const BuildFlags = preload("res://data/build_flags.gd")
 var lesson_scr: Control = null
 var lesson_done: Array = [true, false, false, false, false, false]
 var lesson_idx: int = 0
@@ -1355,11 +1356,11 @@ func _show_cv_screen() -> void:
 		le.add_theme_stylebox_override("normal", _panel_style(Color("#0e1c30"), 10, Color(1, 1, 1, 0.16)))
 		le.add_theme_stylebox_override("focus", _panel_style(Color("#12233a"), 10, Color("#3f9be0")))
 		le.alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		le.position = Vector2(12, fy + 21)
+		le.position = Vector2(12, fy + 26)
 		le.size = Vector2(392, 30)
 		ep.add_child(le)
 		cv_fields[key] = le
-		fy += 55.0
+		fy += 58.0
 	var sv := Button.new()
 	sv.text = "احفظ بياناتك"
 	sv.add_theme_font_override("font", font_b)
@@ -9754,7 +9755,10 @@ func _on_lesson_submitted(ok: bool, reward: int, gain: int) -> void:
 	stats["money"] = int(stats["money"]) + reward
 	xp += gain
 	var nxt := lesson_idx < Lessons.count() - 1
-	if nxt:
+	if nxt and BuildFlags.trial():
+		nxt = false
+		_show_toast("ده آخر درس في النسخة التجريبية — باقي الدروس في النسخة الكاملة.", 5.0)
+	elif nxt:
 		lesson_idx += 1
 	_save()
 	var tail := ""
