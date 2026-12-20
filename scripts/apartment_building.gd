@@ -117,7 +117,7 @@ static func _trimesh_excluding(mesh: Mesh, boxes: Array) -> ConcavePolygonShape3
 				var a := v[idx[i]]
 				var b := v[idx[i + 1]]
 				var c := v[idx[i + 2]]
-				if _skipped((a + b + c) / 3.0, boxes):
+				if _skipped(a, boxes) or _skipped(b, boxes) or _skipped(c, boxes):
 					continue
 				faces.append(a)
 				faces.append(b)
@@ -127,7 +127,7 @@ static func _trimesh_excluding(mesh: Mesh, boxes: Array) -> ConcavePolygonShape3
 				var a2 := v[i]
 				var b2 := v[i + 1]
 				var c2 := v[i + 2]
-				if _skipped((a2 + b2 + c2) / 3.0, boxes):
+				if _skipped(a2, boxes) or _skipped(b2, boxes) or _skipped(c2, boxes):
 					continue
 				faces.append(a2)
 				faces.append(b2)

@@ -4041,15 +4041,16 @@ func _build_street() -> void:
 	var abld := load("res://scripts/apartment_building.gd")
 	if abld != null:
 		apt_building = abld.spawn(world, "res://assets/buildings/apartment_4f.glb",
-			Vector3(32.0, 0.15, 11.4), PI, {
+			Vector3(31.0, 0.15, 17.3), PI, {
 				"collide_only": "solid",
-				# منطقة السلم: بنشيل كوليزر الشل منها خالص ونسيب البرامب لوحده
-				"exclude": [AABB(Vector3(0.35, 0.0, -9.8), Vector3(1.3, 13.9, 5.0))],
+				# الصرم في مساحة الميش = z الجذر - 7 (الشل نفسه متزحزح +7)
+				"exclude": [AABB(Vector3(-1.30, -0.20, -11.00), Vector3(2.60, 13.2, 7.20))],
+				# المناسيب: 0 · 3.6 · 6.6 · 9.6 · 12.6 — والطلعات بترتفع لما z تقل
 				"stairs": [
-					{"from": Vector3(1.0, -0.10, -4.0), "to": Vector3(1.0, 3.50, -9.5), "width": 1.8},
-					{"from": Vector3(1.0, 3.50, -4.0), "to": Vector3(1.0, 7.10, -9.5), "width": 1.8},
-					{"from": Vector3(1.0, 7.10, -4.0), "to": Vector3(1.0, 10.70, -9.5), "width": 1.8},
-					{"from": Vector3(1.0, 10.70, -4.0), "to": Vector3(1.0, 13.50, -9.5), "width": 1.8},
+					{"from": Vector3(0.0, 0.00, 2.70), "to": Vector3(0.0, 3.60, -3.60), "width": 2.40},
+					{"from": Vector3(0.0, 3.60, 2.70), "to": Vector3(0.0, 6.60, -3.60), "width": 2.40},
+					{"from": Vector3(0.0, 6.60, 2.70), "to": Vector3(0.0, 9.60, -3.60), "width": 2.40},
+					{"from": Vector3(0.0, 9.60, 2.70), "to": Vector3(0.0, 12.60, -3.60), "width": 2.40},
 				],
 			})
 	if OS.has_environment("AUDIT"):
@@ -8629,7 +8630,7 @@ func _physics_process(delta: float) -> void:
 		# غير كده نرجّعه مكانه بالظبط، عشان ما يبقاش فيه نطة عند أي حيطة.
 		var wanted: float = _move_vel.length() * delta
 		var moved: float = Vector2(player.global_position.x - pre.x, player.global_position.z - pre.z).length()
-		if player.is_on_floor() and wanted > 0.004 and moved < wanted * 0.6:
+		if player.is_on_floor() and wanted > 0.004 and moved < wanted * 0.25:
 			var base := player.global_position
 			player.global_position = base + Vector3(0.0, STEP_UP_H, 0.0)
 			player.velocity.y = 0.0

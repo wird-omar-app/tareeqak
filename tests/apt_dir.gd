@@ -17,7 +17,7 @@ func _try(z: float, mv: Vector2, tag: String) -> void:
 	await _frames(8)
 	var y0: float = m.player.global_position.y
 	var peak: float = y0
-	for i in 120:
+	for i in 260:
 		m.move_input = mv
 		await process_frame
 		peak = maxf(peak, m.player.global_position.y)
@@ -36,6 +36,6 @@ func _run() -> void:
 	m.driving = false
 	m.sitting = false
 	m.joy_touch = 1
-	await _try(15.2, Vector2(0, 1), "A")
+	await _try(13.8, Vector2(0, 1), "A")
 	m.joy_touch = -1
 	quit(0)
