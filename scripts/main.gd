@@ -4925,6 +4925,7 @@ func _go_to(loc: String) -> void:
 			_worlds[location] = world
 		world = _worlds[loc]
 		_set_world_active(world, true)
+		_obj_reattach()
 		location = loc
 		if loc == "home":
 			home_door_mi = _home_door_ref
@@ -5053,6 +5054,7 @@ func _go_to(loc: String) -> void:
 		_build_npc("karim", Vector3(9.6, 0.0, -1.9), 0.0)
 	if fade_lbl:
 		fade_lbl.visible = false
+	_obj_reattach()
 	if world == null or world.get_child_count() < 3:
 		_log("BUILD EMPTY: " + loc)
 		_show_toast("المشهد مبناش كامل — بنكمّل.", 3.0)
@@ -8467,6 +8469,7 @@ func _process(delta: float) -> void:
 	else:
 		fade_stuck_t = 0.0
 	_perf_tick(delta)
+	_obj_tick(delta)
 	_npc_idle(delta)
 	_bus_tick(delta)
 	if autopilot:
@@ -9296,11 +9299,6 @@ func _update_hud() -> void:
 	lbl_clock.text = ar_num("%d:%02d" % [h12, m]) + " " + suffix
 	lbl_date.text = "اليوم " + ar_num(str(day)) + "، " + day_names[(day - 1) % 7]
 	if lbl_mission != null:
-		var m1 := "» اذهب إلى الشركة"
-		var m2 := "• أكمل المطلوبة"
-		var m3 := "• تعلم تقنية جديدة"
-		if stats.has("next_story") and str(stats["next_story"]) != "":
-			m1 = "» كمّل اللي في إيدك"
 		for c in COMPANIES:
 			var cid2 := String(c["id"])
 			var site: Vector3 = COMPANY_SITES[cid2]
@@ -9315,10 +9313,7 @@ func _update_hud() -> void:
 					break
 			if not dup:
 				targets.append({"id": "co_" + cid2, "label": lbl2, "pos": site})
-		if bool(stats.get("has_car", false)):
-			m1 = "» اشتري عربية أحسن"
-			m2 = "• عربية فيات ١٢٨"
-		lbl_mission.text = m1 + "\n" + m2 + "\n" + m3
+		_obj_paint()
 	lbl_money.text = ar_money(int(stats["money"])) + " ج.م"
 	if lbl_money_v2 != null:
 		lbl_money_v2.text = "\u200e" + _thousands(int(stats["money"])) + "\u200e"
@@ -9387,6 +9382,197 @@ func _show_toast(txt: String, secs := 3.0) -> void:
 	tw.tween_property(bg, "modulate:a", 0.0, 0.5)
 
 # ============ التفاعل ============
+# ============ الهدف الحالي: حالة واحدة حقيقية بدل نص ثابت ============
+var obj_marker: Node3D = null
+var obj_ring: MeshInstance3D = null
+var obj_cone: MeshInstance3D = null
+var obj_cur: Dictionary = {}
+var obj_t := 0.0
+var obj_tick_t := 0.0
+
+func _obj_chain() -> Array:
+	return [
+		{"id": "learn", "txt": "اتعلم درس برمجة", "hint": "الكمبيوتر اللي في أوضتك", "loc": "home", "tid": "computer", "cond": "lesson"},
+		{"id": "apply", "txt": "قدّم في شركة", "hint": "شركة TechNova اللي في الشارع", "loc": "street", "tid": "tech_door", "cond": "applied"},
+		{"id": "interview", "txt": "روح المقابلة في ميعادها", "hint": "لو اتأخرت ٢٠ دقيقة الشركة بتلغي", "loc": "street", "tid": "tech_door", "cond": "hired"},
+		{"id": "work", "txt": "اشتغل على كمبيوتر الشركة", "hint": "اقعد على الكمبيوتر وخلّص مهمة", "loc": "office", "tid": "work_pc", "cond": "worked"},
+		{"id": "car", "txt": "اشترى عربية", "hint": "معرض العربيات في الشارع", "loc": "street", "tid": "dealer", "cond": "car"},
+		{"id": "license", "txt": "طلّع رخصة", "hint": "المرور — رخصة وتأمين", "loc": "street", "tid": "traffic", "cond": "license"},
+	]
+
+func _obj_loc_name(l: String) -> String:
+	match l:
+		"home":
+			return "شقتك"
+		"office":
+			return "الشركة"
+		"shop":
+			return "البقالة"
+		"cafe":
+			return "القهوة"
+		"garage":
+			return "الورشة"
+		"mosque":
+			return "الجامع"
+		"civil":
+			return "السجل المدني"
+	return "الشارع"
+
+func _obj_cond(key: String) -> bool:
+	match key:
+		"lesson":
+			return bool(lesson_done[1]) if lesson_done.size() > 1 else false
+		"applied":
+			return String(stats.get("interview_company", "")) != ""
+		"hired":
+			return String(stats.get("job_company", "")) != ""
+		"worked":
+			return int(stats.get("obj_worked", 0)) > 0
+		"car":
+			return bool(stats.get("has_car", false))
+		"license":
+			return bool(stats.get("license", false))
+	return false
+
+func _obj_done_ids() -> Array:
+	if not stats.has("obj_done"):
+		stats["obj_done"] = []
+	return stats["obj_done"]
+
+func _obj_refresh() -> void:
+	var chain := _obj_chain()
+	var cur: Dictionary = {}
+	for o in chain:
+		var oid := String(o["id"])
+		if _obj_cond(String(o["cond"])):
+			var done := _obj_done_ids()
+			if not done.has(oid):
+				done.append(oid)
+				stats["obj_done"] = done
+				_show_toast("✓ " + String(o["txt"]), 2.6)
+				_save()
+		elif cur.is_empty():
+			cur = o
+	obj_cur = cur
+	_obj_paint()
+
+func _obj_target_pos(o: Dictionary) -> Vector3:
+	var tid := String(o.get("tid", ""))
+	for t in targets:
+		if String(t["id"]) == tid:
+			return Vector3(t["pos"])
+	return Vector3.ZERO
+
+func _obj_arrow(to_pos: Vector3) -> String:
+	var d := to_pos - player.global_position
+	var ang := atan2(d.x, d.z)
+	var fw := yaw + PI
+	var rel := wrapf(ang - fw, -PI, PI)
+	var idx := int(round(rel / (PI / 4.0)))
+	idx = posmod(idx, 8)
+	return ["↑", "↖", "←", "↙", "↓", "↘", "→", "↗"][idx]
+
+func _obj_paint() -> void:
+	if lbl_mission == null:
+		return
+	if obj_cur.is_empty():
+		lbl_mission.text = "» كل حاجة خلصت\n• عيش حياتك\n• جرّب حاجة جديدة"
+		return
+	var loc := String(obj_cur.get("loc", ""))
+	var l1 := "» " + String(obj_cur["txt"])
+	var l2 := ""
+	if loc == location:
+		var p := _obj_target_pos(obj_cur)
+		var dist := int(round(player.global_position.distance_to(p)))
+		l2 = _obj_arrow(p) + " " + ar_num(str(dist)) + " م"
+	else:
+		l2 = "→ روح " + _obj_loc_name(loc)
+	var l3 := "• " + String(obj_cur.get("hint", ""))
+	lbl_mission.text = l1 + "\n" + l2 + "\n" + l3
+
+func _obj_build_marker() -> void:
+	if obj_marker != null and is_instance_valid(obj_marker):
+		return
+	obj_marker = Node3D.new()
+	obj_marker.name = "ObjMarker"
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color("#ffc940")
+	mat.emission_enabled = true
+	mat.emission = Color("#ffc940")
+	mat.emission_energy_multiplier = 1.6
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(1.0, 0.79, 0.25, 0.75)
+	obj_ring = MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 1.05
+	cm.bottom_radius = 1.05
+	cm.height = 0.06
+	cm.radial_segments = 28
+	cm.rings = 1
+	obj_ring.mesh = cm
+	obj_ring.material_override = mat
+	obj_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	obj_marker.add_child(obj_ring)
+	var beam := MeshInstance3D.new()
+	var bm := CylinderMesh.new()
+	bm.top_radius = 0.05
+	bm.bottom_radius = 0.05
+	bm.height = 3.0
+	bm.radial_segments = 8
+	bm.rings = 1
+	beam.mesh = bm
+	beam.material_override = mat
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	beam.position = Vector3(0, 1.55, 0)
+	obj_marker.add_child(beam)
+	obj_cone = MeshInstance3D.new()
+	var cn := CylinderMesh.new()
+	cn.top_radius = 0.0
+	cn.bottom_radius = 0.46
+	cn.height = 0.90
+	cn.radial_segments = 14
+	obj_cone.mesh = cn
+	obj_cone.material_override = mat
+	obj_cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	obj_cone.position = Vector3(0, 3.10, 0)
+	obj_cone.rotation = Vector3(PI, 0, 0)
+	obj_marker.add_child(obj_cone)
+
+func _obj_reattach() -> void:
+	if obj_marker == null or not is_instance_valid(obj_marker):
+		_obj_build_marker()
+	if obj_marker.get_parent() != null:
+		obj_marker.get_parent().remove_child(obj_marker)
+	if world != null:
+		world.add_child(obj_marker)
+
+func _obj_tick(delta: float) -> void:
+	obj_t += delta
+	obj_tick_t += delta
+	if obj_tick_t > 0.20:
+		obj_tick_t = 0.0
+		_obj_refresh()
+	if obj_marker == null or not is_instance_valid(obj_marker):
+		return
+	var show_it := (not obj_cur.is_empty()) and String(obj_cur.get("loc", "")) == location and world != null
+	if obj_marker.get_parent() != world:
+		_obj_reattach()
+	obj_marker.visible = show_it
+	if not show_it:
+		return
+	var p := _obj_target_pos(obj_cur)
+	obj_marker.global_position = Vector3(p.x, 0.06 + sin(obj_t * 2.4) * 0.06, p.z)
+	obj_cone.position.y = 3.05 + sin(obj_t * 2.4 + 1.0) * 0.22
+	if obj_ring != null:
+		obj_ring.rotation.y = obj_t * 1.1
+
+func _obj_note(id: String) -> void:
+	if id == "work_pc":
+		stats["obj_worked"] = int(stats.get("obj_worked", 0)) + 1
+		_save()
+	_obj_refresh()
+
 func _setup_targets() -> void:
 	if location == "home":
 		targets = [
@@ -9610,6 +9796,7 @@ func _interact() -> void:
 		return
 	if near_target.is_empty() or controls_locked:
 		return
+	_obj_note(String(near_target["id"]))
 	match near_target["id"]:
 		"bed":
 			_do_sleep()
