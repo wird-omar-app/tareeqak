@@ -80,6 +80,7 @@ var sky_mat: ProceduralSkyMaterial
 var _sun_slot: int = -999
 var env_ref: Environment
 var graphics_quality: int = 1   # 0 منخفض · 1 متوسط · 2 عالي
+var apt_building: Node3D = null
 var gfx_panel: Panel
 var start_layer: CanvasLayer
 var refl_probe: ReflectionProbe
@@ -4035,6 +4036,11 @@ func _build_street() -> void:
 	_merge_static(world, "street")
 	_collapse_all(world, "street")
 	_optimize_draw(world, "street")
+	# عمارة يدخلها اللاعب — أصل من فنان خارجي، بتتضاف جنب القديم ومش بتلمس أي حاجة موجودة
+	var abld := load("res://scripts/apartment_building.gd")
+	if abld != null:
+		apt_building = abld.spawn(world, "res://assets/buildings/apartment_4f.glb",
+			Vector3(32.0, 0.15, 11.4), PI, {"collide_only": "solid"})
 	if OS.has_environment("AUDIT"):
 		_audit_overlaps("street")
 
@@ -8624,6 +8630,7 @@ func _fps_tapped(e: InputEvent) -> void:
 func _perf_tick(delta: float) -> void:
 	perf_acc += delta
 	perf_frames += 1
+	_apply_fps_visible()
 	if perf_acc < 1.0:
 		return
 	perf_ms = perf_acc / float(max(1, perf_frames)) * 1000.0
@@ -10903,6 +10910,7 @@ func _hud_v2() -> void:
 	for n in [goal_panel, id_panel, journey_panel, gfx_panel, fps_panel, btn_gfx, perf_big, btn_store]:
 		if n != null and is_instance_valid(n):
 			n.visible = false
+	_apply_fps_visible()
 	for n in [lbl_date, lbl_clock, lbl_wanted, lbl_journey]:
 		if n != null and is_instance_valid(n):
 			n.visible = false
@@ -11269,9 +11277,39 @@ func _hud_v2_ach() -> void:
 func _hud_v2_store() -> void:
 	if btn_store != null:
 		btn_store.pressed.emit()
+var fps_btn: Button = null
+var show_fps: bool = true
+
+# عدّاد الأداء: موجود من قبل بس اتخبّى في ترحيل واجهة v2. رجّعناه وبقى ليه زرار.
+func _apply_fps_visible() -> void:
+	if fps_panel != null and is_instance_valid(fps_panel):
+		fps_panel.visible = show_fps
+	if perf_big != null and is_instance_valid(perf_big):
+		perf_big.visible = false
+
+func _toggle_fps() -> void:
+	show_fps = not show_fps
+	_apply_fps_visible()
+	if fps_btn != null:
+		fps_btn.text = "عدّاد الأداء: شغال" if show_fps else "عدّاد الأداء: مقفول"
+
 func _hud_v2_settings() -> void:
 	if gfx_panel != null:
 		gfx_panel.visible = not gfx_panel.visible
+		if gfx_panel.visible and fps_btn == null:
+			gfx_panel.offset_bottom = gfx_panel.offset_top + 244
+			var fb := Button.new()
+			fb.text = "عدّاد الأداء: شغال" if show_fps else "عدّاد الأداء: مقفول"
+			if font_b:
+				fb.add_theme_font_override("font", font_b)
+			fb.add_theme_font_size_override("font_size", 20)
+			fb.position = Vector2(10, 178)
+			fb.size = Vector2(274, 48)
+			fb.pressed.connect(_toggle_fps)
+			gfx_panel.add_child(fb)
+			fps_btn = fb
+		if fps_btn != null:
+			fps_btn.text = "عدّاد الأداء: شغال" if show_fps else "عدّاد الأداء: مقفول"
 func _hud_v2_pause() -> void:
 	get_tree().paused = not get_tree().paused
 

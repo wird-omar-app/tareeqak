@@ -122,6 +122,9 @@ static func spawn(world: Node3D, glb_path: String, pos: Vector3, yaw: float, cfg
 		for ch in nd.get_children():
 			stack.append(ch)
 		if nd is MeshInstance3D and nd.mesh != null:
+			var only := String(cfg.get("collide_only", ""))
+			if only != "" and not String(nd.name).contains(only):
+				continue
 			var sb := StaticBody3D.new()
 			sb.name = "col_" + String(nd.name)
 			var cs := CollisionShape3D.new()
