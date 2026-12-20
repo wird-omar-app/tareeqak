@@ -722,3 +722,4 @@
 - **متلمسش**: HUD مقفول بقرار أومر («متلمسش الـHUD») — محتاج موافقته على شيل اللوح ده.
 - **باج مفتوح تاني**: كوليزرات عالم البيت شغالة وانت في الشارع (حيطان غير مرئية). لازم `collision_layer = 0` أو تعطيل الفيزيا لما العالم يختفي.
 - APK 1.53 (versionCode 72) كاملة + تجريبية، موقّعة.
+- Release trial-1.53: https://github.com/wird-omar-app/tareeqak/releases/download/trial-1.53/simulator-programming-life-trial-1.53.apk — الهاش متطابق بعد التنزيل (60e34cf2fa09)، التوقيع سليم، versionCode 72.
