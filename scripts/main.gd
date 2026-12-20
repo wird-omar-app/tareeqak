@@ -10708,6 +10708,17 @@ func _apt_threshold() -> void:
 	bx.size = Vector3(3.0, 0.15, 2.4)
 	shape.shape = bx
 	body.add_child(shape)
+	# أرضية العمارة في الكوليزر بتبلع اللاعب (بيوصل y=0.50 ورجليه ٣٦سم تحت الأرض).
+	# بلاطة مصمتة مستقلة تحت البصمة، سطحها العلوي 0.16.
+	var floor_body := StaticBody3D.new()
+	floor_body.name = "AptFloor"
+	floor_body.position = Vector3(12.0, 0.02, 11.9)
+	world.add_child(floor_body)
+	var fs := CollisionShape3D.new()
+	var fb := BoxShape3D.new()
+	fb.size = Vector3(18.0, 0.20, 3.4)
+	fs.shape = fb
+	floor_body.add_child(fs)
 
 func _garage_day_work() -> void:
 	if int(stats.get("garage_work_day", -1)) == day:
