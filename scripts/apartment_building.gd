@@ -203,6 +203,18 @@ static func spawn(world: Node3D, glb_path: String, pos: Vector3, yaw: float, cfg
 		cs2.transform = Transform3D(Basis(right, realup, dir), (a + b) * 0.5)
 		sb2.add_child(cs2)
 		holder.add_child(sb2)
+	# بساطات البسطة بين القلبات — من غيرها اللاعب بيطلع قلبة ويلاقي فراغ
+	for ld in cfg.get("landings", []):
+		var lp: Vector3 = ld["pos"]
+		var ls: Vector3 = ld["size"]
+		var sb4 := StaticBody3D.new()
+		var cs4 := CollisionShape3D.new()
+		var bs4 := BoxShape3D.new()
+		bs4.size = ls
+		cs4.shape = bs4
+		cs4.position = lp
+		sb4.add_child(cs4)
+		holder.add_child(sb4)
 	# أبواب: باب العمارة + باب كل شقة. كل باب ليه محور بيلف حوله.
 	var doors := []
 	var add_door := func(local_pos: Vector3, label: String, did: String, panel: Vector3):

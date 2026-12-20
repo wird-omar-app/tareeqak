@@ -17,7 +17,7 @@ func _try(z: float, mv: Vector2, tag: String) -> void:
 	await _frames(8)
 	var y0: float = m.player.global_position.y
 	var peak: float = y0
-	for i in 260:
+	for i in 300:
 		m.move_input = mv
 		await process_frame
 		peak = maxf(peak, m.player.global_position.y)

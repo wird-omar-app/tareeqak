@@ -4043,14 +4043,23 @@ func _build_street() -> void:
 		apt_building = abld.spawn(world, "res://assets/buildings/apartment_4f.glb",
 			Vector3(31.0, 0.15, 17.3), PI, {
 				"collide_only": "solid",
-				# الصرم في مساحة الميش = z الجذر - 7 (الشل نفسه متزحزح +7)
-				"exclude": [AABB(Vector3(-1.30, -0.20, -11.00), Vector3(2.60, 13.2, 7.20))],
-				# المناسيب: 0 · 3.6 · 6.6 · 9.6 · 12.6 — والطلعات بترتفع لما z تقل
+				"exclude": [AABB(Vector3(-1.30, -0.20, -11.00), Vector3(2.60, 13.4, 7.20))],
+				# السلم ببسطة في النص (دوج-لِج): قلبة تطلع ناحية +z، بسطة، قلبة ترجع ناحية -z
 				"stairs": [
-					{"from": Vector3(0.0, 0.00, 2.70), "to": Vector3(0.0, 3.60, -3.60), "width": 2.40},
-					{"from": Vector3(0.0, 3.60, 2.70), "to": Vector3(0.0, 6.60, -3.60), "width": 2.40},
-					{"from": Vector3(0.0, 6.60, 2.70), "to": Vector3(0.0, 9.60, -3.60), "width": 2.40},
-					{"from": Vector3(0.0, 9.60, 2.70), "to": Vector3(0.0, 12.60, -3.60), "width": 2.40},
+					{"from": Vector3(0.0, 0.00, 2.70), "to": Vector3(0.0, 1.80, -1.90), "width": 2.40},
+					{"from": Vector3(0.0, 1.80, -3.20), "to": Vector3(0.0, 3.60, 2.70), "width": 2.40},
+					{"from": Vector3(0.0, 3.60, 2.70), "to": Vector3(0.0, 5.10, -1.90), "width": 2.40},
+					{"from": Vector3(0.0, 5.10, -3.20), "to": Vector3(0.0, 6.60, 2.70), "width": 2.40},
+					{"from": Vector3(0.0, 6.60, 2.70), "to": Vector3(0.0, 8.10, -1.90), "width": 2.40},
+					{"from": Vector3(0.0, 8.10, -3.20), "to": Vector3(0.0, 9.60, 2.70), "width": 2.40},
+					{"from": Vector3(0.0, 9.60, 2.70), "to": Vector3(0.0, 11.10, -1.90), "width": 2.40},
+					{"from": Vector3(0.0, 11.10, -3.20), "to": Vector3(0.0, 12.60, 2.70), "width": 2.40},
+				],
+				"landings": [
+					{"pos": Vector3(0.0, 1.80, -2.55), "size": Vector3(2.60, 0.10, 1.40)},
+					{"pos": Vector3(0.0, 5.10, -2.55), "size": Vector3(2.60, 0.10, 1.40)},
+					{"pos": Vector3(0.0, 8.10, -2.55), "size": Vector3(2.60, 0.10, 1.40)},
+					{"pos": Vector3(0.0, 11.10, -2.55), "size": Vector3(2.60, 0.10, 1.40)},
 				],
 			})
 	if OS.has_environment("AUDIT"):
