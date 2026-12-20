@@ -8,6 +8,8 @@ var stats := {"id_expiry": 0, "id_no": "", "health": 84, "energy": 62, "mood": 7
 var minutes_per_second := 2.6
 
 var player: CharacterBody3D
+const FACADE_TEST := true
+var facade_test_ref: Node3D = null
 var cam: Camera3D
 var _cam_settle := 0.0
 var yaw := 0.0
@@ -4391,6 +4393,34 @@ func _street_shops() -> void:
 		var d2 = SHOP_NAMES[i2 % SHOP_NAMES.size()]
 		var s1 := Color(String(d2[1]))
 		var s2 := Color(String(d2[2]))
+		if FACADE_TEST and x2 == 2.6:
+			var fsc = load("res://assets/facades/facade_a_cream_3f-5376766d.glb")
+			if fsc != null:
+				var f3 = fsc.instantiate()
+				f3.position = Vector3(x2, 0.0, 9.46)
+				f3.rotation.y = PI
+				world.add_child(f3)
+				facade_test_ref = f3
+			# شريط اليافطة اللي الواجهة سايبه فاضي — بنحط فيه النص العربي
+			var fname := String(d2[0])
+			var flb := Label3D.new()
+			flb.text = fname
+			flb.font = font_b
+			flb.font_size = 88
+			var fpx := 0.0034
+			var fest := float(fname.length()) * 88.0 * fpx * 0.52
+			if fest > 2.4:
+				fpx = fpx * 2.4 / fest
+			flb.pixel_size = fpx
+			flb.width = 0
+			flb.modulate = Color("#2a2622")
+			flb.outline_size = 0
+			flb.double_sided = false
+			flb.position = Vector3(x2 + 0.93, 3.22, 9.33)
+			flb.rotation.y = PI
+			world.add_child(flb)
+			_crate(Vector3(x2 - 0.9, 0.22, 8.72), Color("#9c6a3c"))
+			continue
 		_shop_board(x2, 3.30, 9.46, 3.2, String(d2[0]), s1, -1.0)
 		_blade_sign(x2 - 1.45, 2.50, 9.46, -1.0, String(d2[0]), s1)
 		_awning(x2, 2.86, 9.46, 3.2, s1, s2, -1.0)
