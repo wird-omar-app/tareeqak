@@ -4469,7 +4469,7 @@ func _build_corridor(windows: SurfaceTool, window_box: Array) -> void:
 				var by: float = 3.7 + float(r) * 2.75 - 0.66
 				var bw: float = w * rng.randf_range(0.42, 0.66)
 				var bx: float = cx + rng.randf_range(-w * 0.18, w * 0.18)
-				_det_box(st, Vector3(bx, by, ff - side * 0.42), Vector3(bw, 0.14, 0.92), Color("#a99e8a"))
+				_det_box(st, Vector3(bx, by, ff - side * 0.42), Vector3(bw, 0.14, 0.92), Color("#9a8161"))
 				_det_box(st, Vector3(bx, by + 0.58, ff - side * 0.86), Vector3(bw, 0.05, 0.05), Color("#5e594e"))
 				var bars: int = int(maxf(3.0, floor(bw / 0.42)))
 				for k in bars:
@@ -4481,9 +4481,11 @@ func _build_corridor(windows: SurfaceTool, window_box: Array) -> void:
 					_det_box(st, Vector3(bx - bw * 0.34 + bw * (float(k) + 0.5) / float(maxi(items, 1)), by + 0.28, ff - side * 0.72), Vector3(0.34, rng.randf_range(0.42, 0.62), 0.03), lc)
 				# تكييف أو طبق دش على البلكونة
 				if rng.randf() < 0.35:
-					_det_box(st, Vector3(bx + bw * 0.32, by + 0.30, ff - side * 0.30), Vector3(0.52, 0.40, 0.30), Color("#cfd3d6"))
+					_det_box(st, Vector3(bx + bw * 0.32, by + 0.30, ff - side * 0.30), Vector3(0.52, 0.40, 0.30), Color("#9aa2a8"))
+					for si in 3:
+						_det_box(st, Vector3(bx + bw * 0.32, by + 0.20 + si * 0.10, ff - side * 0.45), Vector3(0.44, 0.035, 0.02), Color("#767e84"))
 				elif rng.randf() < 0.30:
-					_det_box(st, Vector3(bx - bw * 0.30, by + 0.46, ff - side * 0.55), Vector3(0.62, 0.10, 0.62), Color("#d8d5cb"))
+					_det_box(st, Vector3(bx - bw * 0.30, by + 0.46, ff - side * 0.55), Vector3(0.62, 0.10, 0.62), Color("#b4b0a4"))
 			# الطابق الأرضي: محلات وشيش حديد ودروب
 			_det_box(st, Vector3(cx, 0.40, ff - side * 0.05), Vector3(w * 0.96, 0.80, 0.1), Color("#9d9384"))
 			var bays: int = int(maxf(1.0, floor(w / 3.4)))
