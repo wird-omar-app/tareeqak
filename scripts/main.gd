@@ -3829,6 +3829,15 @@ func _build_street() -> void:
 	world.add_child(sign_shop)
 
 	boxm(world, Vector3(-15, 4.0, 12.8), Vector3(9.0, 8.0, 5.0), brick)
+	# الحيطة الغربية كانت فاضية تمامًا وواقعة في وش اللاعب — شبابيك وسلّم حريق
+	for wy in [2.5, 5.3]:
+		for wz in [11.4, 13.1, 14.8]:
+			box(world, Vector3(-19.52, wy, wz), Vector3(0.08, 1.30, 1.00), Color("#9fb6bf"), false)
+			box(world, Vector3(-19.57, wy - 0.74, wz), Vector3(0.10, 0.10, 1.16), Color("#b8b0a0"), false)
+			box(world, Vector3(-19.57, wy + 0.72, wz), Vector3(0.09, 0.09, 1.12), Color("#cfc7b6"), false)
+	box(world, Vector3(-19.58, 4.0, 12.4), Vector3(0.10, 8.0, 0.10), Color("#7c6a54"), false)
+	box(world, Vector3(-19.58, 1.6, 12.4), Vector3(0.12, 0.12, 4.6), Color("#7c6a54"), false)
+	box(world, Vector3(-19.58, 6.4, 12.4), Vector3(0.12, 0.12, 4.6), Color("#7c6a54"), false)
 	boxm(world, Vector3(0, 3.0, 12.8), Vector3(8.0, 6.0, 5.0), plaster)
 	boxm(world, Vector3(13, 4.8, 12.8), Vector3(10.0, 9.6, 5.0), brick)
 	for block in [[-15.0, 8.0, 9.0, 9.48], [0.0, 6.0, 8.0, 9.98], [13.0, 9.6, 10.0, 9.68]]:
@@ -4605,6 +4614,18 @@ func _build_corridor(windows: SurfaceTool, window_box: Array) -> void:
 				for c2 in cols:
 					var sx: float = cx - w * 0.5 + 0.85 + float(c2) * ((w - 1.7) / float(maxi(cols - 1, 1)))
 					_det_box(st, Vector3(sx, wy - 0.74, ff - side * 0.07), Vector3(1.24, 0.09, 0.22), Color("#b8b0a0"))
+			# شبابيك على الجناب — مبنى في الصف مايبقاش ليه حيطة فاضية في وش اللاعب
+			for sx2 in [-1.0, 1.0]:
+				var wxx: float = cx + sx2 * (w * 0.5 + 0.03)
+				for r3 in 3:
+					var wy3: float = 3.9 + float(r3) * 2.9
+					if wy3 > h - 1.2:
+						break
+					for d3 in 2:
+						var wz3: float = zz - depth * 0.22 + float(d3) * (depth * 0.44)
+						_det_box(st, Vector3(wxx, wy3, wz3), Vector3(0.06, 1.28, 1.00), Color("#9fb6bf"))
+						_det_box(st, Vector3(wxx + sx2 * 0.04, wy3 - 0.72, wz3), Vector3(0.10, 0.10, 1.14), Color("#b8b0a0"))
+						_det_box(st, Vector3(wxx + sx2 * 0.04, wy3 + 0.70, wz3), Vector3(0.09, 0.09, 1.10), Color("#cfc7b6"))
 			# بلكونات بغسيل مفرود على أغلب العمارات
 			for r in rows:
 				if r == 0 or rng.randf() > 0.72:

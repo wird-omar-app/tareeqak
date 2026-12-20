@@ -19,8 +19,8 @@ func _run() -> void:
 	var c: Camera3D = m.cam
 	c.top_level = true
 	c.fov = 60.0
-	c.global_position = Vector3(-12.4, 1.75, 0.4)
-	c.look_at(Vector3(-12.4, 1.2, -4.6))
+	c.global_position = Vector3(-14.0, 1.70, 5.6)
+	c.look_at(Vector3(-14.6, 1.15, 9.4))
 	c.current = true
 	await _frames(6)
 	await RenderingServer.frame_post_draw
