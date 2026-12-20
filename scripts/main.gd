@@ -4308,7 +4308,7 @@ func _street_baked_shadows() -> void:
 		[0.0, 10.22, 0.134, 210.0, 0.16, 0.70, true],
 	]
 	var blobs := []
-	for b in [[-1.6, -2.45], [-1.6, -2.95], [5.6, -1.2], [-0.2, 8.9], [2.4, 8.9], [15.4, 8.9]]:
+	for b in [[-1.6, -2.45], [-1.6, -2.95], [5.6, -1.2], [-0.2, 8.9], [2.4, 8.9], [15.4, 8.9], [-16.0, -2.75, 0.139, 3.1, 2.5, 0.44]]:
 		blobs.append([float(b[0]), float(b[1]), 0.138, 2.6, 1.9, 0.50])
 	_shadow_mesh(bands, blobs)
 
@@ -4347,6 +4347,28 @@ func _far_skyline() -> void:
 			var zz: float = zsign * (zbase + rng.randf_range(-12.0, 16.0))
 			_add_box_faces(st, Vector3(x + bw * 0.5, bh * 0.5 - 0.4, zz), Vector3(bw, bh, bd))
 			x += bw + rng.randf_range(3.0, 10.0)
+	# صف تالت ورا الصفين مباشرة: بيسدّ الفرق اللي كان بيبان رمل فاضي
+	for zrow in [[-1.0, 17.5], [1.0, 18.5]]:
+		var zs: float = zrow[0]
+		var zb: float = zrow[1]
+		var x3 := -160.0
+		while x3 < 160.0:
+			var bw3: float = rng.randf_range(12.0, 24.0)
+			var bh3: float = rng.randf_range(9.0, 20.0)
+			var bd3: float = rng.randf_range(10.0, 18.0)
+			var zz3: float = zs * (zb + rng.randf_range(-3.0, 5.0))
+			_add_box_faces(st, Vector3(x3 + bw3 * 0.5, bh3 * 0.5 - 0.4, zz3), Vector3(bw3, bh3, bd3))
+			x3 += bw3 + rng.randf_range(2.0, 7.0)
+	# صفوف على طرفي الشارع (شرق وغرب) عشان الأفق ما يخلصش في رمل فاضي
+	for xs in [-1.0, 1.0]:
+		var z2 := -155.0
+		while z2 < 155.0:
+			var bw2: float = rng.randf_range(11.0, 22.0)
+			var bh2: float = rng.randf_range(11.0, 27.0)
+			var bd2: float = rng.randf_range(9.0, 16.0)
+			var xx: float = xs * (172.0 + rng.randf_range(-8.0, 16.0))
+			_add_box_faces(st, Vector3(xx, bh2 * 0.5 - 0.4, z2 + bd2 * 0.5), Vector3(bd2, bh2, bw2))
+			z2 += bw2 + rng.randf_range(3.0, 10.0)
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	var mat := _texmat(load("res://assets/street/plaster.png"), Color("#b6ab9a"), 7.0, 0.95)
@@ -4379,9 +4401,20 @@ func _facade_height(i: int) -> float:
 		f = 4
 	return 3.6 + 3.0 * float(f - 1)
 
+# مجموعات الواجهات: A (محلات) / B (سكني حديث) / C (قديم شعبي). كل لون في مجموعة واحدة بس.
+func _facade_set(key: String) -> String:
+	var col := key.split("_")[0]
+	if col == "beige" or col == "lightgrey" or col == "white":
+		return "b"
+	if col == "cement" or col == "darkbrick" or col == "fadedgreen":
+		return "c"
+	return "a"
+
 func _place_facade(x: float, z: float, face_back: bool, i: int) -> Node3D:
 	var key := _facade_key(i)
-	var fsc = load("res://assets/facades/facade_a_%s.glb" % key)
+	var fsc = load("res://assets/facades/facade_%s_%s.glb" % [_facade_set(key), key])
+	if fsc == null:
+		fsc = load("res://assets/facades/facade_a_%s.glb" % key)
 	if fsc == null:
 		return null
 	var n = fsc.instantiate()
@@ -4390,6 +4423,86 @@ func _place_facade(x: float, z: float, face_back: bool, i: int) -> Node3D:
 		n.rotation.y = PI
 	world.add_child(n)
 	return n
+
+# كشك بيع على الرصيف: جسم صاج مصبوغ، قزاز أخضر شفاف والبضاعة باينة من وراه،
+# مظلة قماش بشرايط وحواف متموّجة، يافطة عربي على الواجهة، وظل مخبوز تحته.
+func _build_kiosk(px: float, pz: float, title: String) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# أرضية الكشك غامقة + أرجل
+	_det_box(st, Vector3(px, 0.14, pz), Vector3(2.04, 0.10, 1.18), Color("#565a57"))
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_det_box(st, Vector3(px + sx * 0.94, 0.34, pz + sz * 0.48), Vector3(0.09, 0.44, 0.09), Color("#7d817c"))
+	# الجسم: ركنين + ضهر
+	_det_box(st, Vector3(px - 1.00, 1.38, pz), Vector3(0.14, 2.24, 1.18), Color("#e9e2d1"))
+	_det_box(st, Vector3(px + 1.00, 1.38, pz), Vector3(0.14, 2.24, 1.18), Color("#e9e2d1"))
+	_det_box(st, Vector3(px, 1.38, pz - 0.55), Vector3(2.14, 2.24, 0.10), Color("#ded6c4"))
+	# سقف + حرف قدامي
+	_det_box(st, Vector3(px, 2.54, pz), Vector3(2.26, 0.10, 1.32), Color("#cfc7b4"))
+	_det_box(st, Vector3(px, 2.72, pz + 0.62), Vector3(2.14, 0.34, 0.06), Color("#7a1c1c"))
+	# منضدة البيع
+	_det_box(st, Vector3(px, 1.02, pz + 0.38), Vector3(1.92, 0.08, 0.38), Color("#b08a58"))
+	_det_box(st, Vector3(px, 0.92, pz + 0.38), Vector3(1.86, 0.14, 0.30), Color("#8d6b40"))
+	# أرفف جوه + بضاعة ملوّنة
+	for sy in [1.30, 1.74]:
+		_det_box(st, Vector3(px, sy, pz - 0.34), Vector3(1.86, 0.05, 0.36), Color("#c3bba6"))
+		for g in 7:
+			var gc: Color = [Color("#c0392b"), Color("#2f6f9a"), Color("#d9a53c"), Color("#4f8a5b"), Color("#8a5aa8"), Color("#d06a2c"), Color("#3f4b58")][g]
+			_det_box(st, Vector3(px - 0.78 + float(g) * 0.26, sy + 0.14, pz - 0.34), Vector3(0.19, 0.23, 0.24), gc)
+	# رف تحت المنضدة
+	_det_box(st, Vector3(px, 0.62, pz + 0.34), Vector3(1.86, 0.05, 0.34), Color("#b3ab97"))
+	for g2 in 6:
+		var gc2 := Color("#9aa79c") if g2 % 2 == 0 else Color("#c9b98f")
+		_det_box(st, Vector3(px - 0.72 + float(g2) * 0.29, 0.80, pz + 0.34), Vector3(0.16, 0.30, 0.20), gc2)
+	# مظلة قماش: شرايط بلونين، حافة متدلّية بأطوال مختلفة (موج)، وتلات قوائم
+	var aw := 2.70
+	var n := int(round(aw / 0.34))
+	var sw := aw / float(n)
+	for i in n:
+		var col := Color("#b8322a") if i % 2 == 0 else Color("#efe6d2")
+		var cx: float = px - aw * 0.5 + sw * (float(i) + 0.5)
+		_det_box(st, Vector3(cx, 3.34, pz + 0.44), Vector3(sw * 0.98, 0.05, 0.94), col)
+		var drop: float = 0.20 + 0.05 * float(i % 3)
+		_det_box(st, Vector3(cx, 3.32 - drop * 0.5, pz + 0.89), Vector3(sw * 0.98, drop, 0.05), col.darkened(0.10))
+	for sx2 in [-1.0, 1.0]:
+		_det_box(st, Vector3(px + sx2 * 1.28, 1.67, pz + 0.90), Vector3(0.06, 3.34, 0.06), Color("#8d8f8a"))
+	_det_box(st, Vector3(px, 3.32, pz + 0.90), Vector3(2.62, 0.05, 0.06), Color("#8d8f8a"))
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = _detail_mat()
+	world.add_child(mi)
+	# قزاز الكشك: أخضر شفاف
+	var gm := StandardMaterial3D.new()
+	gm.albedo_color = Color(0.58, 0.80, 0.70, 0.34)
+	gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	gm.roughness = 0.06
+	gm.metallic = 0.12
+	gm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var gb := BoxMesh.new()
+	gb.size = Vector3(1.88, 1.30, 0.03)
+	var gp := MeshInstance3D.new()
+	gp.mesh = gb
+	gp.material_override = gm
+	gp.position = Vector3(px, 1.66, pz + 0.50)
+	gp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world.add_child(gp)
+	# يافطة الكشك
+	var lb := Label3D.new()
+	lb.text = title
+	lb.font = font_b
+	lb.font_size = 72
+	var lpx := 0.0042
+	var lest := float(title.length()) * 72.0 * lpx * 0.52
+	if lest > 1.66:
+		lpx = lpx * 1.66 / lest
+	lb.pixel_size = lpx
+	lb.width = 0
+	lb.double_sided = false
+	lb.outline_size = 0
+	lb.modulate = Color("#f6efdc")
+	lb.position = Vector3(px, 2.72, pz + 0.66)
+	world.add_child(lb)
 
 func _street_shops() -> void:
 	# الجانب الشمالي: واجهات الدكاكين — يافطة + مظلة + حاجات على الرصيف
@@ -4449,6 +4562,8 @@ func _street_shops() -> void:
 			_laundry(x, 5.35, -4.30, w * 0.9)
 		x += w
 		i += 1
+	# كشك قدام جزارة رجب — الكراتين المتركّمة جنبه من حلقة الدكاكين فوق
+	_build_kiosk(-16.0, -3.05, "سجاير ومياه")
 	# الجانب الجنوبي: يافطات ومظلات على الواجهة المقابلة
 	for spec in [[-15.0, 4], [2.6, 5], [13.0, 6]]:
 		var x2: float = spec[0]
@@ -4496,7 +4611,7 @@ func _street_shops() -> void:
 # ضباب أقرب + سحاب: الشارع بيبان له عمق بدل ما يقطع فجأة
 func _street_haze() -> void:
 	if env_ref != null:
-		env_ref.fog_density = 0.0125
+		env_ref.fog_density = 0.0165
 		env_ref.fog_light_color = Color("#c8c2b4")
 	var puff := _sm()
 	puff.radial_segments = 10
