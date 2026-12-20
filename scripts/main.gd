@@ -3535,9 +3535,14 @@ func _street_props() -> void:
 	for lx2 in range(-40, 70, 8):
 		_det_box(st, Vector3(float(lx2), 0.10, 1.2), Vector3(2.6, 0.02, 0.14), Color("#c8c2ae"))
 		_det_box(st, Vector3(float(lx2) + 4.0, 0.10, 1.2), Vector3(2.6, 0.02, 0.14), Color("#c8c2ae"))
-	# مطبات
+	# مطبات: قاعدة أسفلت + حرف مشطوف + شرايط صفرا وسودا — كانت لوح غامق مسطّح وبيبان كخرم في الأسفلت
 	for bx2 in [8.0, 26.0, 44.0]:
-		_det_box(st, Vector3(bx2, 0.14, 3.4), Vector3(4.0, 0.10, 1.4), Color("#5f5a50"))
+		_det_box(st, Vector3(bx2, 0.095, 3.4), Vector3(4.0, 0.07, 1.70), Color("#6d6c67"))
+		_det_box(st, Vector3(bx2, 0.145, 3.4), Vector3(3.62, 0.05, 1.34), Color("#787670"))
+		_det_box(st, Vector3(bx2, 0.178, 3.4), Vector3(3.10, 0.03, 1.06), Color("#82807a"))
+		for si in 5:
+			var sc2 := Color("#d9b23c") if si % 2 == 0 else Color("#2c2b28")
+			_det_box(st, Vector3(bx2 - 1.48 + float(si) * 0.74, 0.192, 3.4), Vector3(0.44, 0.02, 1.02), sc2)
 	# كراتين وصناديق عند المحلات
 	for kx in [9.0, 22.6, 30.2, 43.0]:
 		_det_box(st, Vector3(kx, 0.26, -3.5), Vector3(0.6, 0.52, 0.5), Color("#a9713f"))
@@ -4861,6 +4866,24 @@ func _fade_timeout() -> void:
 	_show_toast("المشهد اتأخر شوية — كمّلنا.", 3.0)
 	_log("FADE WATCHDOG fired")
 
+func _set_world_active(w: Node3D, on: bool) -> void:
+	# مش كفاية visible=false: الأجسام الفيزيائية بتفضل شغالة في الفراغ
+	# فحيطان العالم القديم كانت بتقفل على اللاعب. بنعزلها بالكامل.
+	if w == null or not is_instance_valid(w):
+		return
+	w.visible = on
+	for n in w.find_children("*", "CollisionObject3D", true, false):
+		var co := n as CollisionObject3D
+		if on:
+			if co.has_meta("lyr"):
+				co.collision_layer = int(co.get_meta("lyr"))
+				co.collision_mask = int(co.get_meta("msk"))
+		else:
+			co.set_meta("lyr", co.collision_layer)
+			co.set_meta("msk", co.collision_mask)
+			co.collision_layer = 0
+			co.collision_mask = 0
+
 func _go_to(loc: String) -> void:
 	if controls_locked or loc == location:
 		return
@@ -4868,10 +4891,10 @@ func _go_to(loc: String) -> void:
 	if _worlds.has(loc) and is_instance_valid(_worlds[loc]):
 		_log("GO -> %s (cached)" % loc)
 		if world != null and is_instance_valid(world):
-			world.visible = false
+			_set_world_active(world, false)
 			_worlds[location] = world
 		world = _worlds[loc]
-		world.visible = true
+		_set_world_active(world, true)
 		location = loc
 		if loc == "home":
 			home_door_mi = _home_door_ref
@@ -4923,7 +4946,7 @@ func _go_to(loc: String) -> void:
 	var kept_world := false
 	if world:
 		# بنحتفظ بالمشهد بدل ما نحرره: البناء هو اللي بيعمل التعليقة والشاشة السودة
-		world.visible = false
+		_set_world_active(world, false)
 		_worlds[location] = world
 		if location == "home":
 			_home_door_ref = home_door_mi
