@@ -449,6 +449,44 @@ func _mat(c: Color, glow := false, kind := "") -> StandardMaterial3D:
 		m.roughness = 0.8
 	return m
 
+# ===== الظل المرسوم (blob shadow) =====
+# مستطيل أفقي تحت اللاعب/العربية بتدرّج دائري شفاف — بديل رخيص لخريطة الظل
+var _blob_tex: Texture2D
+
+func _blob_texture() -> Texture2D:
+	if _blob_tex != null:
+		return _blob_tex
+	var g := Gradient.new()
+	g.set_color(0, Color(0, 0, 0, 0.52))
+	g.set_color(1, Color(0, 0, 0, 0.0))
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(1.0, 0.5)
+	gt.width = 128
+	gt.height = 128
+	_blob_tex = gt
+	return _blob_tex
+
+func _add_blob(parent: Node3D, radius := 0.5, y := 0.03) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(radius * 2.0, radius * 2.0)
+	mi.mesh = q
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = _blob_texture()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mi.material_override = mat
+	mi.rotation.x = -PI / 2.0
+	mi.position = Vector3(0, y, 0)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.name = "blob_shadow"
+	parent.add_child(mi)
+	return mi
+
 func box(parent: Node3D, pos: Vector3, size: Vector3, color: Color, collide := true, glow := false, rot := Vector3.ZERO) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	var bm := BoxMesh.new()
@@ -780,7 +818,9 @@ func _build_sky() -> void:
 	sun.light_color = Color("#fff2e2")
 	sun.light_energy = 1.15
 	sun.light_angular_distance = 0.5
-	sun.shadow_enabled = true
+	# الظل الحقيقي مقفول على الموبايل: أغلى pass في الرندر.
+	# بداله ظل مرسوم (blob) تحت اللاعب والعربيات — شوف _add_blob()
+	sun.shadow_enabled = false
 	sun.shadow_bias = 0.035
 	sun.shadow_normal_bias = 1.2
 	sun.shadow_blur = 1.6
@@ -3625,6 +3665,7 @@ func _build_world_bounds() -> void:
 	_asset_collision(Vector3(cx, 5.0, WORLD_MIN.y - 0.4), Vector3(sx + 6.0, 12.0, 0.8))
 	_asset_collision(Vector3(cx, 5.0, WORLD_MAX.y + 0.4), Vector3(sx + 6.0, 12.0, 0.8))
 
+var _move_vel := Vector3.ZERO   # سرعة المشي الممهّدة
 var _safe_pos := Vector3(0.0, 0.86, 2.0)
 var _safe_timer := 0.0
 var _rescue_cd := 0.0
@@ -3731,7 +3772,7 @@ func _build_street() -> void:
 	sign_tech.position = Vector3(3.75, 7.6, -4.291)
 	world.add_child(sign_tech)
 
-	boxm(world, Vector3(10.9, 2.5, -6.2), Vector3(4.6, 5.0, 3.6), plaster)
+	boxm(world, Vector3(10.9, 2.5, -6.3), Vector3(4.6, 5.0, 3.6), plaster)
 	box(world, Vector3(10.9, 5.1, -6.2), Vector3(4.8, 0.22, 3.8), Color("#cbb98f"), false)
 	box(world, Vector3(10.9, 1.35, -4.36), Vector3(2.4, 2.7, 0.12), Color("#3f4f43"), false)
 	for i in 4:
@@ -3751,9 +3792,9 @@ func _build_street() -> void:
 	sign_shop.position = Vector3(10.9, 3.9, -4.267)
 	world.add_child(sign_shop)
 
-	boxm(world, Vector3(-15, 4.0, 12.0), Vector3(9.0, 8.0, 5.0), brick)
-	boxm(world, Vector3(0, 3.0, 12.5), Vector3(8.0, 6.0, 5.0), plaster)
-	boxm(world, Vector3(13, 4.8, 12.2), Vector3(10.0, 9.6, 5.0), brick)
+	boxm(world, Vector3(-15, 4.0, 12.8), Vector3(9.0, 8.0, 5.0), brick)
+	boxm(world, Vector3(0, 3.0, 12.8), Vector3(8.0, 6.0, 5.0), plaster)
+	boxm(world, Vector3(13, 4.8, 12.8), Vector3(10.0, 9.6, 5.0), brick)
 	for block in [[-15.0, 8.0, 9.0, 9.48], [0.0, 6.0, 8.0, 9.98], [13.0, 9.6, 10.0, 9.68]]:
 		var origin: float = block[0]
 		var height: float = block[1]
@@ -7888,8 +7929,9 @@ func _bt_taper_box_uv(st: SurfaceTool, base: Vector3, size_bottom: Vector2, size
 
 # ============ اللاعب ============
 # كاميرا التالت-بيرسون: ورا اللاعب بشوية وبصّالة على ضهره
-const TP_CAM_Y := 1.68
-const TP_CAM_Z := 4.05
+# كاميرا المنظور التالت: أقرب وأضيق — البيت والتفاصيل تبان (كانت ١٫٦٨ / ٤٫٠٥ / fov ٦٨)
+const TP_CAM_Y := 1.52
+const TP_CAM_Z := 2.85
 
 var body_root: Node3D
 var body_arm_l: Node3D
@@ -8015,12 +8057,13 @@ func _build_player() -> void:
 	player.add_child(cs)
 	cam = Camera3D.new()
 	cam.position = Vector3(0, TP_CAM_Y, TP_CAM_Z)
-	cam.fov = 68.0
+	cam.fov = 56.0
 	cam.near = 0.05
 	player.add_child(cam)
 	add_child(player)
 	player.rotation.y = yaw
 	_build_player_body()
+	_add_blob(player, 0.52, 0.02)   # ظل مرسوم بدل الظل الحقيقي
 
 const DOOR_IDS := ["door", "home_door", "shop_door", "cafe_door", "garage_door", "mosque_door", "civil_door", "office_exit", "shop_exit", "cafe_exit", "garage_exit", "mosque_exit", "civil_exit", "tech_door"]
 var _door_cool := 0.0
@@ -8077,19 +8120,25 @@ func _physics_process(delta: float) -> void:
 		pass
 	elif not controls_locked:
 		var dir := Vector3(move_input.x, 0, move_input.y)
-		var speed := 2.7
+		var speed := 3.2
 		if dir.length() > 1.0:
 			dir = dir.normalized()
 		var world_dir := player.transform.basis * dir
 		if sitting and dir.length() > 0.1:
 			sitting = false
 			cam.position = Vector3(0, TP_CAM_Y, TP_CAM_Z)
-		player.velocity.x = world_dir.x * speed
-		player.velocity.z = world_dir.z * speed
+		# تسريع وتباطؤ ناعم بدل ما السرعة تتقطع فجأة — ده اللي بيخلي المشي «معلق»
+		var target := world_dir * (speed if dir.length() > 0.15 else 0.0)
+		var k := clampf(delta * 14.0, 0.0, 1.0)
+		_move_vel = _move_vel.lerp(target, k)
+		if _move_vel.length() < 0.05:
+			_move_vel = Vector3.ZERO
+		player.velocity.x = _move_vel.x
+		player.velocity.z = _move_vel.z
 	else:
 		player.velocity.x = 0
 		player.velocity.z = 0
-	var walking: bool = (not driving) and (not controls_locked) and Vector2(move_input.x, move_input.y).length() > 0.15
+	var walking: bool = (not driving) and (not controls_locked) and _move_vel.length() > 0.25
 	if sfx:
 		sfx.tick(delta, walking)
 		sfx.tick_ambient(delta, location == "street" and not driving)
