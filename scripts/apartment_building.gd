@@ -185,6 +185,9 @@ static func spawn(world: Node3D, glb_path: String, pos: Vector3, yaw: float, cfg
 					bodies += 1
 			holder.set_meta("bodies", bodies)
 			holder.set_meta("doors", [])
+			# MultiMesh لازم يتنفّذ قبل الرجوع — الأثاث المتكرر في ٨ شقق
+			if bool(cfg.get("multimesh", true)):
+				holder.set_meta("mm_saved", collapse_furniture(holder))
 			return holder
 	# كوليزر لكل ميش: floors وحيطان وسلالم — من غيرها اللاعب بيقع من غير ما يمشي جوه
 	var stack: Array = [vis]
