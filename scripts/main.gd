@@ -7992,6 +7992,15 @@ func _build_player_body() -> void:
 		break
 	if player_anim != null:
 		player_anim.playback_default_blend_time = 0.18
+		# كل أنيميشن في ملف اللاعب loop_mode = none، فالمشي كان بيتشغّل مرة واحدة
+		# ويقف على آخر فريم والجسم يفضل يزحلق — ده اللي كان باين كأن المشي «معلّق».
+		# بنلفّ الحركات المتكررة هنا بدل ما نعدّل الملف نفسه.
+		for nm in player_anim.get_animation_list():
+			var an: Animation = player_anim.get_animation(nm)
+			if an == null:
+				continue
+			if nm.begins_with("Walk") or nm.begins_with("Run") or nm.begins_with("Idle"):
+				an.loop_mode = Animation.LOOP_LINEAR
 		_play_anim("Idle")
 
 # ملف اللاعب ألوانه الأصلية مضروبة في تكستشر فاتح، لكن قيم baseColor شبه سودا
@@ -8143,14 +8152,17 @@ func _physics_process(delta: float) -> void:
 		sfx.tick(delta, walking)
 		sfx.tick_ambient(delta, location == "street" and not driving)
 		sfx.set_engine(driving)
-	_animate_body(delta, walking, 1.0)
+	# سرعة دورة المشي مربوطة بالسرعة الفعلية عشان الرجل ما تزحلقش على الأرض
+	var anim_rate: float = clampf(_move_vel.length() / 3.2, 0.55, 1.45)
+	_animate_body(delta, walking, anim_rate)
 	if not driving:
 		if not player.is_on_floor():
 			player.velocity.y -= 14.0 * delta
 		else:
 			player.velocity.y = -0.1
 		player.move_and_slide()
-		player.rotation.y = yaw
+		# لف ناعم بدل القفزة الفورية — القفزة كانت بتخلي الحركة تبان مقطوعة
+		player.rotation.y = lerp_angle(player.rotation.y, yaw, clampf(delta * 16.0, 0.0, 1.0))
 		cam.rotation.x = pitch - 0.07
 	if map_view:
 		cam.global_position = Vector3(0.0, 8.8, 0.25)

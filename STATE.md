@@ -663,3 +663,16 @@
 - **APK ١٫٥٠**: كاملة + تجريبية، versionCode ٦٩، موقّعين بنفس المفتاح، zipalign ناجح، ٤٠ ميجا.
 - **Release `trial-1.50`**: https://github.com/wird-omar-app/tareeqak/releases/download/trial-1.50/simulator-programming-life-trial-1.50.apk — الهاش متطابق بعد التنزيل.
 - **الكادر `lp50_explain.png`** مصوّر من نفس الشجرة اللي بنت ١٫٥٠.
+
+## 6:56 - دفعة الأداء والكاميرا والتخطيط + APK 1.51
+- الظلال: sun.shadow_enabled = false (الـpass اتشال) + ظل مخبوز (blob) تحت اللاعب بتكستشر متدرّج على QuadMesh غير مضاء. مفيش LightmapGI.
+- MSAA: من 4x لـ0 (anti_aliasing/quality/msaa_3d=0).
+- أرقام نفس المشهد 1600x720 (gl_compatibility، جودة 1): draw calls 536 -> 457، primitives 308,558 -> 159,019، objects 748 -> 669، VRAM 137MB -> 102MB، MSAA 4x -> 0. (ريندرر سوفتوير — مش FPS موبايل.)
+- الكاميرا: TP_CAM_Y=1.52 و TP_CAM_Z=2.85 و fov=56 — أقرب بكتير، البيت والشارع باينين من أول ما تصحى.
+- تخطيط الشارع: عمارات الجنوب كانت جوه الرصيف (وشّها 9.5-10.0 والرصيف لحد 10.2) -> اتزحزحت لـ z=12.8 (وشّها 10.3). اتأكدت بمشي فعلي: اللاعب بيمشي على الرصيف من z8 لـ z10 وبيقف عند حوائط العمارات بس.
+- المشي: السبب الحقيقي — كل أنيميشن ملف اللاعب loop_mode = none، فدورة المشي كانت بتشتغل مرة وتقف على آخر فريم والجسم يزحلق. بقى LOOP_LINEAR للـ Idle/Walk/Run، وسرعة الدورة مربوطة بالسرعة الفعلية، واللف بقى lerp_angle بدل القفزة.
+- الـHUD: الكارت وصف العملات مش متداخلين على 2400x1080 (اتأكدت بكروب بالحجم الأصلي).
+- APK 1.51 (versionCode 70): كاملة + تجريبية، موقّعة بنفس المفتاح، zipalign ناجح.
+- Release trial-1.51: https://github.com/wird-omar-app/tareeqak/releases/download/trial-1.51/simulator-programming-life-trial-1.51.apk — الهاش متطابق بعد التنزيل (38c9033013f76b59d16e6d4f7af2).
+- الاختبار: 64/64. الكادرات ph_street.png و ph_home.png من نفس الشجرة.
+- باقي: الكراتين/المظلات البيضا في الشارع لسه شكلها placeholder، ونص يافطة الكافيه مش مظبوط.
