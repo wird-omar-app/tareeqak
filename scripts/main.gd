@@ -80,7 +80,7 @@ var sky_mat: ProceduralSkyMaterial
 var _sun_slot: int = -999
 var env_ref: Environment
 var graphics_quality: int = 1   # 0 منخفض · 1 متوسط · 2 عالي
-const STEP_UP_H := 0.40
+const STEP_UP_H := 0.60
 var apt_building: Node3D = null
 var gfx_panel: Panel
 var start_layer: CanvasLayer

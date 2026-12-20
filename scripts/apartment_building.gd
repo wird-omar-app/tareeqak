@@ -175,7 +175,11 @@ static func spawn(world: Node3D, glb_path: String, pos: Vector3, yaw: float, cfg
 					var sb0 := StaticBody3D.new()
 					sb0.name = "col_" + String(cnd.name)
 					var cs0 := CollisionShape3D.new()
-					cs0.shape = cnd.mesh.create_trimesh_shape()
+					var sh0: ConcavePolygonShape3D = cnd.mesh.create_trimesh_shape()
+					# الكوليزر بيجي من برنامج مودلينج ولفّه مش مضمون — من غير ده
+					# اللاعب بيقع من فوق البلاطة لو اللف معكوس
+					sh0.backface_collision = true
+					cs0.shape = sh0
 					sb0.add_child(cs0)
 					cnd.add_child(sb0)
 					bodies += 1
