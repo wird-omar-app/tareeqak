@@ -4348,6 +4348,40 @@ func _far_skyline() -> void:
 	boxm(world, Vector3(0.0, -0.08, 0.0), Vector3(620.0, 0.06, 620.0),
 		_texmat(load("res://assets/street/stone.png"), Color("#6f6a5f"), 40.0, 0.95), false)
 
+# خلطة A (محلات) + B (سكني حديث) + C (قديم شعبي) — الشارع يبقى مدينة مش معرض
+const FACADE_MIX := [
+	"cream_3f", "cement_2f", "beige_3f", "darkbrick_4f", "sand_2f", "white_3f",
+	"fadedgreen_2f", "lightgrey_3f", "terracotta_3f", "cement_4f", "blue_2f", "darkbrick_2f",
+	"rose_3f", "grey_2f", "beige_2f", "fadedgreen_4f", "white_2f", "cream_2f",
+	"darkbrick_3f", "lightgrey_2f", "sand_3f", "cement_3f", "blue_3f", "rose_2f",
+]
+
+func _facade_key(i: int) -> String:
+	return String(FACADE_MIX[posmod(i, FACADE_MIX.size())])
+
+func _facade_height(i: int) -> float:
+	var k := _facade_key(i)
+	var f := 3
+	if k.ends_with("1f"):
+		f = 1
+	elif k.ends_with("2f"):
+		f = 2
+	elif k.ends_with("4f"):
+		f = 4
+	return 3.6 + 3.0 * float(f - 1)
+
+func _place_facade(x: float, z: float, face_back: bool, i: int) -> Node3D:
+	var key := _facade_key(i)
+	var fsc = load("res://assets/facades/facade_a_%s.glb" % key)
+	if fsc == null:
+		return null
+	var n = fsc.instantiate()
+	n.position = Vector3(x, 0.0, z)
+	if face_back:
+		n.rotation.y = PI
+	world.add_child(n)
+	return n
+
 func _street_shops() -> void:
 	# الجانب الشمالي: واجهات الدكاكين — يافطة + مظلة + حاجات على الرصيف
 	var x := -40.0
@@ -4356,16 +4390,31 @@ func _street_shops() -> void:
 		var d = SHOP_NAMES[i % SHOP_NAMES.size()]
 		var c1 := Color(String(d[1]))
 		var c2 := Color(String(d[2]))
-		var w := 4.6 if i % 3 != 0 else 3.6
-		# واجهة المحل: فتحة غامقة وزجاج ودرج
-		box(world, Vector3(x, 1.30, -4.34), Vector3(w, 2.60, 0.10), Color("#3b3f3d"), false)
-		box(world, Vector3(x, 1.28, -4.27), Vector3(w * 0.78, 2.10, 0.05), Color("#8fb3ba"), false)
-		box(world, Vector3(x, 1.28, -4.25), Vector3(0.07, 2.10, 0.03), Color("#5f6b6c"), false)
-		box(world, Vector3(x, 0.10, -4.10), Vector3(w * 0.9, 0.20, 0.50), Color("#b9b2a2"), false)
-		_shop_board(x, 3.42, -4.36, w * 0.92, String(d[0]), c1)
+		var w := 4.0
+		# واجهة GLB جاهزة (٤ م) + جسم مبنى وراها بارتفاعها
+		var fh := _facade_height(i)
+		var fn := _place_facade(x, -4.36, false, i)
+		if fn == null:
+			box(world, Vector3(x, 1.30, -4.34), Vector3(w, 2.60, 0.10), Color("#3b3f3d"), false)
+		box(world, Vector3(x, fh * 0.5 + 0.2, -7.1), Vector3(w, fh + 0.4, 5.4), Color("#c9bda6"), false)
+		# نص عربي على شريط اليافطة الكريمي اللي الواجهة سايبه فاضي
+		var tlb := Label3D.new()
+		tlb.text = String(d[0])
+		tlb.font = font_b
+		tlb.font_size = 88
+		var tpx := 0.0034
+		var test := float(String(d[0]).length()) * 88.0 * tpx * 0.52
+		if test > 2.4:
+			tpx = tpx * 2.4 / test
+		tlb.pixel_size = tpx
+		tlb.width = 0
+		tlb.modulate = Color("#2a2622")
+		tlb.outline_size = 0
+		tlb.double_sided = false
+		tlb.position = Vector3(x - 0.93, 3.22, -4.24)
+		world.add_child(tlb)
 		if i % 2 == 0:
 			_blade_sign(x - w * 0.5 + 0.30, 2.55, -4.34, 1.0, String(d[0]), c1)
-		_awning(x, 2.92, -4.36, w * 0.94, c1, c2)
 		# حاجات على الرصيف
 		_crate(Vector3(x - w * 0.38, 0.22, -3.55), Color("#a9713f"))
 		if i % 2 == 0:
@@ -4384,7 +4433,7 @@ func _street_shops() -> void:
 			_ac_unit(Vector3(x + 1.1, 3.95, -4.42), 1.0)
 		else:
 			_laundry(x, 5.35, -4.30, w * 0.9)
-		x += w + 2.6
+		x += w
 		i += 1
 	# الجانب الجنوبي: يافطات ومظلات على الواجهة المقابلة
 	for spec in [[-15.0, 4], [2.6, 5], [13.0, 6]]:
@@ -4393,14 +4442,12 @@ func _street_shops() -> void:
 		var d2 = SHOP_NAMES[i2 % SHOP_NAMES.size()]
 		var s1 := Color(String(d2[1]))
 		var s2 := Color(String(d2[2]))
-		if FACADE_TEST and x2 == 2.6:
-			var fsc = load("res://assets/facades/facade_a_cream_3f-5376766d.glb")
-			if fsc != null:
-				var f3 = fsc.instantiate()
-				f3.position = Vector3(x2, 0.0, 9.46)
-				f3.rotation.y = PI
-				world.add_child(f3)
+		if FACADE_TEST:
+			var f3 := _place_facade(x2, 9.46, true, i2 + 5)
+			if f3 != null:
 				facade_test_ref = f3
+				var fh2 := _facade_height(i2 + 5)
+				box(world, Vector3(x2, fh2 * 0.5 + 0.2, 12.4), Vector3(4.0, fh2 + 0.4, 5.4), Color("#c9bda6"), false)
 			# شريط اليافطة اللي الواجهة سايبه فاضي — بنحط فيه النص العربي
 			var fname := String(d2[0])
 			var flb := Label3D.new()
@@ -9502,12 +9549,12 @@ func _obj_build_marker() -> void:
 	mat.emission_energy_multiplier = 1.6
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(1.0, 0.79, 0.25, 0.75)
+	mat.albedo_color = Color(1.0, 0.82, 0.32, 0.66)
 	obj_ring = MeshInstance3D.new()
 	var cm := CylinderMesh.new()
-	cm.top_radius = 1.05
-	cm.bottom_radius = 1.05
-	cm.height = 0.06
+	cm.top_radius = 0.85
+	cm.bottom_radius = 0.85
+	cm.height = 0.04
 	cm.radial_segments = 28
 	cm.rings = 1
 	obj_ring.mesh = cm
@@ -9516,26 +9563,26 @@ func _obj_build_marker() -> void:
 	obj_marker.add_child(obj_ring)
 	var beam := MeshInstance3D.new()
 	var bm := CylinderMesh.new()
-	bm.top_radius = 0.05
-	bm.bottom_radius = 0.05
-	bm.height = 3.0
-	bm.radial_segments = 8
+	bm.top_radius = 0.07
+	bm.bottom_radius = 0.07
+	bm.height = 6.2
+	bm.radial_segments = 6
 	bm.rings = 1
 	beam.mesh = bm
 	beam.material_override = mat
 	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	beam.position = Vector3(0, 1.55, 0)
+	beam.position = Vector3(0, 3.1, 0)
 	obj_marker.add_child(beam)
 	obj_cone = MeshInstance3D.new()
 	var cn := CylinderMesh.new()
 	cn.top_radius = 0.0
-	cn.bottom_radius = 0.46
-	cn.height = 0.90
-	cn.radial_segments = 14
+	cn.bottom_radius = 0.26
+	cn.height = 0.42
+	cn.radial_segments = 12
 	obj_cone.mesh = cn
 	obj_cone.material_override = mat
 	obj_cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	obj_cone.position = Vector3(0, 3.10, 0)
+	obj_cone.position = Vector3(0, 6.35, 0)
 	obj_cone.rotation = Vector3(PI, 0, 0)
 	obj_marker.add_child(obj_cone)
 
@@ -9563,7 +9610,7 @@ func _obj_tick(delta: float) -> void:
 		return
 	var p := _obj_target_pos(obj_cur)
 	obj_marker.global_position = Vector3(p.x, 0.06 + sin(obj_t * 2.4) * 0.06, p.z)
-	obj_cone.position.y = 3.05 + sin(obj_t * 2.4 + 1.0) * 0.22
+	obj_cone.position.y = 6.30 + sin(obj_t * 2.4 + 1.0) * 0.12
 	if obj_ring != null:
 		obj_ring.rotation.y = obj_t * 1.1
 
