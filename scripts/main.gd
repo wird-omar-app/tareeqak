@@ -4393,10 +4393,15 @@ func _street_shops() -> void:
 		var w := 4.0
 		# واجهة GLB جاهزة (٤ م) + جسم مبنى وراها بارتفاعها
 		var fh := _facade_height(i)
-		var fn := _place_facade(x, -4.36, false, i)
+		var fn = null
+		if OS.get_environment("FACADE_OFF") != "1":
+			fn = _place_facade(x, -4.36, false, i)
 		if fn == null:
 			box(world, Vector3(x, 1.30, -4.34), Vector3(w, 2.60, 0.10), Color("#3b3f3d"), false)
-		box(world, Vector3(x, fh * 0.5 + 0.2, -7.1), Vector3(w, fh + 0.4, 5.4), Color("#c9bda6"), false)
+			box(world, Vector3(x, 1.28, -4.27), Vector3(w * 0.78, 2.10, 0.05), Color("#8fb3ba"), false)
+			box(world, Vector3(x, 0.10, -4.10), Vector3(w * 0.9, 0.20, 0.50), Color("#b9b2a2"), false)
+		if OS.get_environment("NO_BACKING") != "1":
+			box(world, Vector3(x, fh * 0.5 + 0.2, -7.1), Vector3(w, fh + 0.4, 5.4), Color("#c9bda6"), false)
 		# نص عربي على شريط اليافطة الكريمي اللي الواجهة سايبه فاضي
 		var tlb := Label3D.new()
 		tlb.text = String(d[0])
@@ -9433,6 +9438,7 @@ func _show_toast(txt: String, secs := 3.0) -> void:
 var obj_marker: Node3D = null
 var obj_ring: MeshInstance3D = null
 var obj_cone: MeshInstance3D = null
+var obj_badge: Sprite3D = null
 var obj_cur: Dictionary = {}
 var obj_t := 0.0
 var obj_tick_t := 0.0
@@ -9585,6 +9591,24 @@ func _obj_build_marker() -> void:
 	obj_cone.position = Vector3(0, 6.35, 0)
 	obj_cone.rotation = Vector3(PI, 0, 0)
 	obj_marker.add_child(obj_cone)
+	# دايرة بتلف مع الكاميرا — عشان العلامة تبان من بعيد من غير ما تحجب الباب
+	var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	for iy in 64:
+		for ix in 64:
+			var dx := float(ix) - 31.5
+			var dy := float(iy) - 31.5
+			var rr := sqrt(dx * dx + dy * dy)
+			if rr > 21.0 and rr < 29.0:
+				img.set_pixel(ix, iy, Color(1.0, 0.82, 0.32, 0.92))
+	var badge := Sprite3D.new()
+	badge.texture = ImageTexture.create_from_image(img)
+	badge.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	badge.pixel_size = 0.028
+	badge.position = Vector3(0, 6.55, 0)
+	badge.no_depth_test = false
+	badge.shaded = false
+	obj_marker.add_child(badge)
+	obj_badge = badge
 
 func _obj_reattach() -> void:
 	if obj_marker == null or not is_instance_valid(obj_marker):
@@ -9613,6 +9637,8 @@ func _obj_tick(delta: float) -> void:
 	obj_cone.position.y = 6.30 + sin(obj_t * 2.4 + 1.0) * 0.12
 	if obj_ring != null:
 		obj_ring.rotation.y = obj_t * 1.1
+	if obj_badge != null:
+		obj_badge.position.y = 6.55 + sin(obj_t * 2.4 + 0.6) * 0.14
 
 func _obj_note(id: String) -> void:
 	if id == "work_pc":
