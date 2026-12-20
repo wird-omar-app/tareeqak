@@ -4049,7 +4049,7 @@ func _build_street() -> void:
 	var abld := load("res://scripts/apartment_building.gd")
 	if abld != null:
 		apt_building = abld.spawn(world, "res://assets/buildings/apartment_4f.glb",
-			Vector3(12.0, 0.15, 17.3), PI, {
+			Vector3(12.0, 0.15, 17.3), 0.0, {
 				"collide_only": "solid",
 				# ملف الكوليزر المنفصل (box + ramp) — المرئي من غير كوليزر خالص.
 				# لو الملف مش موجود بعد، بيرجع لكوليزر trimesh من المرئي نفسه.
