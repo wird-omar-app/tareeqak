@@ -1,0 +1,209 @@
+extends RefCounted
+# عمارة يدخلها اللاعب — نفس العالم، مفيش loading ومفيش مشهد جديد.
+#
+# الاستخدام (لما الـGLB يوصل):
+#   var b := load("res://scripts/apartment_building.gd")
+#   var cfg := {
+#     "floors": 4,
+#     "door": Vector3(0, 0, 2.6),        # مكان باب العمارة في الإحداثيات المحلية
+#     "door_size": Vector3(1.1, 2.2, 0.12),
+#     "stairs": [{"from": Vector3(-3, 0, 0), "to": Vector3(-3, 3.2, 4.2), "width": 1.3}],
+#     "apartments": [Vector3(-4, 0, 0), Vector3(4, 0, 0), ...],   # مكان باب كل شقة
+#   }
+#   var node := b.spawn(world, "res://assets/buildings/apartment_4f.glb", Vector3(20, 0, -9), PI, cfg)
+#
+# المهم: الأبواب بتتسجّل في قايمة التارجتس اللي main بيقراها، والسلم بياخد
+# كوليزر برامب مخفي لأن CharacterBody3D في Godot 4 مش بيطلع درج لوحده.
+
+# ---------- تدقيق الأصل قبل ما نركّبه ----------
+static func audit(glb_path: String) -> Dictionary:
+	var out := {
+		"path": glb_path, "ok": false, "error": "",
+		"scene_ok": false, "meshes": 0, "nodes": 0,
+		"triangles": 0, "vertices": 0,
+		"materials": 0, "std_materials": 0, "non_std_materials": [],
+		"textures": 0, "tex_sizes": [], "tex_max": 0,
+		"aabb": Vector3.ZERO, "aabb_min": Vector3.ZERO, "aabb_max": Vector3.ZERO,
+		"heavy_meshes": [],
+	}
+	if not ResourceLoader.exists(glb_path):
+		out["error"] = "الملف مش موجود"
+		return out
+	var ps = load(glb_path)
+	if ps == null:
+		out["error"] = "Godot فشل يحمّل الملف (مش GLB سليم؟)"
+		return out
+	if not (ps is PackedScene):
+		out["error"] = "مش PackedScene — الاستيراد مش scene واحدة"
+		return out
+	out["scene_ok"] = true
+	var root = ps.instantiate()
+	if root == null:
+		out["error"] = "instantiate رجّع null"
+		return out
+	var mats := {}
+	var texs := {}
+	var amin := Vector3(INF, INF, INF)
+	var amax := Vector3(-INF, -INF, -INF)
+	var stack: Array = [[root, Transform3D.IDENTITY]]
+	while stack.size() > 0:
+		var ent: Array = stack.pop_back()
+		var nd: Node = ent[0]
+		var xf: Transform3D = ent[1]
+		out["nodes"] = int(out["nodes"]) + 1
+		var xf2: Transform3D = xf
+		if nd is Node3D:
+			xf2 = xf * (nd as Node3D).transform
+		for ch in nd.get_children():
+			stack.append([ch, xf2])
+		if nd is MeshInstance3D and nd.mesh != null:
+			out["meshes"] = int(out["meshes"]) + 1
+			var m: Mesh = nd.mesh
+			var tris := 0
+			for s in m.get_surface_count():
+				var arr = m.surface_get_arrays(s)
+				var idx = arr[Mesh.ARRAY_INDEX]
+				if idx != null:
+					tris += int(idx.size()) / 3
+				else:
+					var v = arr[Mesh.ARRAY_VERTEX]
+					if v != null:
+						tris += int(v.size()) / 3
+				var mm = m.surface_get_material(s)
+				if mm != null:
+					mats[mm] = true
+			out["triangles"] = int(out["triangles"]) + tris
+			var ab: AABB = xf2 * m.get_aabb()
+			amin = Vector3(min(amin.x, ab.position.x), min(amin.y, ab.position.y), min(amin.z, ab.position.z))
+			amax = Vector3(max(amax.x, ab.end.x), max(amax.y, ab.end.y), max(amax.z, ab.end.z))
+			if tris > 20000:
+				out["heavy_meshes"].append([nd.name, tris])
+	for mm2 in mats.keys():
+		out["materials"] = int(out["materials"]) + 1
+		if mm2 is StandardMaterial3D:
+			out["std_materials"] = int(out["std_materials"]) + 1
+			for k in ["albedo_texture", "normal_texture", "roughness_texture", "metallic_texture"]:
+				var t = mm2.get(k)
+				if t != null:
+					texs[t] = true
+		else:
+			out["non_std_materials"].append(mm2.get_class() if mm2 != null else "null")
+	for t2 in texs.keys():
+		out["textures"] = int(out["textures"]) + 1
+		var sz: int = maxi(t2.get_width(), t2.get_height())
+		out["tex_sizes"].append([t2.resource_path.get_file(), t2.get_width(), t2.get_height()])
+		out["tex_max"] = maxi(int(out["tex_max"]), sz)
+	if amin.x < INF:
+		out["aabb_min"] = amin
+		out["aabb_max"] = amax
+		out["aabb"] = amax - amin
+	root.queue_free()
+	out["ok"] = true
+	return out
+
+# ---------- التركيب في العالم ----------
+static func spawn(world: Node3D, glb_path: String, pos: Vector3, yaw: float, cfg: Dictionary) -> Node3D:
+	var ps = load(glb_path)
+	if ps == null:
+		push_error("apartment_building: مش قادر يحمّل " + glb_path)
+		return null
+	var holder := Node3D.new()
+	holder.name = "ApartmentBuilding"
+	holder.position = pos
+	holder.rotation.y = yaw
+	world.add_child(holder)
+	var vis = ps.instantiate()
+	holder.add_child(vis)
+	# كوليزر لكل ميش: floors وحيطان وسلالم — من غيرها اللاعب بيقع من غير ما يمشي جوه
+	var bodies := 0
+	var stack: Array = [vis]
+	while stack.size() > 0:
+		var nd: Node = stack.pop_back()
+		for ch in nd.get_children():
+			stack.append(ch)
+		if nd is MeshInstance3D and nd.mesh != null:
+			var sb := StaticBody3D.new()
+			sb.name = "col_" + String(nd.name)
+			var cs := CollisionShape3D.new()
+			cs.shape = nd.mesh.create_trimesh_shape()
+			sb.add_child(cs)
+			nd.add_child(sb)
+			bodies += 1
+	# برامب مخفي فوق كل سلم — CharacterBody3D مش بيطلع درجة لوحده
+	for st in cfg.get("stairs", []):
+		var a: Vector3 = st["from"]
+		var b: Vector3 = st["to"]
+		var w: float = float(st.get("width", 1.3))
+		var flat := Vector3(b.x - a.x, 0, b.z - a.z)
+		var run := flat.length()
+		if run < 0.2:
+			continue
+		var rise: float = b.y - a.y
+		var slope := atan2(rise, run)
+		var length := sqrt(run * run + rise * rise)
+		var sb2 := StaticBody3D.new()
+		var cs2 := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = Vector3(w, 0.10, length)
+		cs2.shape = bs
+		cs2.position = (a + b) * 0.5
+		cs2.rotation = Vector3(-slope, atan2(flat.x, flat.z), 0)
+		sb2.add_child(cs2)
+		holder.add_child(sb2)
+	# أبواب: باب العمارة + باب كل شقة. كل باب ليه محور بيلف حوله.
+	var doors := []
+	var add_door := func(local_pos: Vector3, label: String, did: String, panel: Vector3):
+		var pivot := Node3D.new()
+		pivot.position = local_pos
+		holder.add_child(pivot)
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = panel
+		mi.mesh = bm
+		mi.position = Vector3(panel.x * 0.5, panel.y * 0.5, 0.0)
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color("#6b4a2f")
+		mat.roughness = 0.8
+		mi.material_override = mat
+		pivot.add_child(mi)
+		var sb3 := StaticBody3D.new()
+		var cs3 := CollisionShape3D.new()
+		var bs3 := BoxShape3D.new()
+		bs3.size = panel
+		cs3.shape = bs3
+		cs3.position = Vector3(panel.x * 0.5, panel.y * 0.5, 0.0)
+		sb3.add_child(cs3)
+		pivot.add_child(sb3)
+		doors.append({"id": did, "label": label, "pivot": pivot, "open": false})
+	if cfg.has("door"):
+		var ds: Vector3 = cfg.get("door_size", Vector3(1.1, 2.2, 0.12))
+		add_door.call(cfg["door"], "باب العمارة", "apt_building_door", ds)
+	var i := 0
+	for ap in cfg.get("apartments", []):
+		add_door.call(ap, "شقة " + str(i + 1), "apt_door_%d" % i, Vector3(1.0, 2.1, 0.10))
+		i += 1
+	holder.set_meta("doors", doors)
+	holder.set_meta("bodies", bodies)
+	return holder
+
+# كل باب بيلف ٩٠ درجة حول محوره. بترجّع تارجتس جاهزة لـmain.
+static func door_targets(holder: Node3D) -> Array:
+	var out := []
+	if holder == null or not holder.has_meta("doors"):
+		return out
+	for d in holder.get_meta("doors"):
+		var pv: Node3D = d["pivot"]
+		out.append({
+			"id": d["id"],
+			"label": d["label"],
+			"pos": pv.global_position + Vector3(0, 1.0, 0),
+			"pivot": pv,
+			"open": false,
+		})
+	return out
+
+static func toggle_door(t: Dictionary) -> void:
+	var pv: Node3D = t["pivot"]
+	t["open"] = not bool(t["open"])
+	var tw := pv.create_tween()
+	tw.tween_property(pv, "rotation:y", -PI * 0.5 if bool(t["open"]) else 0.0, 0.35)
