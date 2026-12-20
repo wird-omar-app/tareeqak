@@ -101,6 +101,47 @@ static func audit(glb_path: String) -> Dictionary:
 	out["ok"] = true
 	return out
 
+
+# trimesh مع استبعاد منطقة: بنشيل أي مثلث مركزه جوه واحد من البوكسات.
+# بنستخدمها عشان نفضّي منطقة السلم من كوليزر الشل ونسيب البرامب لوحده.
+static func _trimesh_excluding(mesh: Mesh, boxes: Array) -> ConcavePolygonShape3D:
+	var faces := PackedVector3Array()
+	for s in mesh.get_surface_count():
+		var arr = mesh.surface_get_arrays(s)
+		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		if v == null:
+			continue
+		var idx = arr[Mesh.ARRAY_INDEX]
+		if idx != null:
+			for i in range(0, idx.size(), 3):
+				var a := v[idx[i]]
+				var b := v[idx[i + 1]]
+				var c := v[idx[i + 2]]
+				if _skipped((a + b + c) / 3.0, boxes):
+					continue
+				faces.append(a)
+				faces.append(b)
+				faces.append(c)
+		else:
+			for i in range(0, v.size(), 3):
+				var a2 := v[i]
+				var b2 := v[i + 1]
+				var c2 := v[i + 2]
+				if _skipped((a2 + b2 + c2) / 3.0, boxes):
+					continue
+				faces.append(a2)
+				faces.append(b2)
+				faces.append(c2)
+	var sh := ConcavePolygonShape3D.new()
+	sh.set_faces(faces)
+	return sh
+
+static func _skipped(c: Vector3, boxes: Array) -> bool:
+	for bx in boxes:
+		if (bx as AABB).has_point(c):
+			return true
+	return false
+
 # ---------- التركيب في العالم ----------
 static func spawn(world: Node3D, glb_path: String, pos: Vector3, yaw: float, cfg: Dictionary) -> Node3D:
 	var ps = load(glb_path)
@@ -128,7 +169,11 @@ static func spawn(world: Node3D, glb_path: String, pos: Vector3, yaw: float, cfg
 			var sb := StaticBody3D.new()
 			sb.name = "col_" + String(nd.name)
 			var cs := CollisionShape3D.new()
-			cs.shape = nd.mesh.create_trimesh_shape()
+			var ex: Array = cfg.get("exclude", [])
+			if ex.size() > 0:
+				cs.shape = _trimesh_excluding(nd.mesh, ex)
+			else:
+				cs.shape = nd.mesh.create_trimesh_shape()
 			sb.add_child(cs)
 			nd.add_child(sb)
 			bodies += 1

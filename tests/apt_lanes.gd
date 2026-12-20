@@ -20,14 +20,14 @@ func _run() -> void:
 	m.driving = false
 	m.sitting = false
 	m.joy_touch = 1
-	for wx in [31.0, 31.4, 30.6]:
-		m.player.global_position = Vector3(wx, 1.30, 15.9)
+	for wx in [31.0, 30.7, 31.3]:
+		m.player.global_position = Vector3(wx, 0.70, 16.5)
 		m.yaw = 0.0
 		m.player.rotation.y = 0.0
 		m.player.velocity = Vector3.ZERO
 		await _frames(10)
 		var peak: float = m.player.global_position.y
-		for i in 90:
+		for i in 150:
 			m.move_input = Vector2(0, 1)
 			await process_frame
 			peak = maxf(peak, m.player.global_position.y)

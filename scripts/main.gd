@@ -4043,7 +4043,14 @@ func _build_street() -> void:
 		apt_building = abld.spawn(world, "res://assets/buildings/apartment_4f.glb",
 			Vector3(32.0, 0.15, 11.4), PI, {
 				"collide_only": "solid",
-				"stairs": [{"from": Vector3(1.0, 0.70, -4.6), "to": Vector3(1.0, 3.62, -8.35), "width": 1.8}],
+				# منطقة السلم: بنشيل كوليزر الشل منها خالص ونسيب البرامب لوحده
+				"exclude": [AABB(Vector3(0.35, 0.0, -9.8), Vector3(1.3, 13.9, 5.0))],
+				"stairs": [
+					{"from": Vector3(1.0, -0.10, -4.0), "to": Vector3(1.0, 3.50, -9.5), "width": 1.8},
+					{"from": Vector3(1.0, 3.50, -4.0), "to": Vector3(1.0, 7.10, -9.5), "width": 1.8},
+					{"from": Vector3(1.0, 7.10, -4.0), "to": Vector3(1.0, 10.70, -9.5), "width": 1.8},
+					{"from": Vector3(1.0, 10.70, -4.0), "to": Vector3(1.0, 13.50, -9.5), "width": 1.8},
+				],
 			})
 	if OS.has_environment("AUDIT"):
 		_audit_overlaps("street")
