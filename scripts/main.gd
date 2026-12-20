@@ -4584,6 +4584,17 @@ func _street_shops() -> void:
 		i += 1
 	# كشك قدام جزارة رجب — الكراتين المتركّمة جنبه من حلقة الدكاكين فوق
 	_build_kiosk(-16.0, -3.05, "سجاير ومياه")
+	# بروبس الرصيف اللي كانت متعلّقة بواجهات الدكاكين: لما المباني القديمة تختفي
+	# لازم تفضل، وإلا الشارع يبقى فاضي وميت.
+	if HIDE_OLD_BUILDINGS:
+		for px in [-13.0, -5.0, 3.0, 11.0, 19.0]:
+			_gas_cylinder(Vector3(px + 0.4, 0.0, -3.62))
+			_wood_chair(Vector3(px - 0.5, 0.0, -3.30), 0.4)
+			_plant_pot(Vector3(px + 0.46, 0.0, -4.02))
+		_jar(Vector3(2.0, 0.0, -3.62), Color("#c9752f"), 0.30)
+		_jar(Vector3(10.0, 0.0, -3.66), Color("#4f8a5b"), 0.26)
+		_crate(Vector3(-8.0, 0.22, -3.55), Color("#a9713f"))
+		_crate(Vector3(16.0, 0.22, -3.55), Color("#8e5f34"))
 	# الجانب الجنوبي: يافطات ومظلات على الواجهة المقابلة
 	for spec in ([] if HIDE_OLD_BUILDINGS else [[-15.0, 4], [2.6, 5], [13.0, 6]]):
 		var x2: float = spec[0]
@@ -5522,7 +5533,7 @@ func _build_traffic() -> void:
 	world.add_child(traffic)
 	for spec in [
 		{"kind": "sedan", "x": -60.0, "dir": 1, "speed": 8.6},
-		{"kind": "bus", "x": 46.0, "dir": -1, "speed": 6.4},
+		{"kind": "bus", "x": 112.0, "dir": -1, "speed": 6.4},
 		{"kind": "tuktuk", "x": -40.0, "dir": 1, "speed": 5.4},
 		{"kind": "sedan", "x": 72.0, "dir": -1, "speed": 8.0},
 		{"kind": "tuktuk", "x": -34.0, "dir": -1, "speed": 4.6},
@@ -5711,7 +5722,9 @@ func _fit_sedan(asset: Node3D, target_length: float) -> void:
 
 # ============ الشرطة والكمين ============
 const Police = preload("res://data/police.gd")
+const CaseFile = preload("res://data/case_file.gd")
 var police
+var case_file
 var sfx
 var police_car: Node3D
 var police_lights: Array = []
@@ -6553,6 +6566,9 @@ func _drive_update(delta: float) -> void:
 func _build_police() -> void:
 	police = Police.new()
 	crime = Crime.new()
+	case_file = CaseFile.new()
+	case_file.record = int(stats.get("record", 0))
+	case_file.cases = Array(stats.get("cases", []))
 	police.docs = {"license": bool(stats.get("license", false)), "car_license": bool(stats.get("car_license", false)), "insurance": bool(stats.get("insurance", false)), "id": _id_valid()}
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -7226,6 +7242,7 @@ func _shop_choice(id: String) -> void:
 				police.report("steal_shop")
 			_show_toast(str(r["text"]), 4.5)
 			_save()
+			_file_case("steal_shop")
 		"fight":
 			var line := ""
 			if spent_today > 0:
@@ -7252,6 +7269,8 @@ func _mug_choice(id: String) -> void:
 	stats["health"] = clampf(float(stats["health"]) + float(r["health"]), 0.0, 100.0)
 	if float(r["heat"]) > 0.0 and police != null:
 		police.report("mugging" if id == "fight" else "resist")
+		if id == "fight":
+			_file_case("mugging")
 	_mug_close()
 	_show_toast(str(r["text"]), 4.5)
 	_save()
@@ -8766,6 +8785,7 @@ func _physics_process(delta: float) -> void:
 		_sub_daily_tick()
 		_contract_new_day()
 		_rent_check()
+		_court_reminder()
 		_award_check()
 		if int(stats.get("installment_left", 0)) > 0:
 			var inst := int(stats["installment"])
@@ -9573,6 +9593,7 @@ func _build_hud() -> void:
 	ctx_glyph.setup("hand", Color("#eaf4ff"))
 	ctx_label = _label(ctx_bg, "", font_b, 14, Color("#cfe6ff"), Vector2(0, 80), Vector2(108, 22), true, HORIZONTAL_ALIGNMENT_CENTER)
 	_build_police_panel(root)
+	_build_court_panel(root)
 	_build_mug_panel(root)
 	_build_store_panel(root)
 	root.add_child(btn_interact)
@@ -10293,7 +10314,7 @@ func _interact() -> void:
 		"university_door":
 			_open_place("university")
 		"court_door":
-			_open_place("court")
+			_court_enter()
 		"civil_queue":
 			_civil_renew()
 		"civil_exit":
@@ -10481,6 +10502,198 @@ func _serve_sentence() -> void:
 	await get_tree().create_timer(2.0).timeout
 	if bool(stats.get("homeless", false)):
 		_show_toast("ومعاكش تتطلع إيجار. الشقة اتأجرت لحد تاني — مفيش بيت ترجع له.", 6.0)
+
+# ============ المحضر والمحكمة والسابقة ============
+# الدورة: جريمة → شهود → محضر في القسم → ميعاد جلسة → حكم (غرامة أو حبس) → سابقة بتفضل معاك.
+# الحساب كله في data/case_file.gd — هنا الشاشة والربط بس.
+var court_panel: Control = null
+var court_title: Label = null
+var court_buttons: Array = []
+var court_case: Dictionary = {}
+var court_open := false
+
+# كام واحد شاف الجريمة. الكاميرا فوق باب البقالة، الكاشير في النهار، المارّة في الشارع،
+# والشرطة كمان لو هي أصلاً باصة عليك.
+func _theft_witnesses(crime_id: String) -> int:
+	if case_file == null:
+		return 0
+	var night := _is_night()
+	var camera := false
+	var cashier := false
+	var passers := 0
+	var watching: bool = police != null and police.level >= 1
+	match crime_id:
+		"steal_shop":
+			if night:
+				# الشارع فاضي بالليل — نص الحالات محدش شاف حاجة
+				passers = 0 if _mug_rng.randf() < 0.55 else 1
+			else:
+				camera = true
+				cashier = true
+				passers = 1 if _mug_rng.randf() < 0.5 else 0
+		"mugging":
+			passers = 1
+			camera = not night
+		"steal_car":
+			camera = true
+			passers = 1
+	return case_file.count_witnesses(camera, cashier, passers, watching)
+
+# بيفتح محضر لو فيه شهود. لو محدش شاف، بيرجع {} ومفيش قضية.
+func _file_case(crime_id: String) -> Dictionary:
+	if case_file == null:
+		return {}
+	var c: Dictionary = case_file.open(crime_id, _theft_witnesses(crime_id), day)
+	if not c.is_empty():
+		_show_toast("في محضر اتفتح عليك: " + String(c["name"]) + ". الجلسة يوم " + ar_num(str(int(c["court_day"]))) + " في المحكمة.", 5.0)
+		_log("CASE open crime=%s witnesses=%d court_day=%d" % [crime_id, int(c["witnesses"]), int(c["court_day"])])
+		_save()
+	return c
+
+func _court_enter() -> void:
+	if case_file == null:
+		_open_place("court")
+		return
+	var c: Dictionary = case_file.due(day)
+	if c.is_empty():
+		var nd: int = case_file.next_court_day()
+		if nd > 0:
+			_show_toast("المحكمة: معادك يوم " + ar_num(str(nd)) + ". استنى لحد ما ينادوا عليك.", 4.5)
+		else:
+			_show_toast("المحكمة: مفيش قضية عليك. القاعة فاضية.", 3.5)
+		_open_place("court")
+		return
+	court_case = c
+	_open_court_panel()
+
+func _build_court_panel(parent: Control) -> void:
+	court_panel = Control.new()
+	court_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	court_panel.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	court_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	court_panel.visible = false
+	parent.add_child(court_panel)
+	var dim := ColorRect.new()
+	dim.color = Color(0.05, 0.06, 0.04, 0.94)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	court_panel.add_child(dim)
+	var card := Panel.new()
+	card.add_theme_stylebox_override("panel", _panel_style(Color("#1f2318"), 22, Color(0.85, 0.72, 0.35, 0.55)))
+	card.anchor_left = 0.5
+	card.anchor_right = 0.5
+	card.anchor_top = 1.0
+	card.anchor_bottom = 1.0
+	card.offset_left = -330
+	card.offset_right = 330
+	card.offset_top = -430
+	card.offset_bottom = -40
+	court_panel.add_child(card)
+	court_title = _label(card, "", font_b, 17, Color("#f3ecdd"), Vector2(20, 12), Vector2(620, 196))
+	court_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	court_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	court_buttons = []
+	var y := 216.0
+	for id in ["guilty", "defend", "leave"]:
+		var b := Button.new()
+		if font_b:
+			b.add_theme_font_override("font", font_b)
+		b.add_theme_font_size_override("font_size", 19)
+		b.add_theme_color_override("font_color", Color("#1c2118"))
+		b.add_theme_stylebox_override("normal", _panel_style(Color(0.90, 0.86, 0.74, 0.95), 14, Color(1, 1, 1, 0.3)))
+		b.add_theme_stylebox_override("pressed", _panel_style(Color(0.72, 0.88, 0.85, 0.98), 14))
+		b.add_theme_stylebox_override("hover", _panel_style(Color(0.97, 0.94, 0.87, 0.98), 14))
+		b.position = Vector2(20, y)
+		b.size = Vector2(620, 50)
+		b.pressed.connect(_court_choice.bind(id))
+		card.add_child(b)
+		court_buttons.append(b)
+		y += 56.0
+
+func _open_court_panel() -> void:
+	if court_panel == null:
+		return
+	court_open = true
+	controls_locked = true
+	move_input = Vector2.ZERO
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	court_panel.visible = true
+	var w := int(court_case["witnesses"])
+	var wtxt := "شاهد واحد بس — مش كفاية" if w <= 1 else ar_num(str(w)) + " شهود"
+	court_title.text = "المحكمة\n\nقضية: " + String(court_case["name"]) + "\n" + wtxt + "\n" + case_file.record_text() + "\n\nالقاضي بيسألك: إنت واقف قدام المحكمة في " + String(court_case["name"]) + ". تعمل إيه؟"
+	court_buttons[0].text = "أقر بالذنب — غرامة مخفّفة"
+	court_buttons[1].text = "دافع عن نفسك"
+	court_buttons[2].text = "اطلع بره القاعة"
+
+func _court_choice(id: String) -> void:
+	if id == "leave":
+		court_open = false
+		controls_locked = false
+		if court_panel:
+			court_panel.visible = false
+		_show_toast("خرجت من القاعة. القضية لسه مفتوحة، والجلسة مستنياك.", 4.0)
+		return
+	var v: Dictionary = case_file.verdict(int(court_case["id"]), id, int(stats["money"]))
+	if v.is_empty():
+		return
+	case_file.apply(v)
+	court_open = false
+	if court_panel:
+		court_panel.visible = false
+	controls_locked = false
+	clock_min += 180.0
+	_apply_verdict(v)
+
+func _apply_verdict(v: Dictionary) -> void:
+	var bits: Array = [String(v["text"])]
+	if bool(v["acquit"]):
+		_log("COURT acquit case=%d record=%d" % [int(v["id"]), case_file.record])
+		_show_toast("براءة. " + String(v["text"]), 6.0)
+		_save()
+		return
+	var fine := int(v["fine"])
+	if fine > 0:
+		stats["money"] = maxi(0, int(stats["money"]) - fine)
+		bits.append("غرامة " + ar_money(fine) + " جنيه.")
+	var days := int(v["days"])
+	_log("COURT convict case=%d fine=%d days=%d record=%d" % [int(v["id"]), fine, days, case_file.record])
+	_save()
+	if days > 0:
+		_serve_days(days, bits)
+	else:
+		stats["mood"] = clampf(float(stats["mood"]) - 8.0, 0.0, 100.0)
+		_show_toast(" ".join(bits), 6.0)
+
+# حكم بالحبس: أيام بتعدّي، والسابقة بتفضل. أقصر وأخف من _serve_sentence (سنين).
+func _serve_days(n: int, bits: Array) -> void:
+	controls_locked = true
+	_fade(1.0, 0.8)
+	await get_tree().create_timer(1.3).timeout
+	day += n
+	clock_min = 8.0 * 60.0
+	stats["mood"] = clampf(float(stats["mood"]) - float(6 * n), 0.0, 100.0)
+	stats["energy"] = clampf(float(stats["energy"]) - float(4 * n), 0.0, 100.0)
+	stats["health"] = clampf(float(stats["health"]) - float(2 * n), 0.0, 100.0)
+	if n >= 7:
+		stats["fired"] = true
+		stats["job"] = false
+		task_index = 0
+		bits.append("والشغل: اترفدت وانت جوه.")
+	_save()
+	await get_tree().create_timer(1.0).timeout
+	_fade(0.0, 0.7)
+	await get_tree().create_timer(0.9).timeout
+	controls_locked = false
+	_show_toast(" ".join(bits) + " حبس " + ar_num(str(n)) + " يوم، وخرجت بسابقة.", 7.0)
+
+func _court_reminder() -> void:
+	if case_file == null:
+		return
+	var c: Dictionary = case_file.due(day)
+	if not c.is_empty():
+		_show_toast("النهاردة جلسة محكمة — " + String(c["name"]) + ". المحكمة آخر الشارع من ناحية الشرق.", 6.0)
+	elif case_file.next_court_day() > 0:
+		_show_toast("جلسة المحكمة يوم " + ar_num(str(case_file.next_court_day())) + ".", 4.0)
 
 func _garage_day_work() -> void:
 	if int(stats.get("garage_work_day", -1)) == day:
@@ -10871,6 +11084,9 @@ func _submit() -> void:
 		lesson_scr.do_submit()
 
 func _save() -> void:
+	if case_file != null:
+		stats["record"] = case_file.record
+		stats["cases"] = case_file.cases
 	SaveSystem.save_state({
 		"money": int(stats["money"]),
 		"xp": xp,
@@ -10905,6 +11121,8 @@ func _save() -> void:
 		"awards": int(stats.get("awards", 0)),
 		"home_tier": int(stats.get("home_tier", 0)),
 		"lesson_idx": lesson_idx,
+		"record": int(stats.get("record", 0)),
+		"cases": stats.get("cases", []),
 	})
 
 func _load() -> void:
@@ -10944,6 +11162,11 @@ func _load() -> void:
 	stats["award_day"] = int(s.get("award_day", 0))
 	stats["awards"] = int(s.get("awards", 0))
 	stats["home_tier"] = int(s.get("home_tier", 0))
+	stats["record"] = int(s.get("record", 0))
+	stats["cases"] = s.get("cases", [])
+	if case_file != null:
+		case_file.record = int(stats["record"])
+		case_file.cases = Array(stats["cases"])
 
 # بعد التسليم: التاسك اللي بعده بيفتح لوحده على طول
 func _next_task() -> void:
