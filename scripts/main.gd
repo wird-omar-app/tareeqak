@@ -10708,6 +10708,37 @@ func _apt_threshold() -> void:
 	bx.size = Vector3(3.0, 0.15, 2.4)
 	shape.shape = bx
 	body.add_child(shape)
+	# البرامب المخفية: الأرقام مأخوذة من قلبات كوليزر العمارة نفسه،
+	# فالشكل اللي اللاعب شايفه هو المسار اللي بيمشي عليه.
+	for leg in [
+		{"x": 12.6, "z0": 13.1, "z1": 18.7, "y0": 0.15, "y1": 3.60, "w": 1.5},
+		{"x": 11.4, "z0": 18.7, "z1": 13.1, "y0": 3.60, "y1": 6.60, "w": 1.5},
+		{"x": 12.6, "z0": 13.1, "z1": 18.7, "y0": 6.60, "y1": 9.60, "w": 1.5},
+		{"x": 11.4, "z0": 18.7, "z1": 13.1, "y0": 9.60, "y1": 12.60, "w": 1.5},
+	]:
+		var dz: float = float(leg["z1"]) - float(leg["z0"])
+		var dy: float = float(leg["y1"]) - float(leg["y0"])
+		var run: float = sqrt(dz * dz + dy * dy)
+		var rb := StaticBody3D.new()
+		rb.name = "AptRamp"
+		rb.position = Vector3(float(leg["x"]), (float(leg["y0"]) + float(leg["y1"])) * 0.5 - 0.05, (float(leg["z0"]) + float(leg["z1"])) * 0.5)
+		rb.rotation.x = -atan2(dy, dz)
+		world.add_child(rb)
+		var rs := CollisionShape3D.new()
+		var rbox := BoxShape3D.new()
+		rbox.size = Vector3(float(leg["w"]), 0.10, run)
+		rs.shape = rbox
+		rb.add_child(rs)
+		# بسطة عند راس القلبة عشان اللاعب يقف وينقل على القلبة اللي بعدها
+		var lb := StaticBody3D.new()
+		lb.name = "AptLanding"
+		lb.position = Vector3(float(leg["x"]), float(leg["y1"]) - 0.05, float(leg["z1"]))
+		world.add_child(lb)
+		var ls := CollisionShape3D.new()
+		var lbox := BoxShape3D.new()
+		lbox.size = Vector3(2.9, 0.10, 1.8)
+		ls.shape = lbox
+		lb.add_child(ls)
 
 func _garage_day_work() -> void:
 	if int(stats.get("garage_work_day", -1)) == day:
