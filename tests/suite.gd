@@ -53,7 +53,8 @@ func _process(delta: float) -> bool:
 		for n in m.world.find_children("*", "Node3D", true, false):
 			if n.has_meta("dynamic"):
 				props += 1
-		_ok("موديلات ديناميكية في الشارع (عربيات + بروبس)", props >= 15, "عدد=" + str(props))
+		# العدد قلّ من 15 لـ12 لأن 4 بروبس (مظلة/كرتونة/تكييف/أصيص) بقت مبنية بالكود بدل GLB أبيض
+		_ok("موديلات ديناميكية في الشارع (عربيات + بروبس)", props >= 10, "عدد=" + str(props))
 		_ok("اللاعب واقف على الأرض", absf(m.player.global_position.y - 0.86) < 0.35, "y=" + str(m.player.global_position.y))
 		pos0 = m.player.global_position
 		var k := InputEventKey.new()

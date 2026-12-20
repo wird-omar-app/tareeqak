@@ -470,17 +470,32 @@ func _blob_texture() -> Texture2D:
 	return _blob_tex
 
 func _add_blob(parent: Node3D, radius := 0.5, y := 0.03) -> MeshInstance3D:
+	# ظل مخبوز على شكل مروحة بألوان فيرتكس (التكستشر المتدرّج بيطلع شفاف تمامًا في الريندرر ده)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var seg := 14
+	for i in seg:
+		var t0 := TAU * float(i) / float(seg)
+		var t1 := TAU * float(i + 1) / float(seg)
+		st.set_normal(Vector3.UP)
+		st.set_color(Color(0, 0, 0, 0.55))
+		st.add_vertex(Vector3.ZERO)
+		st.set_normal(Vector3.UP)
+		st.set_color(Color(0, 0, 0, 0.0))
+		st.add_vertex(Vector3(cos(t0) * radius, 0, sin(t0) * radius))
+		st.set_normal(Vector3.UP)
+		st.set_color(Color(0, 0, 0, 0.0))
+		st.add_vertex(Vector3(cos(t1) * radius, 0, sin(t1) * radius))
 	var mi := MeshInstance3D.new()
-	var q := QuadMesh.new()
-	q.size = Vector2(radius * 2.0, radius * 2.0)
-	mi.mesh = q
+	mi.mesh = st.commit()
 	var mat := StandardMaterial3D.new()
-	mat.albedo_texture = _blob_texture()
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_color = Color(1, 1, 1, 1)
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.disable_receive_shadows = true
 	mi.material_override = mat
-	mi.rotation.x = -PI / 2.0
 	mi.position = Vector3(0, y, 0)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.name = "blob_shadow"
@@ -768,8 +783,8 @@ func _build_sky() -> void:
 	sky_mat.sky_horizon_color = Color("#cfe0ea")
 	sky_mat.sky_curve = 0.12
 	sky_mat.sky_energy_multiplier = 1.0
-	sky_mat.ground_bottom_color = Color("#7c8288")
-	sky_mat.ground_horizon_color = Color("#b3b9be")
+	sky_mat.ground_bottom_color = Color("#b0a695")
+	sky_mat.ground_horizon_color = Color("#d6ccbc")
 	sky_mat.sun_angle_max = 5.0
 	sky_mat.sun_curve = 0.06
 	var sky := Sky.new()
@@ -788,7 +803,7 @@ func _build_sky() -> void:
 	# ضباب بلون الأرضية عشان الأفق ميبقاش خط فاصل
 	env.fog_enabled = true
 	env.fog_light_color = Color("#b6a996")
-	env.fog_density = 0.0052
+	env.fog_density = 0.0082
 	env.fog_sky_affect = 0.0
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
@@ -880,7 +895,7 @@ func _apply_time_of_day(force := false) -> void:
 		sky_mat.sky_top_color = top
 		sky_mat.sky_horizon_color = hor
 		sky_mat.ground_horizon_color = hor.lerp(Color("#9aa0a5"), 0.5)
-		sky_mat.ground_bottom_color = Color("#7c8288")
+		sky_mat.ground_bottom_color = Color("#b0a695")
 		sky_mat.sky_energy_multiplier = 1.0
 		env_ref.fog_light_color = hor.lerp(Color("#b6a996"), 0.65)
 
@@ -2706,7 +2721,7 @@ func _build_home() -> void:
 	for j in 5:
 		box(world, Vector3(2.3, 0.032, -3.05 + j * 0.53), Vector3(2.3, 0.03, 0.02), Color("#8fb3c6"), false)
 	# حوائط الحمام (فيها فتحة باب في الحيطة الرأسية)
-	var bath_m := _texmat(_tile_tex(Color("#dfeaee"), Color("#b9ccd4")), Color("#ffffff"), 2.4, 0.35)
+	var bath_m := _texmat(_tile_tex(Color("#d5dfe2"), Color("#a7b6bd")), Color("#ffffff"), 5.2, 0.45)
 	boxm(world, Vector3(bx, H / 2, -2.35), Vector3(0.16, H, 1.7), bath_m)
 	boxm(world, Vector3(bx - 0.10, 1.35, -2.30), Vector3(0.05, 0.05, 0.9), _mat(Color("#b8c4c8")), false)
 	boxm(world, Vector3(bx - 0.12, 1.15, -2.05), Vector3(0.04, 0.45, 0.5), _texmat(_fabric_tex(Color("#e8e2d6")), Color("#ffffff"), 2.0, 0.95), false)
@@ -2720,8 +2735,9 @@ func _build_home() -> void:
 	boxm(world, Vector3(1.60, 1.66, bz - 0.12), Vector3(0.10, 0.18, 0.10), _mat(Color("#e8e2d2")), false)
 	boxm(world, Vector3(1.88, 1.64, bz - 0.12), Vector3(0.08, 0.14, 0.08), _mat(Color("#8fb0c0")), false)
 	# مراية وحاملة فوطة على حيطة الحمام
-	boxm(world, Vector3(2.62, 1.55, bz + 0.10), Vector3(0.72, 0.90, 0.04), _mat(Color("#8fb0c0")), false)
-	boxm(world, Vector3(2.62, 1.55, bz + 0.13), Vector3(0.64, 0.82, 0.02), _texmat(load("res://assets/street/glass.png"), Color(0.75, 0.85, 0.92), 1.0, 0.05, 0.85), false)
+	boxm(world, Vector3(2.62, 1.55, bz + 0.10), Vector3(0.72, 0.90, 0.04), _mat(Color("#c3d2da")), false)
+	boxm(world, Vector3(2.62, 1.55, bz + 0.13), Vector3(0.64, 0.82, 0.02), _mat(Color("#cbdbe2")), false)
+	boxm(world, Vector3(2.60, 1.72, bz + 0.145), Vector3(0.40, 0.30, 0.01), _mat(Color("#dbe8ee")), false)
 	boxm(world, Vector3(3.05, 1.30, bz + 0.14), Vector3(0.06, 0.06, 0.06), _mat(Color("#b8c4c8")), false)
 	boxm(world, Vector3(3.05, 1.10, bz + 0.16), Vector3(0.34, 0.36, 0.03), _texmat(_fabric_tex(Color("#e8e2d6")), Color("#ffffff"), 2.0, 0.95), false)
 	# باب الحمام (مفتوح للجوه)
@@ -2804,7 +2820,7 @@ func _build_home() -> void:
 	_asset_collision(Vector3(-1.30, 0.19, 1.35), Vector3(1.10, 0.38, 0.60))      # ترابيزة القهوة
 
 	# ===== دولاب جوه الشقة على الحيطة اليمين =====
-	var ward_m := _texmat(_wood_tex(Color("#8a6a48"), 0.30), Color("#ffffff"), 3.0, 0.55)
+	var ward_m := _texmat(_wood_tex(Color("#a5825a"), 0.30), Color("#ffffff"), 3.0, 0.55)
 	boxm(world, Vector3(W - 0.35, 1.05, 0.55), Vector3(0.62, 2.1, 1.9), ward_m)
 	boxm(world, Vector3(W - 0.68, 1.05, -0.20), Vector3(0.04, 1.98, 0.92), _mat(Color("#7d5f40")), false)
 	boxm(world, Vector3(W - 0.68, 1.05, 0.72), Vector3(0.04, 1.98, 0.92), _mat(Color("#7d5f40")), false)
@@ -3983,6 +3999,8 @@ func _build_street() -> void:
 # ============ امتداد الشارع: عمارات على الجانبين لمسافة السواقة ============
 # آخر الشارع: صف مباني قاطع + سور وشجر — عشان الشارع ميكملش في الفراغ
 	_street_shops()
+	_street_baked_shadows()
+	_far_skyline()
 	_street_haze()
 	_merge_static(world, "street")
 	_collapse_all(world, "street")
@@ -4037,14 +4055,7 @@ func _prop_put(nm: String, pos: Vector3, rot_y := 0.0, scl := 1.0) -> Node3D:
 	return n
 
 func _awning(x: float, y: float, z: float, w: float, c1: Color, c2: Color, side := 1.0) -> void:
-	var aw_n := maxi(1, int(round(w / 2.30)))
-	var aw_sw: float = w / float(aw_n)
-	for ai in aw_n:
-		var ax: float = x - w * 0.5 + aw_sw * (float(ai) + 0.5)
-		if _prop_put("awning", Vector3(ax, 0.16, z + side * 0.62), 0.0 if side > 0 else PI) != null:
-			continue
-		break
-	return
+	# (شيلنا awning.glb: كان بيطلع لوح أبيض مسطح من غير قماش. المظلة بقت شرايط قماش بلون المحل.)
 	var n := int(round(w / 0.34))
 	if n < 3:
 		n = 3
@@ -4079,9 +4090,8 @@ func _shop_board(x: float, y: float, z: float, w: float, title: String, col: Col
 
 # تكييف على الحيطة: جسم بفتحات وشبكة وخرطوم
 func _ac_unit(pos: Vector3, side := 1.0) -> void:
-	if _prop_put("ac_unit", Vector3(pos.x, pos.y, pos.z + side * 0.16), 0.0 if side > 0 else PI) != null:
-		return
-	box(world, Vector3(pos.x, pos.y, pos.z + side * 0.20), Vector3(0.86, 0.56, 0.40), Color("#dcd9d0"), false)
+	# (شيلنا ac_unit.glb: كان بيطلع صندوق أبيض من غير فتحات)
+	box(world, Vector3(pos.x, pos.y, pos.z + side * 0.20), Vector3(0.86, 0.56, 0.40), Color("#c9c6bd"), false)
 	box(world, Vector3(pos.x, pos.y, pos.z + side * 0.41), Vector3(0.74, 0.44, 0.03), Color("#c3c0b6"), false)
 	for i in 4:
 		box(world, Vector3(pos.x, pos.y - 0.16 + i * 0.11, pos.z + side * 0.43), Vector3(0.66, 0.045, 0.02), Color("#9a978f"), false)
@@ -4100,8 +4110,7 @@ func _laundry(x: float, y: float, z: float, w: float) -> void:
 		box(world, Vector3(cx, y - h * 0.30, z + 0.03), Vector3(0.26, 0.05, 0.015), c.darkened(0.18), false)
 
 func _crate(pos: Vector3, col: Color, rot := Vector3.ZERO) -> void:
-	if _prop_put("carton", pos, rot.y) != null:
-		return
+	# (شيلنا carton.glb: كان بيطلع مكعب أبيض. الكرتونة بقت جسم بلون + شريط لاصق + شرايط.)
 	box(world, pos, Vector3(0.52, 0.34, 0.36), col, false, false, rot)
 	box(world, pos + Vector3(0, 0.01, 0), Vector3(0.545, 0.06, 0.385), col.darkened(0.22), false, false, rot)
 	for sx in [-0.14, 0.14]:
@@ -4126,8 +4135,7 @@ func _gas_cylinder(pos: Vector3) -> void:
 	cyl(world, pos + Vector3(0, 0.78, 0), 0.075, 0.035, Color("#4a4f55"))
 
 func _plant_pot(pos: Vector3) -> void:
-	if _prop_put("planter", pos) != null:
-		return
+	# (شيلنا planter.glb: كان بيطلع أصيص أبيض مسطح)
 	cyl(world, pos + Vector3(0, 0.15, 0), 0.17, 0.30, Color("#a9603f"))
 	cyl(world, pos + Vector3(0, 0.31, 0), 0.19, 0.04, Color("#8d4c31"))
 	var m := _sm()
@@ -4150,6 +4158,137 @@ func _wood_chair(pos: Vector3, rot_y := 0.0) -> void:
 		for sz in [-1.0, 1.0]:
 			box(world, pos + b * Vector3(sx * 0.16, 0.22, sz * 0.16), Vector3(0.045, 0.44, 0.045), Color("#7a552c"), false, false, Vector3(0, rot_y, 0))
 	box(world, pos + b * Vector3(0, 0.66, -0.17), Vector3(0.40, 0.42, 0.045), Color("#8b6134"), false, false, Vector3(0, rot_y, 0))
+
+# ===== ظلال مخبوزة: كروت داكنة على الأرض، ميش واحد = draw call واحد (مفيش real-time shadows) =====
+var _band_tex: Texture2D = null
+
+func _band_texture() -> Texture2D:
+	if _band_tex != null:
+		return _band_tex
+	var g := Gradient.new()
+	g.set_color(0, Color(0, 0, 0, 0.78))
+	g.set_color(1, Color(0, 0, 0, 0.0))
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.fill = GradientTexture2D.FILL_LINEAR
+	gt.fill_from = Vector2(0.5, 0.0)
+	gt.fill_to = Vector2(0.5, 1.0)
+	gt.width = 8
+	gt.height = 128
+	_band_tex = gt
+	return _band_tex
+
+func _shadow_mesh(bands: Array, blobs: Array) -> void:
+	# كله في ميش واحد = draw call واحد. التدرّج بألوان الفيرتكس مش بتكستشر
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for b in bands:
+		var cx: float = b[0]
+		var cz: float = b[1]
+		var y: float = b[2]
+		var hx: float = float(b[3]) * 0.5
+		var hz: float = float(b[4]) * 0.5
+		var dark: float = float(b[5]) if b.size() > 5 else 0.55
+		var flip: bool = b.size() > 6 and bool(b[6])
+		var a0 := 0.0 if flip else dark
+		var a1 := dark if flip else 0.0
+		var pts := [Vector3(cx - hx, y, cz - hz), Vector3(cx + hx, y, cz - hz), Vector3(cx + hx, y, cz + hz), Vector3(cx - hx, y, cz + hz)]
+		var als := [a0, a0, a1, a1]
+		for i in [0, 1, 2, 0, 2, 3]:
+			st.set_normal(Vector3.UP)
+			st.set_color(Color(0, 0, 0, als[i]))
+			st.add_vertex(pts[i])
+	for b in blobs:
+		var cx: float = b[0]
+		var cz: float = b[1]
+		var y: float = b[2]
+		var rx: float = float(b[3]) * 0.5
+		var rz: float = float(b[4]) * 0.5
+		var a: float = float(b[5]) if b.size() > 5 else 0.45
+		var seg := 12
+		var center := Vector3(cx, y, cz)
+		for i in seg:
+			var t0 := TAU * float(i) / float(seg)
+			var t1 := TAU * float(i + 1) / float(seg)
+			st.set_normal(Vector3.UP)
+			st.set_color(Color(0, 0, 0, a))
+			st.add_vertex(center)
+			st.set_normal(Vector3.UP)
+			st.set_color(Color(0, 0, 0, 0.0))
+			st.add_vertex(Vector3(cx + cos(t0) * rx, y, cz + sin(t0) * rz))
+			st.set_normal(Vector3.UP)
+			st.set_color(Color(0, 0, 0, 0.0))
+			st.add_vertex(Vector3(cx + cos(t1) * rx, y, cz + sin(t1) * rz))
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_color = Color(1, 1, 1, 1)
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.disable_receive_shadows = true
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world.add_child(mi)
+
+func _street_baked_shadows() -> void:
+	# الحافة الغامقة لازم تبدأ من وشّ الحيطة بالظبط: شمال z=-4.36، جنوب z=10.30
+	var bands := [
+		[0.0, -3.41, 0.130, 210.0, 1.90, 0.50, false],
+		[0.0, 9.35, 0.130, 210.0, 1.90, 0.50, true],
+		[0.0, -4.28, 0.134, 210.0, 0.16, 0.70, false],
+		[0.0, 10.22, 0.134, 210.0, 0.16, 0.70, true],
+	]
+	var blobs := []
+	for b in [[-1.6, -2.45], [-1.6, -2.95], [5.6, -1.2], [-0.2, 8.9], [2.4, 8.9], [15.4, 8.9]]:
+		blobs.append([float(b[0]), float(b[1]), 0.138, 2.6, 1.9, 0.50])
+	_shadow_mesh(bands, blobs)
+
+func _add_box_faces(st: SurfaceTool, c: Vector3, sz: Vector3) -> void:
+	var h := sz * 0.5
+	var faces := [
+		[Vector3(0, 0, 1), [Vector3(-h.x, -h.y, h.z), Vector3(h.x, -h.y, h.z), Vector3(h.x, h.y, h.z), Vector3(-h.x, h.y, h.z)]],
+		[Vector3(0, 0, -1), [Vector3(h.x, -h.y, -h.z), Vector3(-h.x, -h.y, -h.z), Vector3(-h.x, h.y, -h.z), Vector3(h.x, h.y, -h.z)]],
+		[Vector3(1, 0, 0), [Vector3(h.x, -h.y, h.z), Vector3(h.x, -h.y, -h.z), Vector3(h.x, h.y, -h.z), Vector3(h.x, h.y, h.z)]],
+		[Vector3(-1, 0, 0), [Vector3(-h.x, -h.y, -h.z), Vector3(-h.x, -h.y, h.z), Vector3(-h.x, h.y, h.z), Vector3(-h.x, h.y, -h.z)]],
+		[Vector3(0, 1, 0), [Vector3(-h.x, h.y, h.z), Vector3(h.x, h.y, h.z), Vector3(h.x, h.y, -h.z), Vector3(-h.x, h.y, -h.z)]],
+	]
+	for f in faces:
+		var n: Vector3 = f[0]
+		var quad: Array = f[1]
+		var uvs := [Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0)]
+		for i in [0, 1, 2, 0, 2, 3]:
+			st.set_normal(n)
+			st.set_uv(uvs[i])
+			st.add_vertex(c + (quad[i] as Vector3))
+
+func _far_skyline() -> void:
+	# الأفق: أرض بتكمل لبعيد + صف عمارات بعيدة في ميش واحد (draw call واحد)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20261220
+	for row in [[-1.0, 150.0], [1.0, 165.0]]:
+		var zsign: float = row[0]
+		var zbase: float = row[1]
+		var x := -150.0
+		while x < 150.0:
+			var bw: float = rng.randf_range(11.0, 22.0)
+			var bh: float = rng.randf_range(11.0, 27.0)
+			var bd: float = rng.randf_range(9.0, 16.0)
+			var zz: float = zsign * (zbase + rng.randf_range(-12.0, 16.0))
+			_add_box_faces(st, Vector3(x + bw * 0.5, bh * 0.5 - 0.4, zz), Vector3(bw, bh, bd))
+			x += bw + rng.randf_range(3.0, 10.0)
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	var mat := _texmat(load("res://assets/street/plaster.png"), Color("#b6ab9a"), 7.0, 0.95)
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world.add_child(mi)
+	# أرض بتمتد لبعيد عشان العالم ما يخلصش في نص الكادر
+	boxm(world, Vector3(0.0, -0.08, 0.0), Vector3(620.0, 0.06, 620.0),
+		_texmat(load("res://assets/street/stone.png"), Color("#6f6a5f"), 40.0, 0.95), false)
 
 func _street_shops() -> void:
 	# الجانب الشمالي: واجهات الدكاكين — يافطة + مظلة + حاجات على الرصيف
@@ -4188,7 +4327,7 @@ func _street_shops() -> void:
 		x += w + 2.6
 		i += 1
 	# الجانب الجنوبي: يافطات ومظلات على الواجهة المقابلة
-	for spec in [[-15.0, 4], [0.0, 5], [13.0, 6]]:
+	for spec in [[-15.0, 4], [2.6, 5], [13.0, 6]]:
 		var x2: float = spec[0]
 		var i2: int = spec[1]
 		var d2 = SHOP_NAMES[i2 % SHOP_NAMES.size()]
@@ -8072,7 +8211,8 @@ func _build_player() -> void:
 	add_child(player)
 	player.rotation.y = yaw
 	_build_player_body()
-	_add_blob(player, 0.52, 0.02)   # ظل مرسوم بدل الظل الحقيقي
+	# الظل عند رجل اللاعب مش عند أصله: أصل اللاعب على 0.86 فوق الأرض
+	_add_blob(player, 0.55, -0.83)   # ظل مرسوم بدل الظل الحقيقي
 
 const DOOR_IDS := ["door", "home_door", "shop_door", "cafe_door", "garage_door", "mosque_door", "civil_door", "office_exit", "shop_exit", "cafe_exit", "garage_exit", "mosque_exit", "civil_exit", "tech_door"]
 var _door_cool := 0.0
