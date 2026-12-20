@@ -80,6 +80,7 @@ var sky_mat: ProceduralSkyMaterial
 var _sun_slot: int = -999
 var env_ref: Environment
 var graphics_quality: int = 1   # 0 منخفض · 1 متوسط · 2 عالي
+const STEP_UP_H := 0.40
 var apt_building: Node3D = null
 var gfx_panel: Panel
 var start_layer: CanvasLayer
@@ -4040,7 +4041,10 @@ func _build_street() -> void:
 	var abld := load("res://scripts/apartment_building.gd")
 	if abld != null:
 		apt_building = abld.spawn(world, "res://assets/buildings/apartment_4f.glb",
-			Vector3(32.0, 0.15, 11.4), PI, {"collide_only": "solid"})
+			Vector3(32.0, 0.15, 11.4), PI, {
+				"collide_only": "solid",
+				"stairs": [{"from": Vector3(1.0, 0.70, -4.6), "to": Vector3(1.0, 3.62, -8.35), "width": 1.8}],
+			})
 	if OS.has_environment("AUDIT"):
 		_audit_overlaps("street")
 
@@ -8610,7 +8614,25 @@ func _physics_process(delta: float) -> void:
 			player.velocity.y -= 14.0 * delta
 		else:
 			player.velocity.y = -0.1
+		var pre := player.global_position
 		player.move_and_slide()
+		# step-up: CharacterBody3D في Godot 4 مش بيطلع درجة لوحده، فأي سلم في المدينة
+		# كان بيوقف اللاعب. الشرط: اتحرك أقل بكتير من المطلوب = محبوس. بنرفعه بمقدار
+		# الدرجة، نحرّكه أفقي، ننزّله يلزق في الأرض، ولو كسب ارتفاع حقيقي نكمّل —
+		# غير كده نرجّعه مكانه بالظبط، عشان ما يبقاش فيه نطة عند أي حيطة.
+		var wanted: float = _move_vel.length() * delta
+		var moved: float = Vector2(player.global_position.x - pre.x, player.global_position.z - pre.z).length()
+		if player.is_on_floor() and wanted > 0.004 and moved < wanted * 0.6:
+			var base := player.global_position
+			player.global_position = base + Vector3(0.0, STEP_UP_H, 0.0)
+			player.velocity.y = 0.0
+			player.move_and_slide()
+			player.move_and_collide(Vector3(0.0, -(STEP_UP_H + 0.08), 0.0))
+			var gain := player.global_position.y - base.y
+			var adv := Vector2(player.global_position.x - base.x, player.global_position.z - base.z).length()
+			if not (gain > 0.06 and adv > 0.02):
+				player.global_position = base
+				player.velocity = Vector3.ZERO
 		# لف ناعم بدل القفزة الفورية — القفزة كانت بتخلي الحركة تبان مقطوعة
 		player.rotation.y = lerp_angle(player.rotation.y, yaw, clampf(delta * 16.0, 0.0, 1.0))
 		cam.rotation.x = pitch - 0.07

@@ -149,8 +149,13 @@ static func spawn(world: Node3D, glb_path: String, pos: Vector3, yaw: float, cfg
 		var bs := BoxShape3D.new()
 		bs.size = Vector3(w, 0.10, length)
 		cs2.shape = bs
-		cs2.position = (a + b) * 0.5
-		cs2.rotation = Vector3(-slope, atan2(flat.x, flat.z), 0)
+		# المحور المحلي Z للبوكس يتبع اتجاه السلم بالظبط — أدق من تركيب زوايا أويلر
+		var dir := (b - a).normalized()
+		var right := dir.cross(Vector3.UP).normalized()
+		if right.length() < 0.01:
+			right = Vector3.RIGHT
+		var realup := right.cross(dir).normalized()
+		cs2.transform = Transform3D(Basis(right, realup, dir), (a + b) * 0.5)
 		sb2.add_child(cs2)
 		holder.add_child(sb2)
 	# أبواب: باب العمارة + باب كل شقة. كل باب ليه محور بيلف حوله.
@@ -187,7 +192,53 @@ static func spawn(world: Node3D, glb_path: String, pos: Vector3, yaw: float, cfg
 		i += 1
 	holder.set_meta("doors", doors)
 	holder.set_meta("bodies", bodies)
+	if bool(cfg.get("multimesh", true)):
+		holder.set_meta("mm_saved", collapse_furniture(holder))
 	return holder
+
+# الأثاث نفسه متكرر في ٨ شقق = ٨ draw calls لنفس الميش. MultiMesh بيحوّلهم لواحد.
+# الشل (solid) مش بيدخل هنا لأنه محتاج كوليزر لكل مثلث.
+static func collapse_furniture(holder: Node3D) -> int:
+	var inv: Transform3D = holder.global_transform.affine_inverse()
+	var groups := {}
+	var doomed := []
+	var stack: Array = [holder]
+	while stack.size() > 0:
+		var nd: Node = stack.pop_back()
+		for ch in nd.get_children():
+			stack.append(ch)
+		if nd is MeshInstance3D and nd.mesh != null:
+			if String(nd.name).contains("solid"):
+				continue
+			if nd.get_child_count() > 0:
+				continue
+			var key: int = nd.mesh.get_instance_id()
+			if not groups.has(key):
+				groups[key] = {"mesh": nd.mesh, "xs": []}
+			groups[key]["xs"].append(inv * (nd as MeshInstance3D).global_transform)
+			doomed.append(nd)
+	var saved := 0
+	for k in groups.keys():
+		var g: Dictionary = groups[k]
+		var xs: Array = g["xs"]
+		if xs.size() < 2:
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = g["mesh"]
+		mm.instance_count = xs.size()
+		for i in xs.size():
+			mm.set_instance_transform(i, xs[i])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "MM_" + str(g["mesh"].get_instance_id())
+		mmi.multimesh = mm
+		holder.add_child(mmi)
+		saved += xs.size() - 1
+	for d in doomed:
+		if is_instance_valid(d) and d.get_parent() != null:
+			d.get_parent().remove_child(d)
+			d.queue_free()
+	return saved
 
 # كل باب بيلف ٩٠ درجة حول محوره. بترجّع تارجتس جاهزة لـmain.
 static func door_targets(holder: Node3D) -> Array:

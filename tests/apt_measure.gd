@@ -66,9 +66,11 @@ func _run() -> void:
 	m.player.velocity = Vector3.ZERO
 	await _frames(15)
 	print("STAIR_START y=%.3f floor=%s locked=%s" % [m.player.global_position.y, str(m.player.is_on_floor()), str(m.controls_locked)])
+	m.joy_touch = 1
 	m.move_input = Vector2(0, -1)
 	var peak: float = m.player.global_position.y
 	for i in 110:
+		m.move_input = Vector2(0, -1)
 		await process_frame
 		peak = maxf(peak, m.player.global_position.y)
 		if i % 35 == 0:
