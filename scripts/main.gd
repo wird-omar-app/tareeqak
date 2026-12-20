@@ -4043,24 +4043,9 @@ func _build_street() -> void:
 		apt_building = abld.spawn(world, "res://assets/buildings/apartment_4f.glb",
 			Vector3(31.0, 0.15, 17.3), PI, {
 				"collide_only": "solid",
-				"exclude": [AABB(Vector3(-1.30, -0.20, -11.00), Vector3(2.60, 13.4, 7.20))],
-				# السلم ببسطة في النص (دوج-لِج): قلبة تطلع ناحية +z، بسطة، قلبة ترجع ناحية -z
-				"stairs": [
-					{"from": Vector3(0.0, 0.00, 2.70), "to": Vector3(0.0, 1.80, -1.90), "width": 2.40},
-					{"from": Vector3(0.0, 1.80, -3.20), "to": Vector3(0.0, 3.60, 2.70), "width": 2.40},
-					{"from": Vector3(0.0, 3.60, 2.70), "to": Vector3(0.0, 5.10, -1.90), "width": 2.40},
-					{"from": Vector3(0.0, 5.10, -3.20), "to": Vector3(0.0, 6.60, 2.70), "width": 2.40},
-					{"from": Vector3(0.0, 6.60, 2.70), "to": Vector3(0.0, 8.10, -1.90), "width": 2.40},
-					{"from": Vector3(0.0, 8.10, -3.20), "to": Vector3(0.0, 9.60, 2.70), "width": 2.40},
-					{"from": Vector3(0.0, 9.60, 2.70), "to": Vector3(0.0, 11.10, -1.90), "width": 2.40},
-					{"from": Vector3(0.0, 11.10, -3.20), "to": Vector3(0.0, 12.60, 2.70), "width": 2.40},
-				],
-				"landings": [
-					{"pos": Vector3(0.0, 1.80, -2.55), "size": Vector3(2.60, 0.10, 1.40)},
-					{"pos": Vector3(0.0, 5.10, -2.55), "size": Vector3(2.60, 0.10, 1.40)},
-					{"pos": Vector3(0.0, 8.10, -2.55), "size": Vector3(2.60, 0.10, 1.40)},
-					{"pos": Vector3(0.0, 11.10, -2.55), "size": Vector3(2.60, 0.10, 1.40)},
-				],
+				# ملف الكوليزر المنفصل (box + ramp) — المرئي من غير كوليزر خالص.
+				# لو الملف مش موجود بعد، بيرجع لكوليزر trimesh من المرئي نفسه.
+				"collision_path": "res://assets/buildings/apartment_4f_collision.glb",
 			})
 	if OS.has_environment("AUDIT"):
 		_audit_overlaps("street")

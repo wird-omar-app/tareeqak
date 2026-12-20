@@ -155,8 +155,34 @@ static func spawn(world: Node3D, glb_path: String, pos: Vector3, yaw: float, cfg
 	world.add_child(holder)
 	var vis = ps.instantiate()
 	holder.add_child(vis)
-	# كوليزر لكل ميش: floors وحيطان وسلالم — من غيرها اللاعب بيقع من غير ما يمشي جوه
+	# ===== مسارين =====
+	# (أ) ملف كوليزر منفصل: المرئي من غير أي كوليزر، والفيزيكس من ملف box/ramp خفيف.
+	# (ب) لو مفيش ملف كوليزر: كوليزر trimesh من المرئي نفسه (الوضع القديم).
+	var cpath := String(cfg.get("collision_path", ""))
 	var bodies := 0
+	if cpath != "" and ResourceLoader.exists(cpath):
+		var cps = load(cpath)
+		if cps != null:
+			var cvis = cps.instantiate()
+			cvis.name = "CollisionMesh"
+			holder.add_child(cvis)
+			var cst: Array = [cvis]
+			while cst.size() > 0:
+				var cnd: Node = cst.pop_back()
+				for ch in cnd.get_children():
+					cst.append(ch)
+				if cnd is MeshInstance3D and cnd.mesh != null:
+					var sb0 := StaticBody3D.new()
+					sb0.name = "col_" + String(cnd.name)
+					var cs0 := CollisionShape3D.new()
+					cs0.shape = cnd.mesh.create_trimesh_shape()
+					sb0.add_child(cs0)
+					cnd.add_child(sb0)
+					bodies += 1
+			holder.set_meta("bodies", bodies)
+			holder.set_meta("doors", [])
+			return holder
+	# كوليزر لكل ميش: floors وحيطان وسلالم — من غيرها اللاعب بيقع من غير ما يمشي جوه
 	var stack: Array = [vis]
 	while stack.size() > 0:
 		var nd: Node = stack.pop_back()
