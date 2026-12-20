@@ -4055,6 +4055,7 @@ func _build_street() -> void:
 				# لو الملف مش موجود بعد، بيرجع لكوليزر trimesh من المرئي نفسه.
 				"collision_path": "res://assets/buildings/apartment_4f_collision.glb",
 			})
+		_apt_threshold()
 	if OS.has_environment("AUDIT"):
 		_audit_overlaps("street")
 
@@ -10694,6 +10695,19 @@ func _court_reminder() -> void:
 		_show_toast("النهاردة جلسة محكمة — " + String(c["name"]) + ". المحكمة آخر الشارع من ناحية الشرق.", 6.0)
 	elif case_file.next_court_day() > 0:
 		_show_toast("جلسة المحكمة يوم " + ar_num(str(case_file.next_court_day())) + ".", 4.0)
+
+# عتبة مدخل العمارة: سطح مستوي بين الرصيف وأرضية العمارة، عشان اللاعب يعدّي
+# الباب من غير ما يتحشر في شفة الأرضية. مدخل، مش سلم — الشكل مش بيتغيّر.
+func _apt_threshold() -> void:
+	var body := StaticBody3D.new()
+	body.name = "AptThreshold"
+	body.position = Vector3(12.0, 0.075, 10.05)
+	world.add_child(body)
+	var shape := CollisionShape3D.new()
+	var bx := BoxShape3D.new()
+	bx.size = Vector3(3.0, 0.15, 2.4)
+	shape.shape = bx
+	body.add_child(shape)
 
 func _garage_day_work() -> void:
 	if int(stats.get("garage_work_day", -1)) == day:
