@@ -473,12 +473,12 @@ func _add_blob(parent: Node3D, radius := 0.5, y := 0.03) -> MeshInstance3D:
 	# ظل مخبوز على شكل مروحة بألوان فيرتكس (التكستشر المتدرّج بيطلع شفاف تمامًا في الريندرر ده)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var seg := 14
+	var seg := 18
 	for i in seg:
 		var t0 := TAU * float(i) / float(seg)
 		var t1 := TAU * float(i + 1) / float(seg)
 		st.set_normal(Vector3.UP)
-		st.set_color(Color(0, 0, 0, 0.55))
+		st.set_color(Color(0, 0, 0, 0.30))
 		st.add_vertex(Vector3.ZERO)
 		st.set_normal(Vector3.UP)
 		st.set_color(Color(0, 0, 0, 0.0))
@@ -2914,7 +2914,7 @@ func _build_home() -> void:
 	if OS.has_environment("AUDIT"):
 		_audit_overlaps("home")
 
-func _place_car(model: PackedScene, pos: Vector3, target_length: float) -> void:
+func _place_car(model: PackedScene, pos: Vector3, target_length: float, tint := Color(0, 0, 0, 0)) -> Node3D:
 	var asset := model.instantiate() as Node3D
 	world.add_child(asset)
 	var bounds := AABB()
@@ -2943,6 +2943,19 @@ func _place_car(model: PackedScene, pos: Vector3, target_length: float) -> void:
 	asset.rotation.y = yaw
 	asset.position = Vector3(pos.x - center.x, pos.y - placed.position.y, pos.z - center.z)
 	_asset_collision(Vector3(pos.x, pos.y + placed.size.y * 0.5, pos.z), placed.size)
+	# لون العربية: نسخة من الميتريال بلون مختلف — ملف الموديل نفسه مش بيتلمس
+	if tint.a > 0.0:
+		for ch in asset.find_children("*", "MeshInstance3D", true, false):
+			var mi2 := ch as MeshInstance3D
+			if mi2.mesh == null:
+				continue
+			for si in mi2.mesh.get_surface_count():
+				var mm: Material = mi2.mesh.surface_get_material(si)
+				if mm is StandardMaterial3D:
+					var d := (mm as StandardMaterial3D).duplicate() as StandardMaterial3D
+					d.albedo_color = tint
+					mi2.set_surface_override_material(si, d)
+	return asset
 
 func _place_asset(model: PackedScene, pos: Vector3, dims_scale: Vector3, yaw_radians: float) -> void:
 	if model == null:
@@ -4000,6 +4013,7 @@ func _build_street() -> void:
 # آخر الشارع: صف مباني قاطع + سور وشجر — عشان الشارع ميكملش في الفراغ
 	_street_shops()
 	_street_baked_shadows()
+	_parked_cars()
 	_far_skyline()
 	_street_haze()
 	_merge_static(world, "street")
@@ -4068,6 +4082,29 @@ func _awning(x: float, y: float, z: float, w: float, c1: Color, c2: Color, side 
 	# عمودين
 	for sx in [-1.0, 1.0]:
 		cyl(world, Vector3(x + sx * (w * 0.5 - 0.10), 1.45, z + side * 0.88), 0.035, 2.9, Color("#8d8f8a"))
+
+# يافطة عمودية طالعة من الحيطة على الشارع — دي بصمة الشارع المصري
+func _blade_sign(x: float, y: float, z: float, side: float, title: String, col: Color) -> void:
+	var depth := 0.95
+	var zc: float = z + side * depth * 0.5
+	box(world, Vector3(x, y, zc), Vector3(0.09, 0.70, depth), col.darkened(0.35), false)
+	box(world, Vector3(x, y, zc), Vector3(0.11, 0.56, depth * 0.92), col, false)
+	var px := 0.0050
+	var est := float(title.length()) * 74.0 * px * 0.52
+	if est > depth * 0.80:
+		px = px * (depth * 0.80) / est
+	for sgn in [-1.0, 1.0]:
+		var lb := Label3D.new()
+		lb.text = title
+		lb.font = font_b
+		lb.font_size = 74
+		lb.pixel_size = px
+		lb.width = 0
+		lb.double_sided = false
+		lb.modulate = Color("#fff6e2")
+		lb.position = Vector3(x + sgn * 0.065, y, zc)
+		lb.rotation.y = PI * 0.5 * sgn
+		world.add_child(lb)
 
 func _shop_board(x: float, y: float, z: float, w: float, title: String, col: Color, side := 1.0) -> void:
 	box(world, Vector3(x, y, z + side * 0.06), Vector3(w + 0.22, 0.62, 0.10), Color("#2b2f2e"), false)
@@ -4232,6 +4269,20 @@ func _shadow_mesh(bands: Array, blobs: Array) -> void:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	world.add_child(mi)
 
+# عربيات واقفة على جنب الشارع — نفس موديل العربية الموجود، بألوان مختلفة، وليها كوليزر
+func _parked_cars() -> void:
+	var ps: PackedScene = load(CAR_GLB)
+	if ps == null:
+		return
+	var tints := [Color("#c9ccd0"), Color("#2f3a46"), Color("#8d2f2f"), Color("#2e4a6b"),
+		Color("#b9a37a"), Color("#3f4a3a"), Color("#7a7f86"), Color("#5c3b2e")]
+	var spots := [[-34.0, 5.95], [-20.0, 5.95], [-8.0, 5.95], [16.0, 5.95],
+		[30.0, 5.95], [44.0, 5.95], [-26.0, 1.05], [22.0, 1.05]]
+	var i := 0
+	for sp in spots:
+		_place_car(ps, Vector3(float(sp[0]), 0.0, float(sp[1])), 4.25, tints[i % tints.size()])
+		i += 1
+
 func _street_baked_shadows() -> void:
 	# الحافة الغامقة لازم تبدأ من وشّ الحيطة بالظبط: شمال z=-4.36، جنوب z=10.30
 	var bands := [
@@ -4305,6 +4356,8 @@ func _street_shops() -> void:
 		box(world, Vector3(x, 1.28, -4.25), Vector3(0.07, 2.10, 0.03), Color("#5f6b6c"), false)
 		box(world, Vector3(x, 0.10, -4.10), Vector3(w * 0.9, 0.20, 0.50), Color("#b9b2a2"), false)
 		_shop_board(x, 3.42, -4.36, w * 0.92, String(d[0]), c1)
+		if i % 2 == 0:
+			_blade_sign(x - w * 0.5 + 0.30, 2.55, -4.34, 1.0, String(d[0]), c1)
 		_awning(x, 2.92, -4.36, w * 0.94, c1, c2)
 		# حاجات على الرصيف
 		_crate(Vector3(x - w * 0.38, 0.22, -3.55), Color("#a9713f"))
@@ -4334,6 +4387,7 @@ func _street_shops() -> void:
 		var s1 := Color(String(d2[1]))
 		var s2 := Color(String(d2[2]))
 		_shop_board(x2, 3.30, 9.46, 3.2, String(d2[0]), s1, -1.0)
+		_blade_sign(x2 - 1.45, 2.50, 9.46, -1.0, String(d2[0]), s1)
 		_awning(x2, 2.86, 9.46, 3.2, s1, s2, -1.0)
 		_crate(Vector3(x2 - 0.9, 0.22, 8.72), Color("#9c6a3c"))
 		_plant_pot(Vector3(x2 + 1.3, 0.0, 8.78))
@@ -4353,11 +4407,11 @@ func _street_haze() -> void:
 	puff.rings = 5
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4242
-	for c in 9:
-		var cx: float = rng.randf_range(-260.0, 260.0)
-		var cz: float = rng.randf_range(-220.0, 120.0)
-		var cy: float = rng.randf_range(58.0, 92.0)
-		var sc: float = rng.randf_range(11.0, 26.0)
+	for c in 14:
+		var cx: float = rng.randf_range(-150.0, 150.0)
+		var cz: float = rng.randf_range(-150.0, 90.0)
+		var cy: float = rng.randf_range(42.0, 66.0)
+		var sc: float = rng.randf_range(16.0, 34.0)
 		for k in 3:
 			var mi := MeshInstance3D.new()
 			mi.mesh = puff
@@ -4426,7 +4480,9 @@ func _build_corridor(windows: SurfaceTool, window_box: Array) -> void:
 		var x := -116.0
 		while x < 172.0:
 			var w: float = rng.randf_range(8.5, 15.5)
-			var h: float = rng.randf_range(7.4, 14.6)
+			var h: float = rng.randf_range(6.4, 15.5)
+			if rng.randf() < 0.18:
+				h = rng.randf_range(17.0, 24.0)   # برج عالي كل فترة يكسر الإيقاع
 			var cx: float = x + w * 0.5
 			x += w + rng.randf_range(0.6, 2.2)
 			# سيب بلوك الشارع المبني بالإيد (الشقة/الشركة/البقالة/المعرض/المرور/القهوة/الورشة/الجامع/السجل)
@@ -5128,8 +5184,11 @@ func _street_details() -> void:
 		_det_box(st, Vector3(-100.0 + d * 5.0, 0.02, 3.4), Vector3(2.4, 0.02, 0.16), paint)
 	# بلاعات
 	for m in [Vector3(2.2, 0.015, 4.2), Vector3(-7.4, 0.015, 1.4), Vector3(9.6, 0.015, 3.2)]:
-		_det_box(st, m, Vector3(0.72, 0.03, 0.72), dark)
-		_det_box(st, m + Vector3(0, 0.018, 0), Vector3(0.56, 0.02, 0.56), Color("#4d5259"))
+		# غطا بلاعة معدني: إطار غامق + قرص أفتح + شرايط — كان بيبان كخرم أسود
+		_det_box(st, m, Vector3(0.78, 0.035, 0.78), Color("#33373b"))
+		_det_box(st, m + Vector3(0, 0.020, 0), Vector3(0.64, 0.022, 0.64), Color("#5b6167"))
+		for si in 4:
+			_det_box(st, m + Vector3(-0.21 + float(si) * 0.14, 0.026, 0), Vector3(0.045, 0.014, 0.56), Color("#6f767c"))
 	# عتبات شبابيك العمارة اللي على الشمال
 	for fy in 3:
 		for fx in 3:
@@ -8214,7 +8273,7 @@ func _build_player() -> void:
 	player.rotation.y = yaw
 	_build_player_body()
 	# الظل عند رجل اللاعب مش عند أصله: أصل اللاعب على 0.86 فوق الأرض
-	_add_blob(player, 0.55, -0.83)   # ظل مرسوم بدل الظل الحقيقي
+	_add_blob(player, 0.42, -0.84)   # ظل مرسوم بدل الظل الحقيقي
 
 const DOOR_IDS := ["door", "home_door", "shop_door", "cafe_door", "garage_door", "mosque_door", "civil_door", "office_exit", "shop_exit", "cafe_exit", "garage_exit", "mosque_exit", "civil_exit", "tech_door"]
 var _door_cool := 0.0
