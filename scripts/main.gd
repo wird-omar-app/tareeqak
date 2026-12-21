@@ -4418,7 +4418,9 @@ func _build_external_stairs() -> void:
 	var path := "res://assets/buildings/stairs_external.glb"
 	if not ResourceLoader.exists(path):
 		return
-	var base := Vector3(8.4, 0.0, 9.69)
+	# السلم قدام الحيطة مش جواها: الحيطة من z=9.52 لـ 9.72، فالسلم (عرضه ١٫٢١م)
+	# لازم يبقى مركزه 8.85 عشان اللاعب يقدر يقرب من أول درجة وهو على الرصيف.
+	var base := Vector3(8.4, 0.0, 8.85)
 	for fl in 2:
 		var n: Node3D = (load(path) as PackedScene).instantiate()
 		n.position = base + Vector3(0.0, float(fl) * 3.04, 0.0)
@@ -4452,8 +4454,9 @@ func _stair_top_landing(base: Vector3) -> void:
 	metal.metallic = 0.65
 	metal.roughness = 0.42
 	# البسطة اللي فوق: من قدّام السلم لحد واجهة العمارة بالظبط
-	boxm(world, Vector3(9.5, deck_y - 0.05, base.z), Vector3(2.4, 0.10, 1.12), metal)
-	_asset_collision(Vector3(9.5, deck_y - 0.05, base.z), Vector3(2.4, 0.10, 1.12))
+	# البسطة العليا بتعدّي فوق الحيطة (الحيطة ٤م والبسطة ٦٫٠٨م) لحد باب الشقة
+	boxm(world, Vector3(9.5, deck_y - 0.05, 9.27), Vector3(2.4, 0.10, 1.95), metal)
+	_asset_collision(Vector3(9.5, deck_y - 0.05, 9.27), Vector3(2.4, 0.10, 1.95))
 	# بسطة الدور الأول اللي بتوصل الطلعة الأولى بالتانية
 	boxm(world, Vector3(13.35, 3.04 - 0.05, base.z), Vector3(1.9, 0.10, 1.12), metal)
 	_asset_collision(Vector3(13.35, 3.04 - 0.05, base.z), Vector3(1.9, 0.10, 1.12))
@@ -4461,10 +4464,10 @@ func _stair_top_landing(base: Vector3) -> void:
 	rail.albedo_color = Color("#3c4147")
 	rail.metallic = 0.7
 	rail.roughness = 0.35
-	for zz in [base.z - 0.56, base.z + 0.56]:
+	for zz in [8.30, 10.24]:
 		boxm(world, Vector3(9.5, deck_y + 0.52, zz), Vector3(2.4, 0.06, 0.06), rail)
 	for xx in [8.32, 10.68]:
-		boxm(world, Vector3(xx, deck_y + 0.52, base.z), Vector3(0.06, 0.06, 1.12), rail)
+		boxm(world, Vector3(xx, deck_y + 0.52, 9.27), Vector3(0.06, 0.06, 1.94), rail)
 	var frame := StandardMaterial3D.new()
 	frame.albedo_color = Color("#e9e3d6")
 	frame.roughness = 0.8
