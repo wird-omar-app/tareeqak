@@ -4125,6 +4125,7 @@ func _build_street() -> void:
 	_collapse_all(world, "street")
 	_optimize_draw(world, "street")
 	_build_neighbours()
+	_build_external_stairs()
 	# عربية الفول على الرصيف
 	_prop_home("res://assets/street/cart_foul.glb", Vector3(8.2, 0.0, 7.4), -0.5)
 	# عمارة يدخلها اللاعب — أصل من فنان خارجي، بتتضاف جنب القديم ومش بتلمس أي حاجة موجودة
@@ -4410,6 +4411,101 @@ func _tuck_npc_arms(root: Node3D) -> void:
 
 # جيران واقفين على الرصيف — موديلات الرسّام (Y-up، الأصل عند القدمين، من غير ملامح).
 # موزّعين مش في صف: كل واحد مكان واتجاه مختلف.
+# سلم معدني خارجي على واجهة العمارة القبلية (وش البيت على z≈10.55).
+# أصل الرسّام: ١٦ درجة × ١٩سم، ٥٫٦٨م طول، ١٫٢١م عرض، الأصل على y=0.
+# بنحط كوليزر ميل تحت الدرج عشان اللاعب يطلع.
+func _build_external_stairs() -> void:
+	var path := "res://assets/buildings/stairs_external.glb"
+	if not ResourceLoader.exists(path):
+		return
+	var base := Vector3(8.4, 0.0, 9.69)
+	for fl in 2:
+		var n: Node3D = (load(path) as PackedScene).instantiate()
+		n.position = base + Vector3(0.0, float(fl) * 3.04, 0.0)
+		n.rotation.y = 0.0 if fl == 0 else PI
+		if fl == 1:
+			n.position = base + Vector3(5.68, 3.04, 0.0)
+		world.add_child(n)
+		var body := StaticBody3D.new()
+		body.name = "ExtStairRamp"
+		var x0: float = base.x if fl == 0 else base.x + 5.68
+		var x1: float = x0 + 4.48 if fl == 0 else x0 - 4.48
+		var y0: float = float(fl) * 3.04
+		var y1: float = y0 + 3.04
+		var dx: float = x1 - x0
+		var dy: float = y1 - y0
+		body.position = Vector3((x0 + x1) * 0.5, (y0 + y1) * 0.5 - 0.06, base.z)
+		body.rotation.z = atan2(dy, dx)
+		world.add_child(body)
+		var cs := CollisionShape3D.new()
+		var bx := BoxShape3D.new()
+		bx.size = Vector3(sqrt(dx * dx + dy * dy), 0.12, 1.15)
+		cs.shape = bx
+		body.add_child(cs)
+	_stair_top_landing(base)
+
+# بسطة السلم فوق: صفيحة معدنية على آخر السلم + باب على واجهة العمارة
+func _stair_top_landing(base: Vector3) -> void:
+	var deck_y := 6.08
+	var metal := StandardMaterial3D.new()
+	metal.albedo_color = Color("#4a4f55")
+	metal.metallic = 0.65
+	metal.roughness = 0.42
+	# البسطة اللي فوق: من قدّام السلم لحد واجهة العمارة بالظبط
+	boxm(world, Vector3(9.5, deck_y - 0.05, base.z), Vector3(2.4, 0.10, 1.12), metal)
+	_asset_collision(Vector3(9.5, deck_y - 0.05, base.z), Vector3(2.4, 0.10, 1.12))
+	# بسطة الدور الأول اللي بتوصل الطلعة الأولى بالتانية
+	boxm(world, Vector3(13.35, 3.04 - 0.05, base.z), Vector3(1.9, 0.10, 1.12), metal)
+	_asset_collision(Vector3(13.35, 3.04 - 0.05, base.z), Vector3(1.9, 0.10, 1.12))
+	var rail := StandardMaterial3D.new()
+	rail.albedo_color = Color("#3c4147")
+	rail.metallic = 0.7
+	rail.roughness = 0.35
+	for zz in [base.z - 0.56, base.z + 0.56]:
+		boxm(world, Vector3(9.5, deck_y + 0.52, zz), Vector3(2.4, 0.06, 0.06), rail)
+	for xx in [8.32, 10.68]:
+		boxm(world, Vector3(xx, deck_y + 0.52, base.z), Vector3(0.06, 0.06, 1.12), rail)
+	var frame := StandardMaterial3D.new()
+	frame.albedo_color = Color("#e9e3d6")
+	frame.roughness = 0.8
+	var leaf := StandardMaterial3D.new()
+	leaf.albedo_color = Color("#6b4a2f")
+	leaf.roughness = 0.65
+	var fz := 10.24
+	boxm(world, Vector3(9.5, deck_y + 1.02, fz), Vector3(1.10, 2.12, 0.07), frame)
+	boxm(world, Vector3(9.5, deck_y + 1.00, fz - 0.07), Vector3(0.92, 1.96, 0.06), leaf)
+	boxm(world, Vector3(9.16, deck_y + 1.00, fz - 0.11), Vector3(0.06, 0.06, 0.06), rail)
+	_facade_details()
+
+# تفاصيل على واجهة العمارة اللي ورا السلم: شباك بشيش، تكييف، صندوق عدّاد، ماسورة
+# الواجهة فاضية بيضا من غيرهم وبتبان كلوح أبيض.
+func _facade_details() -> void:
+	var fz := 10.26
+	var cream := StandardMaterial3D.new()
+	cream.albedo_color = Color("#e6dcc8"); cream.roughness = 0.8
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = Color("#2c3b46"); glass.metallic = 0.5; glass.roughness = 0.15
+	var grey := StandardMaterial3D.new()
+	grey.albedo_color = Color("#9aa0a4"); grey.metallic = 0.4; grey.roughness = 0.5
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color("#3f5d4a"); wood.roughness = 0.7
+	# شباك الدور الأرضي
+	boxm(world, Vector3(12.9, 2.05, fz), Vector3(1.36, 1.52, 0.08), cream)
+	boxm(world, Vector3(12.9, 2.05, fz - 0.05), Vector3(1.16, 1.32, 0.06), glass)
+	boxm(world, Vector3(12.9, 2.05, fz - 0.09), Vector3(0.06, 1.32, 0.05), cream)
+	boxm(world, Vector3(12.9, 2.72, fz - 0.14), Vector3(1.42, 0.10, 0.20), cream)
+	# شيش نصف مقفول
+	boxm(world, Vector3(12.42, 2.05, fz - 0.12), Vector3(0.56, 1.28, 0.05), wood)
+	# تكييف على كتيفة
+	boxm(world, Vector3(9.35, 3.15, fz - 0.20), Vector3(0.86, 0.56, 0.34), cream)
+	boxm(world, Vector3(9.35, 3.15, fz - 0.38), Vector3(0.74, 0.44, 0.04), grey)
+	boxm(world, Vector3(9.35, 2.82, fz - 0.20), Vector3(0.90, 0.05, 0.36), grey)
+	# صندوق عدّاد الكهربا
+	boxm(world, Vector3(13.9, 1.45, fz - 0.10), Vector3(0.40, 0.54, 0.18), grey)
+	boxm(world, Vector3(13.9, 1.45, fz - 0.20), Vector3(0.30, 0.42, 0.03), cream)
+	# ماسورة نازلة من السطح
+	boxm(world, Vector3(8.15, 6.0, fz - 0.12), Vector3(0.10, 12.0, 0.10), grey)
+
 func _build_neighbours() -> void:
 	var people := [
 		{"f": "npc_male_1", "p": Vector3(-11.5, 0.0, 7.8), "y": 3.10, "h": 1.781},
@@ -4753,6 +4849,15 @@ func _street_shops() -> void:
 		_crate(Vector3(x2 - 0.9, 0.22, 8.72), Color("#9c6a3c"))
 		_plant_pot(Vector3(x2 + 1.3, 0.0, 8.78))
 		_ac_unit(Vector3(x2 - 1.4, 4.10, 9.50), -1.0)
+	# حيطة الجانب الجنوبي: كانت مبنية بكوليزر مطفّي، فاللاعب كان بيدخل جوه العمارات
+	# وفيه فراغات بين الواجهات. الحيطة دي بتسد الفراغات وبتدي كوليزر على الطول كله.
+	var south_wall := _texmat(load("res://assets/street/plaster.png"), Color("#cfc5b0"), 2.2, 0.95)
+	# الحيطة مقسومة نصين: الفتحة من x=8.0 لـ 14.2 هي مدخل العمارة والسلم
+	# المعدني، والحيطة بترجع تكمّل على الجانبين.
+	boxm(world, Vector3(-8.5, 2.0, 9.62), Vector3(33.0, 4.0, 0.20), south_wall)
+	_asset_collision(Vector3(-8.5, 2.0, 9.62), Vector3(33.0, 4.0, 0.20))
+	boxm(world, Vector3(17.6, 2.0, 9.62), Vector3(6.8, 4.0, 0.20), south_wall)
+	_asset_collision(Vector3(17.6, 2.0, 9.62), Vector3(6.8, 4.0, 0.20))
 	# الرصيف: حدّ واضح بينه وبين الأسفلت
 	for cz in [-2.30, 7.05]:
 		box(world, Vector3(0, 0.10, cz), Vector3(246.0, 0.20, 0.24), Color("#cfc9ba"), false)
@@ -11052,9 +11157,9 @@ func _build_neighbour_doors() -> void:
 		nreq_bank.load_all()
 	nreq_rng.randomize()
 	var specs := [
-		{"id": "nbr1", "x": -6.0, "z": 9.40, "name": "أم صابر", "state": "open"},
-		{"id": "nbr2", "x": 18.0, "z": 9.40, "name": "عم فتحي", "state": "busy"},
-		{"id": "nbr3", "x": -26.0, "z": 9.40, "name": "أم يوسف", "state": "slow"},
+		{"id": "nbr1", "x": -6.0, "z": 10.35, "name": "أم صابر", "state": "open"},
+		{"id": "nbr2", "x": 18.0, "z": 10.35, "name": "عم فتحي", "state": "busy"},
+		{"id": "nbr3", "x": -26.0, "z": 10.35, "name": "أم يوسف", "state": "slow"},
 	]
 	for sp in specs:
 		var d = DoorScript.new()
