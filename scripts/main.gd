@@ -9808,6 +9808,13 @@ func _update_hud() -> void:
 		hud_v2_food_lbl.text = "\u200e" + str(int(fv)) + " / 100\u200e"
 		if float(stats["health"]) < 35.0:
 			hud_v2_food_lbl.add_theme_color_override("font_color", Color("#ff8a8a"))
+	# شريط خبرة الكارت كان متظبط مرة واحدة على 0.02 و«0 / 100» ومش بيتحدّث خالص
+	if hud_v2_pbar != null:
+		var xin: int = int(xp) % 100
+		hud_v2_pbar.set_ratio(float(xin) / 100.0)
+		var pt := hud_v2_pbar.get_parent().get_node_or_null("v2_ptxt") as Label
+		if pt != null:
+			pt.text = "\u200e" + str(xin) + " / 100\u200e"
 	if hud_v2_energy_bar != null:
 		var ev: float = float(stats["energy"])
 		hud_v2_energy_bar.set_ratio(ev / 100.0)
