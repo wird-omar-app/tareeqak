@@ -10824,7 +10824,7 @@ func _build_neighbour_doors() -> void:
 	]
 	for sp in specs:
 		var d = DoorScript.new()
-		d.setup(Vector3(float(sp["x"]), 0.0, float(sp["z"])), PI, 1.0, 2.2, true)
+		d.setup("flat", Vector3(float(sp["x"]), 0.0, float(sp["z"])), PI)
 		world.add_child(d)
 		doors.append({"id": String(sp["id"]), "node": d, "state": String(sp["state"]),
 			"name": String(sp["name"]), "asked": false})

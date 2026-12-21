@@ -1,78 +1,81 @@
 extends Node3D
-# باب: إطار + دفة بتلف على المفصلة + كوليزر بيتقفل ويتفتح مع الحركة.
-# لو الموديل الحقيقي موجود بيستخدمه؛ لو لأ بيبني دفة مؤقتة بنفس المقاسات.
+# باب حقيقي من موديلات وكيل الجرافيك.
+# المقاسات من الملفات نفسها: العرض على X · الارتفاع على Y · العمق على Z.
+# أصل الدفة على المفصلة، واللف حوالين Y. الشيش أصله عند الحرف العلوي وبيتحرك لفوق.
 #
-# الموديلات المتوقعة من وكيل الجرافيك:
-#   door_room.glb  0.9 x 2.1   frame + leaf_l
-#   door_flat.glb  1.0 x 2.2   frame + leaf_l
-#   door_shop.glb  1.6 x 2.4   frame + leaf_l + leaf_r
-#   shutter_metal.glb 1.6 x 2.4 frame + shutter (بتتحرك لفوق 2.4م)
-#
-# أصل الدفة على المفصلة، وأصل الشيش على الحرف العلوي.
+# door_room 0.9x2.1 · door_flat 1.0x2.2 · door_shop 1.6x2.4 (دفتين) · shutter_metal 1.6x2.4
 
+const MODELS := {
+	"room": "res://assets/doors/door_room.glb",
+	"flat": "res://assets/doors/door_flat.glb",
+	"shop": "res://assets/doors/door_shop.glb",
+	"shutter": "res://assets/doors/shutter_metal.glb",
+}
+
+var kind := "flat"
 var width := 1.0
 var height := 2.2
-var pivot: Node3D = null          # الدفة — بتلف حول المحور
-var body: StaticBody3D = null     # كوليزر الدفة (بيتقفل لما تتفتح)
 var is_open := false
 var locked := false
-var swing := 0.0                  # الزاوية الحالية
+var leaves: Array = []          # [{node, dir, base}]
+var shutter: Node3D = null
+var shutter_base := 0.0
+var body: StaticBody3D = null
+var swing := 0.0
 var target := 0.0
-var speed := 260.0                # درجة/ثانية
-var slide := false                # الشيش بيتحرك لفوق مش بيلف
-var slide_y := 0.0
+var speed := 3.4                # راديان/ثانية
+var shutter_t := 0.0
 
-func setup(p_pos: Vector3, p_yaw: float, p_w: float, p_h: float, hinge_left := true) -> void:
+func setup(p_kind: String, p_pos: Vector3, p_yaw: float) -> void:
+	kind = p_kind
 	position = p_pos
 	rotation.y = p_yaw
-	width = p_w
-	height = p_h
-	# إطار بسيط حول الفتحة
-	var frame_mat := StandardMaterial3D.new()
-	frame_mat.albedo_color = Color("#6b4a30")
-	frame_mat.roughness = 0.85
-	var t := 0.08
-	for spec in [[Vector3(-p_w * 0.5 - t * 0.5, p_h * 0.5, 0), Vector3(t, p_h, 0.14)],
-			[Vector3(p_w * 0.5 + t * 0.5, p_h * 0.5, 0), Vector3(t, p_h, 0.14)],
-			[Vector3(0, p_h + t * 0.5, 0), Vector3(p_w + t * 2.0, t, 0.14)]]:
-		var mi := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = spec[1]
-		mi.mesh = bm
-		mi.position = spec[0]
-		mi.material_override = frame_mat
-		add_child(mi)
-	# الدفة على المفصلة
-	pivot = Node3D.new()
-	pivot.position = Vector3((-p_w * 0.5) if hinge_left else (p_w * 0.5), 0.0, 0.0)
-	add_child(pivot)
-	var leaf := MeshInstance3D.new()
-	var lb := BoxMesh.new()
-	lb.size = Vector3(p_w, p_h - 0.02, 0.05)
-	leaf.mesh = lb
-	var leaf_mat := StandardMaterial3D.new()
-	leaf_mat.albedo_color = Color("#2f6b4a")
-	leaf_mat.roughness = 0.6
-	leaf.material_override = leaf_mat
-	leaf.position = Vector3((p_w * 0.5) if hinge_left else (-p_w * 0.5), p_h * 0.5, 0.0)
-	pivot.add_child(leaf)
-	# كوليزر الدفة
+	var path: String = String(MODELS.get(kind, MODELS["flat"]))
+	var ps: PackedScene = load(path)
+	if ps != null:
+		var model: Node3D = ps.instantiate()
+		add_child(model)
+		var stack: Array = [model]
+		while stack.size() > 0:
+			var nd: Node = stack.pop_back()
+			for ch in nd.get_children():
+				stack.append(ch)
+			var nm := String(nd.name)
+			if nm.ends_with("_leaf_l") and nd is Node3D:
+				leaves.append({"node": nd, "dir": -1.0, "base": (nd as Node3D).rotation.y})
+			elif nm.ends_with("_leaf_r") and nd is Node3D:
+				leaves.append({"node": nd, "dir": 1.0, "base": (nd as Node3D).rotation.y})
+			elif nm.ends_with("_shutter") and nd is Node3D:
+				shutter = nd as Node3D
+				shutter_base = shutter.position.y
+			elif nm.ends_with("_frame") and nd is MeshInstance3D:
+				var mi := nd as MeshInstance3D
+				if mi.mesh != null:
+					var ab: AABB = mi.get_aabb()
+					width = ab.size.x
+					height = ab.size.y
+	if width <= 0.0:
+		width = 1.0
+	if height <= 0.0:
+		height = 2.2
+	# كوليزر الفتحة: بيتقفل لما الباب يتفتح
 	body = StaticBody3D.new()
 	var cs := CollisionShape3D.new()
 	var bs := BoxShape3D.new()
-	bs.size = Vector3(p_w, p_h - 0.02, 0.08)
+	bs.size = Vector3(width, height, 0.10)
 	cs.shape = bs
 	body.add_child(cs)
-	body.position = leaf.position
-	pivot.add_child(body)
+	body.position = Vector3(0.0, height * 0.5, 0.0)
+	add_child(body)
 
 func open() -> void:
 	if locked:
 		return
 	is_open = true
-	target = 88.0 if not slide else 0.0
+	target = deg_to_rad(88.0)
+	if shutter != null:
+		shutter_t = 1.0
 	if body != null:
-		body.process_mode = Node.PROCESS_MODE_DISABLED
 		for c in body.get_children():
 			if c is CollisionShape3D:
 				(c as CollisionShape3D).disabled = true
@@ -80,11 +83,12 @@ func open() -> void:
 func close() -> void:
 	is_open = false
 	target = 0.0
+	if shutter != null:
+		shutter_t = 0.0
 	if body != null:
 		for c in body.get_children():
 			if c is CollisionShape3D:
 				(c as CollisionShape3D).disabled = false
-		body.process_mode = Node.PROCESS_MODE_INHERIT
 
 func toggle() -> void:
 	if is_open:
@@ -93,8 +97,15 @@ func toggle() -> void:
 		open()
 
 func _process(delta: float) -> void:
-	if pivot == null:
-		return
 	if absf(swing - target) > 0.01:
 		swing = move_toward(swing, target, speed * delta)
-		pivot.rotation.y = deg_to_rad(swing)
+		for l in leaves:
+			var raw = l["node"]
+			if raw == null or not is_instance_valid(raw):
+				continue
+			var nd: Node3D = raw
+			nd.rotation.y = float(l["base"]) + swing * float(l["dir"])
+	var sh = shutter
+	if sh != null and is_instance_valid(sh):
+		var want: float = shutter_base + 2.4 * shutter_t
+		sh.position.y = move_toward(sh.position.y, want, 4.0 * delta)
