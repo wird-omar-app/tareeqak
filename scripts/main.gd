@@ -3020,6 +3020,7 @@ func _place_car(model: PackedScene, pos: Vector3, target_length: float, tint := 
 	asset.scale = Vector3.ONE * s
 	asset.rotation.y = yaw
 	asset.position = Vector3(pos.x - center.x, pos.y - placed.position.y, pos.z - center.z)
+	_add_plates(asset, asset)
 	_asset_collision(Vector3(pos.x, pos.y + placed.size.y * 0.5, pos.z), placed.size)
 	# لون العربية: نسخة من الميتريال بلون مختلف — ملف الموديل نفسه مش بيتلمس
 	if tint.a > 0.0:
@@ -5146,9 +5147,7 @@ func _car(pos: Vector3, color: Color, rot_y: float) -> Node3D:
 			var mm := mi as MeshInstance3D
 			mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			_tint_car(mm, color)
-		# اللوحات: الأصول والكود جاهزين بس التركيب لسه مش مضبوط على شكل الصادم
-		# (اللوحة بتطلع جوه البدن أو عايمة برا الزاوية). متشالة لحد ما تتظبط.
-		# _add_plates(c, m2)
+		_add_plates(c, m2)
 		return c
 	return c
 
@@ -5173,7 +5172,7 @@ func _plate_mat(i: int) -> StandardMaterial3D:
 			_plate_mats.append(m)
 	return _plate_mats[i % _plate_mats.size()]
 
-func _add_plates(c: Node3D, model: Node3D) -> void:
+func _plate_y(c: Node3D, model: Node3D) -> float:
 	var ab := AABB()
 	var has := false
 	var inv: Transform3D = c.global_transform.affine_inverse()
@@ -5188,25 +5187,76 @@ func _add_plates(c: Node3D, model: Node3D) -> void:
 			ab = a
 			has = true
 	if not has:
+		return 0.50
+	return ab.position.y + 0.44
+
+# أبعد نقطة على محور طول العربية عند ارتفاع اللوحة، من فيرتكس الميش نفسه.
+# مش الصندوق المحيط — ده اللي كان بيخلي اللوحة عايمة برا الزاوية.
+func _body_faces(c: Node3D, model: Node3D, y_want: float, long_x: bool) -> Dictionary:
+	var inv: Transform3D = c.global_transform.affine_inverse()
+	var amin := 1e9
+	var amax := -1e9
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		if m.mesh == null:
+			continue
+		var xf: Transform3D = inv * m.global_transform
+		for si in m.mesh.get_surface_count():
+			var arr: Array = m.mesh.surface_get_arrays(si)
+			if arr.size() == 0 or arr[Mesh.ARRAY_VERTEX] == null:
+				continue
+			var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			for v in verts:
+				var p: Vector3 = xf * v
+				if absf(p.y - y_want) > 0.13:
+					continue
+				var along: float = p.x if long_x else p.z
+				amin = minf(amin, along)
+				amax = maxf(amax, along)
+	if amin > 1e8 or amax < -1e8:
+		return {}
+	return {"min": amin, "max": amax}
+
+func _add_plates(c: Node3D, model: Node3D) -> void:
+	var ab := AABB()
+	var has := false
+	var inv: Transform3D = c.global_transform.affine_inverse()
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		if m.mesh == null:
+			continue
+		var a: AABB = inv * (m.global_transform * m.get_aabb())
+		ab = a if not has else ab.merge(a)
+		has = true
+	if not has:
 		return
-	var along_z: bool = ab.size.z >= ab.size.x
-	var half_len: float = (ab.size.z if along_z else ab.size.x) * 0.5
-	var mid_y: float = ab.position.y + 0.52
+	var long_x: bool = ab.size.x > ab.size.z
+	var y_want: float = ab.position.y + 0.42
+	var f := _body_faces(c, model, y_want, long_x)
+	if f.is_empty() or absf(float(f["max"]) - float(f["min"])) < 0.5:
+		y_want = ab.position.y + 0.34
+		f = _body_faces(c, model, y_want, long_x)
+	var half_len: float = (ab.size.x if long_x else ab.size.z) * 0.5
+	if f.is_empty() or absf(float(f["max"]) - float(f["min"])) < 0.5:
+		f = {"min": -half_len + 0.08, "max": half_len - 0.08}
 	var idx: int = abs(int(c.position.x * 7.0 + c.position.z * 13.0))
 	var mesh := QuadMesh.new()
 	mesh.size = Vector2(0.44, 0.11)
-	for side in [1.0, -1.0]:
+	var lo := float(f["min"]) - 0.03
+	var hi := float(f["max"]) + 0.03
+	for side in [1, -1]:
 		var q := MeshInstance3D.new()
-		q.name = "PlateRear" if side > 0.0 else "PlateFront"
+		q.name = "PlateRear" if side > 0 else "PlateFront"
 		q.mesh = mesh
 		q.material_override = _plate_mat(idx)
 		q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if along_z:
-			q.position = Vector3(0.0, mid_y, side * (half_len - 0.22))
-			q.rotation.y = 0.0 if side > 0.0 else PI
+		var along: float = hi if side > 0 else lo
+		if long_x:
+			q.position = Vector3(along, y_want, 0.0)
+			q.rotation.y = PI * 0.5 if side > 0 else -PI * 0.5
 		else:
-			q.position = Vector3(side * (half_len - 0.22), mid_y, 0.0)
-			q.rotation.y = PI * 0.5 * side
+			q.position = Vector3(0.0, y_want, along)
+			q.rotation.y = 0.0 if side > 0 else PI
 		c.add_child(q)
 
 # ===== التلاشي: مسار واحد مضمون — كل تويين على fade_rect بيمر من هنا =====
@@ -10938,6 +10988,8 @@ func _apt_threshold() -> void:
 		rs.shape = rbox
 		rb.add_child(rs)
 		# بسطة عند راس القلبة عشان اللاعب يقف وينقل على القلبة اللي بعدها
+		# البسطة: القلبة الحقيقية في كوليزر العمارة بتوصل لأعلى نقطة قبل z1 بحوالي 1.7م،
+		# فالبسطة لازم تبدأ من هناك بالظبط وإلا بتبقى فيه فتحة اللاعب بيقع فيها.
 		var lb := StaticBody3D.new()
 		lb.name = "AptLanding"
 		lb.position = Vector3(float(leg["x"]), float(leg["y1"]) - 0.05, float(leg["z1"]))
