@@ -2192,7 +2192,25 @@ func _dismiss_start(instant := false) -> void:
 	var tw := create_tween()
 	tw.tween_property(r, "modulate:a", 0.0, 0.35)
 	tw.tween_callback(r.queue_free)
-	_show_toast("هدفك: تجمع ٨٥ ألف وتشتري عربية. الشغل النضيف ٤٧٣ في اليوم، والشنطة بتجيب أسرع بس المطلوب بيزيد.", 7.5)
+	_home_intro()
+
+# أول 30 ثانية: اللاعب في اوضة النوم، امه بتنادي عليه من برا، يقوم يفطر ويطلع الشغل.
+var intro_done := false
+
+func _home_intro() -> void:
+	if intro_done:
+		return
+	intro_done = true
+	_go_to("home")
+	await get_tree().create_timer(0.8).timeout
+	player.global_position = Vector3(-1.1, 0.86, -1.5)
+	yaw = PI
+	player.rotation.y = yaw
+	_show_toast("اوضتك. السرير لسه دافي، والدنيا برا لسه بتبدا.", 4.0)
+	await get_tree().create_timer(3.2).timeout
+	_show_toast("امك من برا: «اصحي يا واد افطر عشان تروح الشغل!»", 6.0)
+	await get_tree().create_timer(6.5).timeout
+	_show_toast("افطر على التربيزة في الصالة، وبعدها اطلع الشغل.", 5.0)
 
 func _apply_graphics_quality() -> void:
 	if env_ref == null or daylight == null or sky_mat == null:
@@ -2250,6 +2268,52 @@ func _set_graphics(lvl: int) -> void:
 	_show_toast("الجرافيك: " + ["منخفض", "متوسط", "عالي"][graphics_quality])
 
 # ============ تفاصيل الشقة ============
+# ============ تقسيم الشقة: اوضة نوم + صالة ============
+# حيطة داخلية مصمتة عند z=-0.30 بفتحة باب 0.9م، والباب الحقيقي فيها.
+const HOME_DOOR_X := 0.6
+const HOME_DOOR_Z := -0.30
+
+func _build_partition() -> void:
+	var wall_m := _texmat(load("res://assets/street/plaster.png"), Color("#f7f0e4"), 1.6, 0.92)
+	var H := 2.8
+	var half := 0.06
+	var segs := [
+		[Vector3((-3.5 + (HOME_DOOR_X - 0.45)) * 0.5, H * 0.5, HOME_DOOR_Z), Vector3((HOME_DOOR_X - 0.45) + 3.5, H, half * 2)],
+		[Vector3(((HOME_DOOR_X + 0.45) + 3.5) * 0.5, H * 0.5, HOME_DOOR_Z), Vector3(3.5 - (HOME_DOOR_X + 0.45), H, half * 2)],
+	]
+	for sg in segs:
+		var c: Vector3 = sg[0]
+		var sz: Vector3 = sg[1]
+		if sz.x <= 0.01:
+			continue
+		boxm(world, c, sz, wall_m)
+		_asset_collision(c, sz)
+	boxm(world, Vector3(HOME_DOOR_X, 2.45, HOME_DOOR_Z), Vector3(0.9, 0.7, half * 2), wall_m)
+	_asset_collision(Vector3(HOME_DOOR_X, 2.45, HOME_DOOR_Z), Vector3(0.9, 0.7, half * 2))
+	var d = DoorScript.new()
+	d.setup("room", Vector3(HOME_DOOR_X, 0.0, HOME_DOOR_Z), 0.0)
+	world.add_child(d)
+	home_door = d
+
+func _build_home_furniture() -> void:
+	_prop_home("res://assets/home/wardrobe.glb", Vector3(3.05, 0.0, -2.3), -PI * 0.5)
+	_prop_home("res://assets/home/nightstand.glb", Vector3(-1.85, 0.0, -2.85), 0.0)
+	_prop_home("res://assets/home/rug_small.glb", Vector3(0.9, 0.0, -1.5), 0.0)
+	_prop_home("res://assets/home/table_dining.glb", Vector3(-0.4, 0.0, 1.9), 0.0)
+	for cs in [[Vector3(-0.4, 0.0, 1.05), 0.0], [Vector3(-0.4, 0.0, 2.75), PI],
+			[Vector3(-1.25, 0.0, 1.9), PI * 0.5], [Vector3(0.45, 0.0, 1.9), -PI * 0.5]]:
+		_prop_home("res://assets/home/chair_dining.glb", cs[0], float(cs[1]))
+
+func _prop_home(path: String, pos: Vector3, yaw: float) -> Node3D:
+	var ps: PackedScene = load(path)
+	if ps == null:
+		return null
+	var n: Node3D = ps.instantiate()
+	n.position = pos
+	n.rotation.y = yaw
+	world.add_child(n)
+	return n
+
 func _home_details() -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -2623,6 +2687,8 @@ func _build_home() -> void:
 	var mom_rig := _build_rigged("res://assets/people/woman_casual.glb", Vector3(2.2, 0.0, 0.9), 0.35, 1.62, "Idle")
 	if mom_rig == null:
 		_build_npc("mom", Vector3(2.2, 0.0, 0.9), 0.35)
+	_build_partition()
+	_build_home_furniture()
 	_home_details()
 	# فرش الشقة: كنبة وسجادة وتليفزيون وترابيزة وساعة حيطة
 	boxm(world, Vector3(-0.6, 0.012, 1.1), Vector3(3.0, 0.02, 2.0), _texmat(_wood_tex(Color("#7a3f3f"), 0.2), Color("#ffffff"), 4.0, 0.8))
@@ -5729,6 +5795,7 @@ const DoorScript = preload("res://scripts/door.gd")
 const NeighbourBank = preload("res://data/neighbour_requests.gd")
 var police
 var case_file
+var home_door = null
 var doors: Array = []              # أبواب الشارع: {id, node, state, npc, name}
 var nreq_bank = null
 var nreq_rng := RandomNumberGenerator.new()
@@ -10104,6 +10171,7 @@ func _setup_targets() -> void:
 	if location == "home":
 		targets = [
 			{"id": "bed", "label": "السرير", "pos": Vector3(-2.4, 0.6, -2.15)},
+			{"id": "bedroom_door", "label": "باب الاوضة", "pos": Vector3(0.6, 1.1, -0.30)},
 			{"id": "computer", "label": "الكمبيوتر", "pos": Vector3(-2.95, 1.0, 0.15)},
 			{"id": "door", "label": "الباب", "pos": Vector3(2.15, 1.0, 2.9)},
 			{"id": "mom", "label": "أمك", "pos": Vector3(2.2, 1.1, 0.9)},
@@ -10328,6 +10396,10 @@ func _interact() -> void:
 		return
 	_obj_note(String(near_target["id"]))
 	match near_target["id"]:
+		"bedroom_door":
+			if home_door != null and home_door.has_method("toggle"):
+				home_door.toggle()
+				_show_toast("الباب " + ("اتفتح" if home_door.is_open else "اتقفل") + ".", 2.0)
 		"bed":
 			_do_sleep()
 		"computer":
