@@ -10,6 +10,8 @@ var ui: AudioStreamPlayer
 var fx: AudioStreamPlayer
 var engine: AudioStreamPlayer
 var siren: AudioStreamPlayer
+var bell_p: AudioStreamPlayer
+var knock_p: AudioStreamPlayer
 var horn_t := 12.0
 var _step_t := 0.0
 var _horn_t := 0.0
@@ -26,6 +28,8 @@ func setup() -> void:
 	fx = _player(-9.0)
 	engine = _player(-20.0)
 	siren = _player(-18.0)
+	bell_p = _player(-8.0)
+	knock_p = _player(-7.0)
 	call_deferred("_build_all")
 
 func _player(db: float) -> AudioStreamPlayer:
@@ -72,6 +76,8 @@ func _build_all() -> void:
 	amb.stream = _wav(_seam(_street_loop(), 0.25), true)
 	engine.stream = _wav(_engine_loop(), true)
 	siren.stream = _wav(_siren_loop(), true)
+	bell_p.stream = _wav(_fade_tail(_bell(), 0.05))
+	knock_p.stream = _wav(_fade_tail(_knock(), 0.03))
 	amb.play()
 	amb.volume_db = -60.0
 	_build_music()
@@ -118,6 +124,49 @@ func _door() -> PackedFloat32Array:
 		var white := rng.randf_range(-1.0, 1.0)
 		lp = lerp(lp, white, 0.06)
 		out[i] = thud * env * 0.42 + lp * env * 0.30
+	return out
+
+# جرس شقة مصري: دينج-دونج، نغمتين ورا بعض بمطاريف النحاس.
+func _bell() -> PackedFloat32Array:
+	var n := int(RATE * 1.45)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var notes := [[0.0, 988.0], [0.46, 740.0]]
+	for i in n:
+		var t := float(i) / RATE
+		var acc := 0.0
+		for nt in notes:
+			var dt: float = t - float(nt[0])
+			if dt >= 0.0:
+				var f: float = float(nt[1])
+				var env: float = exp(-dt * 4.2)
+				acc += (sin(TAU * f * dt) * 0.62 + sin(TAU * f * 2.01 * dt) * 0.24 + sin(TAU * f * 3.03 * dt) * 0.11) * env
+		out[i] = acc * 0.30
+	return out
+
+# طق على باب خشب: تلات خبطات، كل واحدة ضربة جواب + رنة خشب قصيرة.
+func _knock() -> PackedFloat32Array:
+	var n := int(RATE * 0.80)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var nz := PackedFloat32Array()
+	nz.resize(n)
+	var lp := 0.0
+	for i in n:
+		lp = lerp(lp, rng.randf_range(-1.0, 1.0), 0.35)
+		nz[i] = lp
+	var hits := [0.0, 0.25, 0.50]
+	for i in n:
+		var t := float(i) / RATE
+		var acc := 0.0
+		for h in hits:
+			var dt: float = t - float(h)
+			if dt >= 0.0 and dt < 0.18:
+				var env: float = exp(-dt * 34.0)
+				acc += (sin(TAU * 165.0 * dt) * 0.50 + sin(TAU * 320.0 * dt) * 0.20 + nz[i] * 0.34) * env
+		out[i] = acc * 0.55
 	return out
 
 func _street_loop() -> PackedFloat32Array:
@@ -241,6 +290,15 @@ func play_door() -> void:
 	if fx and fx.stream:
 		fx.pitch_scale = randf_range(0.95, 1.05)
 		fx.play()
+
+func play_bell() -> void:
+	if bell_p and bell_p.stream:
+		bell_p.play()
+
+func play_knock() -> void:
+	if knock_p and knock_p.stream:
+		knock_p.pitch_scale = randf_range(0.96, 1.05)
+		knock_p.play()
 
 func set_street(on: bool) -> void:
 	if amb == null:

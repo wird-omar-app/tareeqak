@@ -2203,14 +2203,20 @@ func _home_intro() -> void:
 	intro_done = true
 	_go_to("home")
 	await get_tree().create_timer(0.8).timeout
-	player.global_position = Vector3(-1.1, 0.86, -1.5)
-	yaw = PI
+	player.global_position = Vector3(0.9, 0.86, -1.8)
+	yaw = PI * 0.5
 	player.rotation.y = yaw
 	_show_toast("اوضتك. السرير لسه دافي، والدنيا برا لسه بتبدا.", 4.0)
 	await get_tree().create_timer(3.2).timeout
-	_show_toast("امك من برا: «اصحي يا واد افطر عشان تروح الشغل!»", 6.0)
+	_play_mom_voice()
+	_show_toast("امك من برا: «اصحى يا واد اصحى، افطر قبل ما تنزل الشغل.»", 6.0)
 	await get_tree().create_timer(6.5).timeout
 	_show_toast("افطر على التربيزة في الصالة، وبعدها اطلع الشغل.", 5.0)
+
+# صوت الأم: تسجيل حقيقي في assets/sfx/mom_wakeup.wav. لو الملف مش موجود، النص المكتوب بس.
+func _play_mom_voice() -> void:
+	if ResourceLoader.exists("res://assets/sfx/mom_wakeup.wav"):
+		_play_sfx("mom_wakeup")
 
 func _apply_graphics_quality() -> void:
 	if env_ref == null or daylight == null or sky_mat == null:
@@ -10457,7 +10463,7 @@ func _interact() -> void:
 		"court_door":
 			_court_enter()
 		"nbr1", "nbr2", "nbr3":
-			_door_call(String(near_target["id"]), "knock")
+			_door_call(String(near_target["id"]), "bell")
 		"civil_queue":
 			_civil_renew()
 		"civil_exit":
@@ -10915,12 +10921,18 @@ func _door_call(id: String, kind: String) -> void:
 	var who := String(d["name"])
 	var st := String(d["state"])
 	_log("DOOR %s %s state=%s" % [id, kind, st])
+	if kind == "bell":
+		sfx.play_bell()
+	else:
+		sfx.play_knock()
+	await get_tree().create_timer(1.1).timeout
 	if st == "busy":
 		_show_toast("من جوه: " + who + " مشغول دلوقتي، تعالى بعدين.", 4.0)
 		return
 	if st == "slow":
-		_show_toast("سامع خطوات جوه...", 2.0)
-		await get_tree().create_timer(2.0).timeout
+		_show_toast("رنيت الجرس... مفيش رد. بتخبط.", 2.0)
+		sfx.play_knock()
+		await get_tree().create_timer(1.6).timeout
 	var node = d["node"]
 	if node != null and node.has_method("open"):
 		node.open()
