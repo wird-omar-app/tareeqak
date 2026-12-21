@@ -9116,6 +9116,37 @@ func _camera_safety() -> void:
 	var target := Vector3(0, want_y, want_z)
 	cam.position = cam.position.lerp(target, clampf(get_physics_process_delta_time() * 9.0, 0.0, 1.0))
 
+var lbl_mission_title: Label = null
+var mission_expanded := false
+
+func _on_mission_tap(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed:
+		mission_expanded = not mission_expanded
+		_apply_mission_layout()
+	elif event is InputEventScreenTouch and event.pressed:
+		mission_expanded = not mission_expanded
+		_apply_mission_layout()
+
+func _apply_mission_layout() -> void:
+	if mission_panel == null:
+		return
+	if mission_expanded:
+		mission_panel.offset_top = 116
+		mission_panel.offset_bottom = 268
+		lbl_mission.position = Vector2(10, 26)
+		lbl_mission.size = Vector2(314, 130)
+		lbl_mission.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+		lbl_mission.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lbl_mission.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	else:
+		mission_panel.offset_top = 116
+		mission_panel.offset_bottom = 148
+		lbl_mission.position = Vector2(70, 5)
+		lbl_mission.size = Vector2(254, 18)
+		lbl_mission.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		lbl_mission.autowrap_mode = TextServer.AUTOWRAP_OFF
+		lbl_mission.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
@@ -9371,22 +9402,26 @@ func _build_hud() -> void:
 
 	# بانل المهمة الحالية (يمين)
 	mission_panel = Panel.new()
-	mission_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.106, 0.165, 0.29, 0.94), 16, Color(1, 0.79, 0.25, 0.30)))
+	mission_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.106, 0.165, 0.29, 0.58), 14, Color(1, 0.79, 0.25, 0.22)))
 	mission_panel.anchor_left = 1.0
 	mission_panel.anchor_right = 1.0
-	mission_panel.offset_left = -258
+	mission_panel.offset_left = -336
 	mission_panel.offset_right = -24
-	mission_panel.offset_top = 206
-	mission_panel.offset_bottom = 374
+	mission_panel.offset_top = 116
+	mission_panel.offset_bottom = 148
 	mission_panel.layout_direction = Control.LAYOUT_DIRECTION_LTR
-	mission_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# سطر واحد صغير فوق — بيتمدد لما اللاعب يدوس عليه. في منظور أول
+	# البانل الكبير كان بيغطي ربع الشاشة ويحجب اللي قدام اللاعب.
+	mission_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	mission_panel.clip_contents = true
+	mission_panel.gui_input.connect(_on_mission_tap)
 	root.add_child(mission_panel)
 	_build_contract_panel(root)
-	_label(mission_panel, "⚠ المهمة الحالية", font_b, 17, Color("#ffc940"), Vector2(8, 8), Vector2(218, 24), false, HORIZONTAL_ALIGNMENT_RIGHT)
-	lbl_mission = _label(mission_panel, "", font_r, 16, Color("#e8eef8"), Vector2(8, 38), Vector2(218, 120))
+	lbl_mission_title = _label(mission_panel, "⚠ المهمة", font_b, 13, Color("#ffc940"), Vector2(8, 5), Vector2(60, 18), false, HORIZONTAL_ALIGNMENT_RIGHT)
+	lbl_mission = _label(mission_panel, "", font_r, 14, Color("#e8eef8"), Vector2(70, 5), Vector2(254, 18), false, HORIZONTAL_ALIGNMENT_RIGHT)
 	lbl_mission.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	lbl_mission.add_theme_constant_override("line_spacing", 12)
-	lbl_mission.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	lbl_mission.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	lbl_mission.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	# زرار الجرافيك (تحت الساعة)
 	btn_gfx = Button.new()
 	btn_gfx.text = "جرافيك"
@@ -9767,9 +9802,12 @@ func _update_hud() -> void:
 	if lbl_money_v2 != null:
 		lbl_money_v2.text = "\u200e" + _thousands(int(stats["money"])) + "\u200e"
 	if hud_v2_food_bar != null:
-		var fv: float = float(stats["health"])
+		# عنصر واحد للأكل والشرب. لو الصحة نزلت تحت 35 الشريط بيحمر كتحذير.
+		var fv: float = float(stats.get("food", 100.0))
 		hud_v2_food_bar.set_ratio(fv / 100.0)
 		hud_v2_food_lbl.text = "\u200e" + str(int(fv)) + " / 100\u200e"
+		if float(stats["health"]) < 35.0:
+			hud_v2_food_lbl.add_theme_color_override("font_color", Color("#ff8a8a"))
 	if hud_v2_energy_bar != null:
 		var ev: float = float(stats["energy"])
 		hud_v2_energy_bar.set_ratio(ev / 100.0)
@@ -11403,12 +11441,14 @@ func _hud_v2() -> void:
 		mission_panel.anchor_left = 0.0
 		mission_panel.anchor_right = 0.0
 		mission_panel.offset_left = 20
-		mission_panel.offset_right = 330
-		mission_panel.offset_top = 142
-		mission_panel.offset_bottom = 372
+		mission_panel.offset_right = 336
+		mission_panel.offset_top = 116
+		mission_panel.offset_bottom = 148
 		mission_panel.visible = true
-		var ms := _panel_style(Color(0.10, 0.14, 0.24, 0.90), 24, Color(1, 1, 1, 0.10))
+		var ms := _panel_style(Color(0.10, 0.14, 0.24, 0.55), 14, Color(1, 1, 1, 0.10))
 		mission_panel.add_theme_stylebox_override("panel", ms)
+		mission_expanded = false
+		_apply_mission_layout()
 	for n in [goal_panel, id_panel, journey_panel, gfx_panel, fps_panel, btn_gfx, perf_big, btn_store]:
 		if n != null and is_instance_valid(n):
 			n.visible = false
@@ -11561,9 +11601,9 @@ func _hud_v2() -> void:
 	fi.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	food_pill.add_child(fi)
 	fi.setup("eat", Color("#f0a03c"))
-	var ft := _label(food_pill, "طعام", font_b, 12, Color("#dfe6f2"), Vector2(38, 5), Vector2(46, 18))
+	var ft := _label(food_pill, "أكل وشرب", font_b, 12, Color("#dfe6f2"), Vector2(38, 5), Vector2(62, 18))
 	ft.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	hud_v2_food_lbl = _label(food_pill, "0 / 100", font_b, 12, Color("#ffffff"), Vector2(84, 5), Vector2(52, 18), true, HORIZONTAL_ALIGNMENT_RIGHT)
+	hud_v2_food_lbl = _label(food_pill, "0 / 100", font_b, 12, Color("#ffffff"), Vector2(104, 5), Vector2(46, 18), true, HORIZONTAL_ALIGNMENT_RIGHT)
 	hud_v2_food_bar = Control.new()
 	hud_v2_food_bar.set_script(load("res://scripts/hud_bar.gd"))
 	hud_v2_food_bar.position = Vector2(38, 32)
