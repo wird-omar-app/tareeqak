@@ -4016,6 +4016,7 @@ func _build_street() -> void:
 	_street_details()
 	_build_traffic()
 	_build_police()
+	_build_neighbour_doors()
 	_build_traffic_light()
 	if bool(stats.get("has_car", false)):
 		_build_vehicle(Vector3(6.50, 0.015, 1.55), 4.36)
@@ -5724,8 +5725,17 @@ func _fit_sedan(asset: Node3D, target_length: float) -> void:
 # ============ الشرطة والكمين ============
 const Police = preload("res://data/police.gd")
 const CaseFile = preload("res://data/case_file.gd")
+const DoorScript = preload("res://scripts/door.gd")
+const NeighbourBank = preload("res://data/neighbour_requests.gd")
 var police
 var case_file
+var doors: Array = []              # أبواب الشارع: {id, node, state, npc, name}
+var nreq_bank = null
+var nreq_rng := RandomNumberGenerator.new()
+var nreq_panel: Control = null
+var nreq_buttons: Array = []
+var nreq_offer: Array = []
+var my_tasks: Array = []           # طلبات الجيران المقبولة
 var sfx
 var police_car: Node3D
 var police_lights: Array = []
@@ -9639,6 +9649,7 @@ func _build_hud() -> void:
 	ctx_label = _label(ctx_bg, "", font_b, 14, Color("#cfe6ff"), Vector2(0, 80), Vector2(108, 22), true, HORIZONTAL_ALIGNMENT_CENTER)
 	_build_police_panel(root)
 	_build_court_panel(root)
+	_build_nreq_panel(root)
 	_build_mug_panel(root)
 	_build_store_panel(root)
 	root.add_child(btn_interact)
@@ -10156,6 +10167,9 @@ func _setup_targets() -> void:
 			{"id": "hospital_door", "label": "المستشفى", "pos": Vector3(132.0, 1.1, 8.1)},
 			{"id": "university_door", "label": "الجامعة", "pos": Vector3(144.0, 1.1, 8.1)},
 			{"id": "court_door", "label": "المحكمة", "pos": Vector3(156.0, 1.1, 8.1)},
+			{"id": "nbr1", "label": "باب أم صابر", "pos": Vector3(-6.0, 1.1, 9.4)},
+			{"id": "nbr2", "label": "باب عم فتحي", "pos": Vector3(18.0, 1.1, 9.4)},
+			{"id": "nbr3", "label": "باب أم يوسف", "pos": Vector3(-26.0, 1.1, 9.4)},
 		]
 		for bs in BUS_STOPS:
 			targets.append({"id": String(bs["id"]), "label": "محطة أتوبيس", "pos": bs["pos"]})
@@ -10370,6 +10384,8 @@ func _interact() -> void:
 			_open_place("university")
 		"court_door":
 			_court_enter()
+		"nbr1", "nbr2", "nbr3":
+			_door_call(String(near_target["id"]), "knock")
 		"civil_queue":
 			_civil_renew()
 		"civil_exit":
@@ -10793,6 +10809,149 @@ func _apt_threshold() -> void:
 		lbox.size = Vector3(2.9, 0.10, 1.8)
 		ls.shape = lbox
 		lb.add_child(ls)
+
+# ============ أبواب الجيران ============
+# باب بيتفتح بالخبط أو الجرس، والرد على حسب حالة الجار.
+func _build_neighbour_doors() -> void:
+	if nreq_bank == null:
+		nreq_bank = NeighbourBank.new()
+		nreq_bank.load_all()
+	nreq_rng.randomize()
+	var specs := [
+		{"id": "nbr1", "x": -6.0, "z": 10.15, "name": "أم صابر", "state": "open"},
+		{"id": "nbr2", "x": 18.0, "z": 10.15, "name": "عم فتحي", "state": "busy"},
+		{"id": "nbr3", "x": -26.0, "z": 10.15, "name": "أم يوسف", "state": "slow"},
+	]
+	for sp in specs:
+		var d = DoorScript.new()
+		d.setup(Vector3(float(sp["x"]), 0.0, float(sp["z"])), PI, 1.0, 2.2, true)
+		world.add_child(d)
+		doors.append({"id": String(sp["id"]), "node": d, "state": String(sp["state"]),
+			"name": String(sp["name"]), "asked": false})
+
+func _door_by_id(id: String) -> Dictionary:
+	for d in doors:
+		if String(d["id"]) == id:
+			return d
+	return {}
+
+# خبط أو رن. kind = "knock" | "bell"
+func _door_call(id: String, kind: String) -> void:
+	var d := _door_by_id(id)
+	if d.is_empty():
+		return
+	var who := String(d["name"])
+	var st := String(d["state"])
+	_log("DOOR %s %s state=%s" % [id, kind, st])
+	if st == "busy":
+		_show_toast("من جوه: " + who + " مشغول دلوقتي، تعالى بعدين.", 4.0)
+		return
+	if st == "slow":
+		_show_toast("سامع خطوات جوه...", 2.0)
+		await get_tree().create_timer(2.0).timeout
+	var node = d["node"]
+	if node != null and node.has_method("open"):
+		node.open()
+	await get_tree().create_timer(0.6).timeout
+	_open_nreq_panel(id, who)
+
+func _open_nreq_panel(id: String, who: String) -> void:
+	if nreq_panel == null:
+		return
+	nreq_offer = nreq_bank.pick_five(nreq_rng) if nreq_bank != null else []
+	if nreq_offer.is_empty():
+		return
+	for i in nreq_buttons.size():
+		var b: Button = nreq_buttons[i]
+		if i < nreq_offer.size():
+			b.visible = true
+			b.text = String(nreq_offer[i]["text"])
+		else:
+			b.visible = false
+	nreq_title.text = who + " فتحلك الباب. عايز إيه؟"
+	nreq_panel.visible = true
+	controls_locked = true
+	move_input = Vector2.ZERO
+	_log("NREQ offer=%d" % nreq_offer.size())
+
+func _nreq_take(i: int) -> void:
+	if i < 0 or i >= nreq_offer.size():
+		return
+	var r: Dictionary = nreq_offer[i]
+	my_tasks.append({
+		"text": String(r["text"]),
+		"reward": int(r["reward"]),
+		"minutes": int(r["minutes"]),
+		"kind": int(r["kind"]),
+		"place": int(r["place"]),
+	})
+	_show_toast("قبلت الطلب: " + String(r["text"]) + " — مكافأة " + ar_money(int(r["reward"])) + " جنيه.", 5.0)
+	_log("NREQ accept idx=%d reward=%d" % [int(r["idx"]), int(r["reward"])])
+	_nreq_close()
+
+func _nreq_close() -> void:
+	if nreq_panel != null:
+		nreq_panel.visible = false
+	controls_locked = false
+	nreq_offer = []
+
+func _build_nreq_panel(parent: Control) -> void:
+	nreq_panel = Control.new()
+	nreq_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	nreq_panel.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	nreq_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	nreq_panel.visible = false
+	parent.add_child(nreq_panel)
+	var dim := ColorRect.new()
+	dim.color = Color(0.04, 0.05, 0.07, 0.86)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	nreq_panel.add_child(dim)
+	var card := Panel.new()
+	card.add_theme_stylebox_override("panel", _panel_style(Color("#1b2436"), 22, Color(1, 0.79, 0.25, 0.45)))
+	card.anchor_left = 0.5
+	card.anchor_right = 0.5
+	card.anchor_top = 1.0
+	card.anchor_bottom = 1.0
+	card.offset_left = -330
+	card.offset_right = 330
+	card.offset_top = -470
+	card.offset_bottom = -40
+	nreq_panel.add_child(card)
+	nreq_title = _label(card, "", font_b, 17, Color("#ffc940"), Vector2(20, 12), Vector2(620, 30))
+	nreq_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	nreq_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	nreq_buttons = []
+	var y := 52.0
+	for i in 5:
+		var b := Button.new()
+		if font_b:
+			b.add_theme_font_override("font", font_b)
+		b.add_theme_font_size_override("font_size", 16)
+		b.add_theme_color_override("font_color", Color("#12222c"))
+		b.add_theme_stylebox_override("normal", _panel_style(Color(0.93, 0.89, 0.81, 0.95), 12, Color(1, 1, 1, 0.3)))
+		b.add_theme_stylebox_override("pressed", _panel_style(Color(0.72, 0.88, 0.85, 0.98), 12))
+		b.add_theme_stylebox_override("hover", _panel_style(Color(0.97, 0.94, 0.87, 0.98), 12))
+		b.position = Vector2(20, y)
+		b.size = Vector2(620, 62)
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		b.pressed.connect(_nreq_take.bind(i))
+		card.add_child(b)
+		nreq_buttons.append(b)
+		y += 68.0
+	var close_b := Button.new()
+	close_b.text = "مش دلوقتي"
+	if font_b:
+		close_b.add_theme_font_override("font", font_b)
+	close_b.add_theme_font_size_override("font_size", 16)
+	close_b.add_theme_color_override("font_color", Color("#e8eef8"))
+	close_b.add_theme_stylebox_override("normal", _panel_style(Color(0.20, 0.24, 0.32, 0.95), 12, Color(1, 1, 1, 0.2)))
+	close_b.position = Vector2(20, y + 6)
+	close_b.size = Vector2(620, 46)
+	close_b.pressed.connect(_nreq_close)
+	card.add_child(close_b)
+
+var nreq_title: Label = null
 
 func _garage_day_work() -> void:
 	if int(stats.get("garage_work_day", -1)) == day:
