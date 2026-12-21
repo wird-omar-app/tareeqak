@@ -4119,6 +4119,7 @@ func _build_street() -> void:
 	_merge_static(world, "street")
 	_collapse_all(world, "street")
 	_optimize_draw(world, "street")
+	_build_neighbours()
 	# عمارة يدخلها اللاعب — أصل من فنان خارجي، بتتضاف جنب القديم ومش بتلمس أي حاجة موجودة
 	var abld := load("res://scripts/apartment_building.gd")
 	if abld != null:
@@ -4381,6 +4382,21 @@ func _shadow_mesh(bands: Array, blobs: Array) -> void:
 	world.add_child(mi)
 
 # عربيات واقفة على جنب الشارع — نفس موديل العربية الموجود، بألوان مختلفة، وليها كوليزر
+# جيران واقفين على الرصيف — موديلات الرسّام (Y-up، الأصل عند القدمين، من غير ملامح).
+# موزّعين مش في صف: كل واحد مكان واتجاه مختلف.
+func _build_neighbours() -> void:
+	var people := [
+		{"f": "npc_male_1", "p": Vector3(-11.5, 0.0, 7.8), "y": 3.10, "h": 1.781},
+		{"f": "npc_female_1", "p": Vector3(-9.2, 0.0, 8.5), "y": 2.60, "h": 1.660},
+		{"f": "npc_male_3", "p": Vector3(-6.8, 0.0, 7.6), "y": 3.50, "h": 1.714},
+		{"f": "npc_male_2", "p": Vector3(-4.5, 0.0, 8.4), "y": 2.90, "h": 1.741},
+		{"f": "npc_female_2", "p": Vector3(-2.5, 0.0, 7.7), "y": 3.30, "h": 1.681},
+		{"f": "npc_male_4", "p": Vector3(-0.8, 0.0, 8.2), "y": 3.00, "h": 1.762},
+	]
+	for it in people:
+		var path: String = "res://assets/people/" + String(it["f"]) + ".glb"
+		_build_rigged(path, it["p"], float(it["y"]), float(it["h"]), "Idle")
+
 func _parked_cars() -> void:
 	var ps: PackedScene = load(CAR_GLB)
 	if ps == null:
