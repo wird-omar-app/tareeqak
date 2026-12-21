@@ -20,7 +20,7 @@ func _run() -> void:
 	await _frames(3)
 	m._go_to("street")
 	await _frames(30)
-	m.player.global_position = Vector3(12.6, 0.95, 12.2)
+	m.player.global_position = Vector3(12.6, 0.95, 11.4)
 	m.yaw = PI
 	m.player.rotation.y = PI
 	m.player.velocity = Vector3.ZERO
