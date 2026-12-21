@@ -5146,8 +5146,68 @@ func _car(pos: Vector3, color: Color, rot_y: float) -> Node3D:
 			var mm := mi as MeshInstance3D
 			mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			_tint_car(mm, color)
+		# اللوحات: الأصول والكود جاهزين بس التركيب لسه مش مضبوط على شكل الصادم
+		# (اللوحة بتطلع جوه البدن أو عايمة برا الزاوية). متشالة لحد ما تتظبط.
+		# _add_plates(c, m2)
 		return c
 	return c
+
+# لوحات معدنية مصرية: لوحة قدام ولوحة ورا.
+const PLATE_TEX := [
+	"res://assets/plates/plate_1.png", "res://assets/plates/plate_2.png",
+	"res://assets/plates/plate_3.png", "res://assets/plates/plate_4.png",
+	"res://assets/plates/plate_5.png", "res://assets/plates/plate_6.png",
+]
+var _plate_mats: Array = []
+
+func _plate_mat(i: int) -> StandardMaterial3D:
+	if _plate_mats.is_empty():
+		for pth in PLATE_TEX:
+			var m := StandardMaterial3D.new()
+			m.albedo_texture = load(pth)
+			m.albedo_color = Color(1, 1, 1)
+			m.roughness = 0.42
+			m.metallic = 0.15
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			_plate_mats.append(m)
+	return _plate_mats[i % _plate_mats.size()]
+
+func _add_plates(c: Node3D, model: Node3D) -> void:
+	var ab := AABB()
+	var has := false
+	var inv: Transform3D = c.global_transform.affine_inverse()
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		if m.mesh == null:
+			continue
+		var a: AABB = inv * (m.global_transform * m.get_aabb())
+		if has:
+			ab = ab.merge(a)
+		else:
+			ab = a
+			has = true
+	if not has:
+		return
+	var along_z: bool = ab.size.z >= ab.size.x
+	var half_len: float = (ab.size.z if along_z else ab.size.x) * 0.5
+	var mid_y: float = ab.position.y + 0.52
+	var idx: int = abs(int(c.position.x * 7.0 + c.position.z * 13.0))
+	var mesh := QuadMesh.new()
+	mesh.size = Vector2(0.44, 0.11)
+	for side in [1.0, -1.0]:
+		var q := MeshInstance3D.new()
+		q.name = "PlateRear" if side > 0.0 else "PlateFront"
+		q.mesh = mesh
+		q.material_override = _plate_mat(idx)
+		q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if along_z:
+			q.position = Vector3(0.0, mid_y, side * (half_len - 0.22))
+			q.rotation.y = 0.0 if side > 0.0 else PI
+		else:
+			q.position = Vector3(side * (half_len - 0.22), mid_y, 0.0)
+			q.rotation.y = PI * 0.5 * side
+		c.add_child(q)
 
 # ===== التلاشي: مسار واحد مضمون — كل تويين على fade_rect بيمر من هنا =====
 func _fade(a: float, dur: float) -> void:
