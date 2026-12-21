@@ -8600,8 +8600,11 @@ func _bt_taper_box_uv(st: SurfaceTool, base: Vector3, size_bottom: Vector2, size
 # ============ اللاعب ============
 # كاميرا التالت-بيرسون: ورا اللاعب بشوية وبصّالة على ضهره
 # كاميرا المنظور التالت: أقرب وأضيق — البيت والتفاصيل تبان (كانت ١٫٦٨ / ٤٫٠٥ / fov ٦٨)
-const TP_CAM_Y := 1.52
-const TP_CAM_Z := 2.85
+# منظور الشخص الأول: الكاميرا عين اللاعب على ١٫٧م، مفيش مجسم لاعب قدامها.
+const FIRST_PERSON := true
+const FP_EYE := 1.70
+const TP_CAM_Y := 1.70
+const TP_CAM_Z := 0.0
 
 var body_root: Node3D
 var body_arm_l: Node3D
@@ -8657,6 +8660,9 @@ func _build_player_body() -> void:
 	_fix_player_materials(player_model)
 	for mi in player_model.find_children("*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	# أول-بيرسون: الكاميرا هي عين اللاعب، فمجسمه ما يبانش قدامها
+	if FIRST_PERSON:
+		player_model.visible = false
 	for ap in player_model.find_children("*", "AnimationPlayer", true, false):
 		player_anim = ap as AnimationPlayer
 		break
@@ -8803,7 +8809,8 @@ func _physics_process(delta: float) -> void:
 		pass
 	elif not controls_locked:
 		var dir := Vector3(move_input.x, 0, move_input.y)
-		var speed := 3.2
+		# 1.3 م/ث تقريبا 4.7 كم/س — مشي مش جري
+		var speed := 1.30
 		if dir.length() > 1.0:
 			dir = dir.normalized()
 		var world_dir := player.transform.basis * dir
@@ -8855,7 +8862,7 @@ func _physics_process(delta: float) -> void:
 				player.velocity = Vector3.ZERO
 		# لف ناعم بدل القفزة الفورية — القفزة كانت بتخلي الحركة تبان مقطوعة
 		player.rotation.y = lerp_angle(player.rotation.y, yaw, clampf(delta * 16.0, 0.0, 1.0))
-		cam.rotation.x = pitch - 0.07
+		cam.rotation.x = pitch if FIRST_PERSON else (pitch - 0.07)
 	if map_view:
 		cam.global_position = Vector3(0.0, 8.8, 0.25)
 		cam.global_rotation = Vector3(-PI / 2.0, 0.0, 0.0)
@@ -9088,6 +9095,8 @@ func _label(parent: Control, txt: String, f: Font, size: int, col: Color, pos: V
 # الكاميرا ما تدخلش جوه أي مجسم: لو مكانها جوه حاجة، نرفعها لحد ما تبقى بره
 var _cam_probe: SphereShape3D
 func _camera_safety() -> void:
+	if FIRST_PERSON:
+		return
 	if cam == null or player == null or map_view or driving:
 		return
 	var want_y := TP_CAM_Y
