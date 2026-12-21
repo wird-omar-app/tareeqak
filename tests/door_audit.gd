@@ -32,8 +32,9 @@ func _dump(path: String) -> void:
 	root.free()
 
 func _initialize() -> void:
-	for p in ["res://assets/doors/door_room.glb", "res://assets/doors/door_flat.glb",
-			"res://assets/doors/door_shop.glb", "res://assets/doors/shutter_metal.glb"]:
+	for p in ["res://assets/home/table_dining.glb", "res://assets/home/chair_dining.glb",
+			"res://assets/home/bed_single.glb", "res://assets/home/nightstand.glb",
+			"res://assets/home/wardrobe.glb", "res://assets/home/rug_small.glb"]:
 		print("=== ", p)
 		_dump(p)
 	quit(0)
