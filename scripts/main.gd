@@ -2309,6 +2309,11 @@ func _build_home_furniture() -> void:
 	for cs in [[Vector3(-0.4, 0.0, 1.05), 0.0], [Vector3(-0.4, 0.0, 2.75), PI],
 			[Vector3(-1.25, 0.0, 1.9), PI * 0.5], [Vector3(0.45, 0.0, 1.9), -PI * 0.5]]:
 		_prop_home("res://assets/home/chair_dining.glb", cs[0], float(cs[1]))
+	# الصالة: كنبة وتليفزيون وسجادة وكرسي
+	_prop_home("res://assets/home/sofa_arabic.glb", Vector3(2.3, 0.0, 2.55), PI)
+	_prop_home("res://assets/home/rug_living.glb", Vector3(2.3, 0.0, 1.15), 0.0)
+	_prop_home("res://assets/home/tv_small.glb", Vector3(2.3, 0.0, -0.05), 0.0)
+	_prop_home("res://assets/home/chair_living.glb", Vector3(0.75, 0.0, 2.35), PI * 0.75)
 
 func _prop_home(path: String, pos: Vector3, yaw: float) -> Node3D:
 	var ps: PackedScene = load(path)
@@ -4120,6 +4125,8 @@ func _build_street() -> void:
 	_collapse_all(world, "street")
 	_optimize_draw(world, "street")
 	_build_neighbours()
+	# عربية الفول على الرصيف
+	_prop_home("res://assets/street/cart_foul.glb", Vector3(8.2, 0.0, 7.4), -0.5)
 	# عمارة يدخلها اللاعب — أصل من فنان خارجي، بتتضاف جنب القديم ومش بتلمس أي حاجة موجودة
 	var abld := load("res://scripts/apartment_building.gd")
 	if abld != null:
@@ -4382,6 +4389,25 @@ func _shadow_mesh(bands: Array, blobs: Array) -> void:
 	world.add_child(mi)
 
 # عربيات واقفة على جنب الشارع — نفس موديل العربية الموجود، بألوان مختلفة، وليها كوليزر
+# الدراعات بتيجي قطع منفصلة في الموديل، وبتطلع فاتحة عن الكتف شوية.
+# بنقرّبها من البدن عشان نقطة الوصل تبان ملتحمة.
+func _tuck_npc_arms(root: Node3D) -> void:
+	var body: MeshInstance3D = root.find_child("*_body", true, false) as MeshInstance3D
+	if body == null:
+		return
+	var bw: float = body.get_aabb().size.x * 0.5
+	for nm in ["*_arm_l", "*_arm_r"]:
+		var arm: MeshInstance3D = root.find_child(nm, true, false) as MeshInstance3D
+		if arm == null:
+			continue
+		var side := -1.0 if nm.contains("_l") else 1.0
+		var a: AABB = arm.get_aabb()
+		var c: float = a.get_center().x
+		var half: float = a.size.x * 0.5
+		var inner: float = arm.position.x + c + (half if side < 0.0 else -half)
+		var want: float = side * maxf(0.05, bw - 0.035)
+		arm.position.x += want - inner
+
 # جيران واقفين على الرصيف — موديلات الرسّام (Y-up، الأصل عند القدمين، من غير ملامح).
 # موزّعين مش في صف: كل واحد مكان واتجاه مختلف.
 func _build_neighbours() -> void:
@@ -4395,7 +4421,9 @@ func _build_neighbours() -> void:
 	]
 	for it in people:
 		var path: String = "res://assets/people/" + String(it["f"]) + ".glb"
-		_build_rigged(path, it["p"], float(it["y"]), float(it["h"]), "Idle")
+		var who := _build_rigged(path, it["p"], float(it["y"]), float(it["h"]), "Idle")
+		if who != null:
+			_tuck_npc_arms(who)
 
 func _parked_cars() -> void:
 	var ps: PackedScene = load(CAR_GLB)
@@ -11024,9 +11052,9 @@ func _build_neighbour_doors() -> void:
 		nreq_bank.load_all()
 	nreq_rng.randomize()
 	var specs := [
-		{"id": "nbr1", "x": -6.0, "z": 10.15, "name": "أم صابر", "state": "open"},
-		{"id": "nbr2", "x": 18.0, "z": 10.15, "name": "عم فتحي", "state": "busy"},
-		{"id": "nbr3", "x": -26.0, "z": 10.15, "name": "أم يوسف", "state": "slow"},
+		{"id": "nbr1", "x": -6.0, "z": 9.40, "name": "أم صابر", "state": "open"},
+		{"id": "nbr2", "x": 18.0, "z": 9.40, "name": "عم فتحي", "state": "busy"},
+		{"id": "nbr3", "x": -26.0, "z": 9.40, "name": "أم يوسف", "state": "slow"},
 	]
 	for sp in specs:
 		var d = DoorScript.new()
