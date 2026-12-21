@@ -5231,17 +5231,17 @@ func _add_plates(c: Node3D, model: Node3D) -> void:
 	if not has:
 		return
 	var long_x: bool = ab.size.x > ab.size.z
-	var y_want: float = ab.position.y + 0.42
+	var y_want: float = ab.position.y + 0.52
 	var f := _body_faces(c, model, y_want, long_x)
 	if f.is_empty() or absf(float(f["max"]) - float(f["min"])) < 0.5:
-		y_want = ab.position.y + 0.34
+		y_want = ab.position.y + 0.42
 		f = _body_faces(c, model, y_want, long_x)
 	var half_len: float = (ab.size.x if long_x else ab.size.z) * 0.5
 	if f.is_empty() or absf(float(f["max"]) - float(f["min"])) < 0.5:
 		f = {"min": -half_len + 0.08, "max": half_len - 0.08}
 	var idx: int = abs(int(c.position.x * 7.0 + c.position.z * 13.0))
 	var mesh := QuadMesh.new()
-	mesh.size = Vector2(0.44, 0.11)
+	mesh.size = Vector2(0.62, 0.19)
 	var lo := float(f["min"]) - 0.03
 	var hi := float(f["max"]) + 0.03
 	for side in [1, -1]:
